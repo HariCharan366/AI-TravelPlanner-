@@ -21,6 +21,7 @@ export interface TripActivityItem {
   durationMinutes: number;
   estimatedCost: number;
   costBasis: string | null;
+  travelMinutesFromPrev?: number | null;
   travelDistanceMeters: number | null;
   googlePlaceId: string | null;
   sourceType: ActivitySourceType;

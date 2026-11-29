@@ -46,6 +46,7 @@ export function buildTripShareText(params: {
   lines.push(`Clean Budget Lodge Zones: ${guide.stayZones.map((z) => z.zoneName).join("; ")}`);
   lines.push(`Famous Local Food: ${guide.famousDishes.join(", ")}`);
   if (trip.expectedTravelPlan) {
+    lines.push(`Trip Window: ${trip.expectedTravelPlan.journeyWindow.summaryLine}`);
     lines.push(`Travel Options: ${trip.expectedTravelPlan.transportSummaryLine}`);
     lines.push(
       `Train Est.: ${trip.expectedTravelPlan.trainEstimate.rangeLabel} | Bus Est.: ${trip.expectedTravelPlan.busEstimate.rangeLabel}`
@@ -254,6 +255,10 @@ export function exportTripItineraryPdf(params: {
     indent: 2,
   });
   if (trip.expectedTravelPlan) {
+    writeWrapped(`• Trip Window Fit: ${trip.expectedTravelPlan.journeyWindow.summaryLine}`, {
+      fontSize: 8.5,
+      indent: 2,
+    });
     writeWrapped(
       `• Train (${trip.expectedTravelPlan.trainEstimate.label}): ${trip.expectedTravelPlan.trainEstimate.rangeLabel} — ${trip.expectedTravelPlan.trainEstimate.note}`,
       { fontSize: 8.5, indent: 2 }

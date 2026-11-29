@@ -318,6 +318,52 @@ export function BudgetManager({
                 {expectedTravelPlan.unavailableModesNote}
               </p>
             </div>
+
+            {/* Journey Duration Window & Point-to-Point Hop Calculator */}
+            <div className="space-y-2.5 rounded-lg border border-border bg-secondary/25 p-3 md:col-span-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-foreground">
+                  {expectedTravelPlan.journeyWindow.summaryLine}
+                </p>
+                {expectedTravelPlan.journeyWindow.feasibilityStatus === "NEEDS_FLIGHT_OR_MORE_DAYS" ? (
+                  <Badge variant="unverified">Long Transit Notice</Badge>
+                ) : (
+                  <Badge variant="verified">Journey + Explore Fits Window</Badge>
+                )}
+              </div>
+
+              {expectedTravelPlan.stopTransfers.length > 0 ? (
+                <div className="space-y-1 border-t border-border/70 pt-2">
+                  <p className="text-[11px] font-medium text-slate-700">
+                    Point-to-Point Transport Between Preferred Places ({expectedTravelPlan.stopTransfers.length}{" "}
+                    legs ={" "}
+                    <strong>
+                      {formatCurrency(expectedTravelPlan.totalStopTransfersCost, livePreview.currency)}
+                    </strong>
+                    , included in Transportation above):
+                  </p>
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    {expectedTravelPlan.stopTransfers.map((hop, idx) => (
+                      <div
+                        key={`${hop.dayNumber}-${idx}`}
+                        className="flex items-center justify-between gap-2 rounded bg-background/80 px-2.5 py-1 text-[11px]"
+                      >
+                        <span className="truncate text-muted-foreground">
+                          <strong className="text-foreground">D{hop.dayNumber}:</strong>{" "}
+                          {hop.fromTitle.split("(")[0]?.trim()} →{" "}
+                          {hop.toTitle.split("(")[0]?.trim()} ({hop.roadKm} km · {hop.recommendedMode})
+                        </span>
+                        <span className="shrink-0 font-semibold text-foreground">
+                          {hop.estimatedFareInCurrency > 0
+                            ? formatCurrency(hop.estimatedFareInCurrency, livePreview.currency)
+                            : "Free"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
           </CardContent>
         </Card>
       ) : null}

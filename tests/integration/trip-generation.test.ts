@@ -169,4 +169,59 @@ describe.skipIf(!hasDatabase)("Free Trip Generation PostgreSQL persistence & ide
     expect(Number(transport?.estimatedAmount)).toBeGreaterThan(0);
     expect(transport?.notes).toMatch(/Train|Bus|Vijayawada/i);
   });
+
+  it("fits Sattenapalli -> Vijayawada journey & preferred temple/heritage stops strictly within 2 days and saves point-to-point hop minutes", async () => {
+    const sapInput = {
+      destinationName: "Vijayawada, Andhra Pradesh, India",
+      destinationPlaceId: "curated:vijayawada-india",
+      originName: "Sattenapalli, Andhra Pradesh, India",
+      originPlaceId: "hub:sattenapalli",
+      departureDate: "2026-12-10",
+      returnDate: "2026-12-11",
+      travellersCount: 2,
+      totalBudget: 6000,
+      currency: "INR" as const,
+      travelStyle: "BUDGET" as const,
+      interests: ["Religious or heritage sites" as const, "History" as const],
+      additionalPreferences: "Only temples and historic sites, avoid shopping",
+      idempotencyKey: `idem-sap-vja-${Date.now()}`,
+    };
+
+    const res = await generateAndSaveTrip({ userId, input: sapInput });
+    const trip = await prisma.trip.findUnique({
+      where: { id: res.tripId },
+      include: {
+        days: {
+          orderBy: { dayNumber: "asc" },
+          include: { activities: { orderBy: { orderIndex: "asc" } } },
+        },
+        expenses: true,
+      },
+    });
+
+    expect(trip?.days).toHaveLength(2);
+    // Day 2 ends early enough to return from Vijayawada to Sattenapalli inside Day 2 (no 19:30 late dinner)
+    const day2Acts = trip!.days[1]!.activities;
+    const latestEndHour = Math.max(
+      ...day2Acts.map((a) => Number(a.endTime.split(":")[0] ?? 0))
+    );
+    expect(latestEndHour).toBeLessThanOrEqual(19);
+
+    // Only preferred heritage/temple/food stops, no shopping filler
+    const allTitles = trip!.days.flatMap((d) => d.activities.map((a) => a.title));
+    expect(allTitles.some((t) => /temple|caves|fort|stupa/i.test(t))).toBe(true);
+    expect(allTitles.some((t) => /shopping|besant road|bazaar/i.test(t))).toBe(false);
+
+    // Persisted stop-to-stop distance + transit minutes
+    const withMinutes = trip!.days
+      .flatMap((d) => d.activities)
+      .some(
+        (a) =>
+          typeof a.travelDistanceMeters === "number" &&
+          a.travelDistanceMeters > 0 &&
+          typeof a.travelMinutesFromPrev === "number" &&
+          a.travelMinutesFromPrev > 0
+      );
+    expect(withMinutes).toBe(true);
+  });
 });

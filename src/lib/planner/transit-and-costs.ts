@@ -26,6 +26,27 @@ export interface CityTransitInfrastructure {
   localModes: LocalTransitModeOption[];
 }
 
+export interface JourneyScheduleWindow {
+  hasIntercityTravel: boolean;
+  oneWayTravelMinutes: number;
+  roundTripTravelMinutes: number;
+  day1ArrivalStartTime: string;
+  lastDayReturnCutoffTime: string;
+  feasibilityStatus: "COMFORTABLE" | "TIGHT_TRANSIT" | "NEEDS_FLIGHT_OR_MORE_DAYS";
+  summaryLine: string;
+}
+
+export interface StopToStopHopCalculation {
+  dayNumber: number;
+  fromTitle: string;
+  toTitle: string;
+  straightMeters: number;
+  roadKm: number;
+  travelMinutes: number;
+  recommendedMode: string;
+  estimatedFareInCurrency: number;
+}
+
 export interface ExpectedTravelCalculation {
   originLabel: string | null;
   destinationLabel: string;
@@ -52,6 +73,9 @@ export interface ExpectedTravelCalculation {
   existingLocalModes: LocalTransitModeOption[];
   unavailableModesNote: string;
   transportSummaryLine: string;
+  journeyWindow: JourneyScheduleWindow;
+  stopTransfers: StopToStopHopCalculation[];
+  totalStopTransfersCost: number;
 }
 
 const CITY_TRANSIT_PROFILES: Record<string, CityTransitInfrastructure> = {
@@ -866,6 +890,246 @@ const CITY_TRANSIT_PROFILES: Record<string, CityTransitInfrastructure> = {
       { mode: "KSRTC Buses, Autos & Bicycles", typicalFareInr: "₹20–₹450", availabilityNote: "Main ways to tour Hampi Bazaar, Vittala & Royal Enclosure." },
     ],
   },
+  "pondicherry-india": {
+    hubName: "Puducherry (Pondicherry), India",
+    lat: 11.9416,
+    lng: 79.8083,
+    hasRail: true,
+    railHubName: "Puducherry (PDY) & Villupuram Junction (VM ~38 km)",
+    hasIntercityBus: true,
+    busHubName: "Puducherry New Bus Stand (PRTC / TNSTC)",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "PNY / MAA (~145 km Chennai)",
+    dailyLocalPerPersonInr: { BUDGET: 230, MODERATE: 520, LUXURY: 1350 },
+    localModes: [
+      { mode: "PRTC City Buses", typicalFareInr: "₹15–₹45/ride", availabilityNote: "Runs along White Town, Bus Stand & Auroville road." },
+      { mode: "Auto-Rickshaws & Shared Autos", typicalFareInr: "₹40–₹240/hop", availabilityNote: "Main transport between Promenade, Auroville & Serenity Beach." },
+      { mode: "Bicycle / Scooter Rentals", typicalFareInr: "₹250–₹450/day est.", availabilityNote: "Popular for White Town grid & coastal lanes (helmet/license required)." },
+    ],
+  },
+  "manali-india": {
+    hubName: "Manali, Himachal Pradesh, India",
+    lat: 32.2396,
+    lng: 77.1887,
+    hasRail: false,
+    railHubName: "Nearest Rail: Chandigarh (CDG ~295 km) / Ambala",
+    hasIntercityBus: true,
+    busHubName: "Manali ISBT (HRTC / HPTDC Volvo)",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "KUU (Bhuntar ~50 km)",
+    dailyLocalPerPersonInr: { BUDGET: 320, MODERATE: 780, LUXURY: 1950 },
+    localModes: [
+      { mode: "HRTC Local Mountain Buses", typicalFareInr: "₹20–₹70/ride", availabilityNote: "Low-cost mountain buses to Vashisht, Old Manali & Solang valley." },
+      { mode: "Shared Sumo & Auto-Rickshaws", typicalFareInr: "₹50–₹600/hop", availabilityNote: "Mountain terrain taxis; no metro or broad-gauge rail in Manali." },
+    ],
+  },
+  "darjeeling-india": {
+    hubName: "Darjeeling, West Bengal, India",
+    lat: 27.041,
+    lng: 88.2663,
+    hasRail: true,
+    railHubName: "Darjeeling DHR (DJ) / New Jalpaiguri (NJP ~75 km)",
+    hasIntercityBus: true,
+    busHubName: "Chowk Bazaar Bus & Shared Jeep Stand",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "IXB (Bagdogra ~70 km)",
+    dailyLocalPerPersonInr: { BUDGET: 260, MODERATE: 620, LUXURY: 1600 },
+    localModes: [
+      { mode: "Shared Hill Jeeps (NJP/Siliguri & Local)", typicalFareInr: "₹180–₹300/seat from NJP", availabilityNote: "Primary uphill connectivity from plains." },
+      { mode: "DHR Toy Train & Mall Footwalks", typicalFareInr: "Verify IRCTC DHR fare", availabilityNote: "Heritage hill rail; steep walkable town core (no metro)." },
+    ],
+  },
+  "ladakh-india": {
+    hubName: "Leh-Ladakh, India",
+    lat: 34.1526,
+    lng: 77.5771,
+    hasRail: false,
+    railHubName: "No railway inside Ladakh (Nearest Rail: Jammu Tawi / Chandigarh)",
+    hasIntercityBus: true,
+    busHubName: "Leh Main Bus Stand (JKSRTC / HRTC seasonal)",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "IXL (Kushok Bakula Rimpochee)",
+    dailyLocalPerPersonInr: { BUDGET: 450, MODERATE: 1100, LUXURY: 2800 },
+    localModes: [
+      { mode: "JKSRTC Buses & Shared Taxis", typicalFareInr: "₹150–₹1,200/leg", availabilityNote: "Mountain highways via Manali/Srinagar open seasonally; flights operate year-round." },
+    ],
+  },
+  "bangkok-thailand": {
+    hubName: "Bangkok, Thailand",
+    lat: 13.7563,
+    lng: 100.5018,
+    hasRail: true,
+    railHubName: "Krung Thep Aphiwat Central Terminal",
+    hasIntercityBus: true,
+    busHubName: "Mo Chit / Ekkamai / Sai Tai Mai Terminals",
+    hasMetro: true,
+    metroLabel: "BTS Skytrain, MRT Subway & Airport Rail Link",
+    hasBoatOrFerry: true,
+    boatLabel: "Chao Phraya Express River Boats",
+    airportCode: "BKK / DMK",
+    dailyLocalPerPersonInr: { BUDGET: 450, MODERATE: 950, LUXURY: 2400 },
+    localModes: [
+      { mode: "BTS Skytrain & MRT Subway", typicalFareInr: "₹45–₹150/ride est.", availabilityNote: "Fast air-conditioned transit avoiding road traffic." },
+      { mode: "Chao Phraya Express Boats", typicalFareInr: "₹40–₹90/ride est.", availabilityNote: "Reaches Grand Palace, Wat Arun & Chinatown cleanly." },
+    ],
+  },
+  "bali-indonesia": {
+    hubName: "Bali (Ubud & Coast), Indonesia",
+    lat: -8.5069,
+    lng: 115.2625,
+    hasRail: false,
+    railHubName: "No rail network on Bali island",
+    hasIntercityBus: true,
+    busHubName: "Mengwi Bus Terminal & Trans Metro Dewata",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: true,
+    boatLabel: "Sanur / Padangbai Fast Boats & Gilimanuk Ferry",
+    airportCode: "DPS (Ngurah Rai)",
+    dailyLocalPerPersonInr: { BUDGET: 450, MODERATE: 1100, LUXURY: 2700 },
+    localModes: [
+      { mode: "Trans Metro Dewata Buses & App Ride-Hailing", typicalFareInr: "₹35–₹600/trip est.", availabilityNote: "Island roads rely on cars/scooters; zero metro/rail." },
+    ],
+  },
+  "singapore-sg": {
+    hubName: "Singapore",
+    lat: 1.3521,
+    lng: 103.8198,
+    hasRail: true,
+    railHubName: "Woodlands / Tanjong Pagar Cross-Border Rail Link",
+    hasIntercityBus: true,
+    busHubName: "Golden Mile / Queen Street Coach Hubs",
+    hasMetro: true,
+    metroLabel: "Singapore MRT & LRT",
+    hasBoatOrFerry: true,
+    boatLabel: "Sentosa / HarbourFront Island Ferries",
+    airportCode: "SIN (Changi)",
+    dailyLocalPerPersonInr: { BUDGET: 600, MODERATE: 1100, LUXURY: 2500 },
+    localModes: [
+      { mode: "Singapore MRT & Public Buses", typicalFareInr: "₹85–₹180/ride est.", availabilityNote: "Contactless card/SimplyGo covers entire island effortlessly." },
+    ],
+  },
+  "dubai-uae": {
+    hubName: "Dubai, United Arab Emirates",
+    lat: 25.2048,
+    lng: 55.2708,
+    hasRail: false,
+    railHubName: "RTA Urban Metro & Tram (no cross-country intercity rail)",
+    hasIntercityBus: true,
+    busHubName: "Al Ghubaiba & Ibn Battuta RTA Coach Terminals",
+    hasMetro: true,
+    metroLabel: "Dubai Metro (Red & Green Lines)",
+    hasBoatOrFerry: true,
+    boatLabel: "Dubai Creek Abras & RTA Ferries",
+    airportCode: "DXB / DWC",
+    dailyLocalPerPersonInr: { BUDGET: 550, MODERATE: 1200, LUXURY: 3000 },
+    localModes: [
+      { mode: "Dubai Metro & Trams (Nol Card)", typicalFareInr: "₹95–₹220/ride est.", availabilityNote: "Links DXB Airport, Downtown, Marina & Old Dubai." },
+      { mode: "Traditional Dubai Creek Abras", typicalFareInr: "₹25/crossing est.", availabilityNote: "Classic 1 AED traditional wooden water crossing." },
+    ],
+  },
+  "paris-france": {
+    hubName: "Paris, France",
+    lat: 48.8566,
+    lng: 2.3522,
+    hasRail: true,
+    railHubName: "Gare du Nord, Gare de Lyon & Montparnasse",
+    hasIntercityBus: true,
+    busHubName: "Bercy Seine Coach Terminal",
+    hasMetro: true,
+    metroLabel: "Paris Métro & RER Commuter Rail",
+    hasBoatOrFerry: true,
+    boatLabel: "Seine River Batobus Shuttles",
+    airportCode: "CDG / ORY",
+    dailyLocalPerPersonInr: { BUDGET: 750, MODERATE: 1450, LUXURY: 3400 },
+    localModes: [
+      { mode: "Paris Métro, RER & RATP Buses", typicalFareInr: "₹190–₹260/ticket est.", availabilityNote: "Dense network across Louvre, Eiffel, Montmartre & Versailles RER C." },
+    ],
+  },
+  "rome-italy": {
+    hubName: "Rome, Italy",
+    lat: 41.9028,
+    lng: 12.4964,
+    hasRail: true,
+    railHubName: "Roma Termini & Tiburtina",
+    hasIntercityBus: true,
+    busHubName: "Roma Tiburtina Autostazione",
+    hasMetro: true,
+    metroLabel: "Rome Metro (Lines A, B & C)",
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "FCO / CIA",
+    dailyLocalPerPersonInr: { BUDGET: 650, MODERATE: 1300, LUXURY: 3000 },
+    localModes: [
+      { mode: "ATAC Metro, Trams & Buses", typicalFareInr: "₹140/ride or 24h pass", availabilityNote: "Historic center piazzas are closely walkable." },
+    ],
+  },
+  "london-uk": {
+    hubName: "London, United Kingdom",
+    lat: 51.5072,
+    lng: -0.1276,
+    hasRail: true,
+    railHubName: "King's Cross, St Pancras, Victoria & Paddington",
+    hasIntercityBus: true,
+    busHubName: "Victoria Coach Station",
+    hasMetro: true,
+    metroLabel: "London Underground (Tube) & Elizabeth Line",
+    hasBoatOrFerry: true,
+    boatLabel: "Thames River Buses (Uber Boat)",
+    airportCode: "LHR / LGW / STN",
+    dailyLocalPerPersonInr: { BUDGET: 900, MODERATE: 1650, LUXURY: 3600 },
+    localModes: [
+      { mode: "London Underground Tube & Red Buses", typicalFareInr: "₹185–₹450/ride (daily cap)", availabilityNote: "Contactless card/Oyster daily cap protects your budget automatically." },
+    ],
+  },
+  "tokyo-japan": {
+    hubName: "Tokyo, Japan",
+    lat: 35.6762,
+    lng: 139.6503,
+    hasRail: true,
+    railHubName: "Tokyo Station, Shinjuku & Ueno",
+    hasIntercityBus: true,
+    busHubName: "Busta Shinjuku Express Bus Terminal",
+    hasMetro: true,
+    metroLabel: "Tokyo Metro, Toei Subway & JR Yamanote Loop",
+    hasBoatOrFerry: true,
+    boatLabel: "Sumida River Water Bus",
+    airportCode: "HND / NRT",
+    dailyLocalPerPersonInr: { BUDGET: 750, MODERATE: 1400, LUXURY: 3100 },
+    localModes: [
+      { mode: "JR Trains & Tokyo Metro (Suica/Pasmo)", typicalFareInr: "₹110–₹260/ride est.", availabilityNote: "Fast, punctual rail coverage across Asakusa, Shibuya & Ueno." },
+    ],
+  },
+  "kathmandu-nepal": {
+    hubName: "Kathmandu & Pokhara, Nepal",
+    lat: 27.7172,
+    lng: 85.324,
+    hasRail: false,
+    railHubName: "No rail connecting Kathmandu/Pokhara valley",
+    hasIntercityBus: true,
+    busHubName: "Gongabu New Bus Park & Kantipath Tourist Buses",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: true,
+    boatLabel: "Phewa Lake Boats (Pokhara)",
+    airportCode: "KTM / PKR",
+    dailyLocalPerPersonInr: { BUDGET: 260, MODERATE: 600, LUXURY: 1550 },
+    localModes: [
+      { mode: "Tourist Coaches (Kathmandu–Pokhara) & Micro-Buses", typicalFareInr: "₹500–₹1,200 coach / ₹25 local", availabilityNote: "Highway buses take ~7–8h between Kathmandu & Pokhara." },
+    ],
+  },
 };
 
 export interface HubSearchSuggestion {
@@ -914,16 +1178,21 @@ export function findTransitProfile(
   identifierOrName?: string | null,
   fallbackCoords?: { lat: number; lng: number; osmTransitFlags?: { hasRail: boolean; hasBus: boolean; hasMetro: boolean; hasFerry: boolean } } | null
 ): CityTransitInfrastructure {
-  const norm = normalizeText(identifierOrName ?? "");
-  const cleanId = norm.replace(/^curated:/, "").replace(/^custom:/, "");
+  const rawLower = (identifierOrName ?? "").trim().toLowerCase();
+  const cleanId = rawLower.replace(/^(curated|custom|hub):/, "");
 
-  if (CITY_TRANSIT_PROFILES[cleanId]) {
+  if (cleanId && CITY_TRANSIT_PROFILES[cleanId]) {
     return CITY_TRANSIT_PROFILES[cleanId];
   }
 
+  const norm = normalizeText(identifierOrName ?? "");
   for (const [key, profile] of Object.entries(CITY_TRANSIT_PROFILES)) {
-    const cityBase = key.split("-")[0] ?? key;
-    if (norm.includes(cityBase)) {
+    const cityBase = normalizeText(key.split("-")[0] ?? key);
+    const hubFirst = normalizeText((profile.hubName.split(",")[0] ?? "").split("(")[0] ?? "");
+    if (
+      (cityBase && norm.includes(cityBase)) ||
+      (hubFirst && norm.includes(hubFirst))
+    ) {
       return profile;
     }
   }
@@ -978,6 +1247,180 @@ export function findTransitProfile(
   };
 }
 
+export function computeJourneyWindowForTrip(params: {
+  approxRoadKmOneWay: number | null;
+  durationDays: number;
+  travelStyle: TravelStyle;
+  hasOrigin: boolean;
+}): JourneyScheduleWindow {
+  const days = Math.max(1, params.durationDays);
+  if (!params.hasOrigin) {
+    return {
+      hasIntercityTravel: false,
+      oneWayTravelMinutes: 0,
+      roundTripTravelMinutes: 0,
+      day1ArrivalStartTime: "09:00",
+      lastDayReturnCutoffTime: "20:45",
+      feasibilityStatus: "COMFORTABLE",
+      summaryLine: `All ${days} ${days === 1 ? "day focuses" : "days focus"} directly on exploring preferred places inside your destination.`,
+    };
+  }
+
+  const km = params.approxRoadKmOneWay ?? 85;
+  let oneWayTravelMinutes = 90;
+  if (km <= 45) {
+    oneWayTravelMinutes = 60;
+  } else if (km <= 105) {
+    oneWayTravelMinutes = 90;
+  } else if (km <= 240) {
+    oneWayTravelMinutes = Math.round((km / 48) * 60 + 20);
+  } else if (km <= 500) {
+    oneWayTravelMinutes = Math.round((km / 48) * 60 + 30);
+  } else {
+    oneWayTravelMinutes =
+      params.travelStyle === "LUXURY" ? 210 : Math.round((km / 52) * 60 + 45);
+  }
+
+  const roundTripTravelMinutes = oneWayTravelMinutes * 2;
+  const oneWayHours = (oneWayTravelMinutes / 60).toFixed(1).replace(/\.0$/, "");
+  const roundTripHours = (roundTripTravelMinutes / 60).toFixed(1).replace(/\.0$/, "");
+
+  if (oneWayTravelMinutes <= 65) {
+    return {
+      hasIntercityTravel: true,
+      oneWayTravelMinutes,
+      roundTripTravelMinutes,
+      day1ArrivalStartTime: "09:00",
+      lastDayReturnCutoffTime: days === 1 ? "19:00" : "19:15",
+      feasibilityStatus: "COMFORTABLE",
+      summaryLine: `~${oneWayHours}h onward + ~${oneWayHours}h return fits comfortably inside your ${days}-day window.`,
+    };
+  }
+
+  if (oneWayTravelMinutes <= 115) {
+    return {
+      hasIntercityTravel: true,
+      oneWayTravelMinutes,
+      roundTripTravelMinutes,
+      day1ArrivalStartTime: "10:00",
+      lastDayReturnCutoffTime: days === 1 ? "18:30" : "18:45",
+      feasibilityStatus: "COMFORTABLE",
+      summaryLine: `Day 1 starts ~10:00 AM after ~${oneWayHours}h transit; Day ${days} wraps by ~18:30 so return home completes within ${days} ${days === 1 ? "day" : "days"}.`,
+    };
+  }
+
+  if (oneWayTravelMinutes <= 300) {
+    return {
+      hasIntercityTravel: true,
+      oneWayTravelMinutes,
+      roundTripTravelMinutes,
+      day1ArrivalStartTime: "12:00",
+      lastDayReturnCutoffTime: "16:30",
+      feasibilityStatus: days === 1 ? "TIGHT_TRANSIT" : "COMFORTABLE",
+      summaryLine:
+        days === 1
+          ? `Same-day ~${roundTripHours}h round-trip transit leaves a focused midday-to-evening exploration window (12:00–16:30).`
+          : `Day 1 begins at ~12:00 after ~${oneWayHours}h travel; Day ${days} departs by ~16:30 to finish return home within ${days} days.`,
+    };
+  }
+
+  if (oneWayTravelMinutes <= 540) {
+    return {
+      hasIntercityTravel: true,
+      oneWayTravelMinutes,
+      roundTripTravelMinutes,
+      day1ArrivalStartTime: "14:30",
+      lastDayReturnCutoffTime: "14:00",
+      feasibilityStatus: days <= 1 ? "NEEDS_FLIGHT_OR_MORE_DAYS" : "TIGHT_TRANSIT",
+      summaryLine:
+        days <= 1
+          ? `Long corridor (~${roundTripHours}h round-trip Bus/Train): add 1–2 extra days or check express overnight travel so both journey and exploring fit cleanly.`
+          : `Day 1 explores from 14:30 after ~${oneWayHours}h travel; Day ${days} concludes by 14:00 to complete the return journey inside ${days} days.`,
+    };
+  }
+
+  return {
+    hasIntercityTravel: true,
+    oneWayTravelMinutes,
+    roundTripTravelMinutes,
+    day1ArrivalStartTime: "14:30",
+    lastDayReturnCutoffTime: "14:00",
+    feasibilityStatus: days <= 2 ? "NEEDS_FLIGHT_OR_MORE_DAYS" : "TIGHT_TRANSIT",
+    summaryLine:
+      days <= 2
+        ? `Long corridor (~${roundTripHours}h overland round-trip): consider fast flight or extending past ${days} days to complete round-trip travel and sightseeing comfortably.`
+        : `Allow overnight/express Day 1 arrival & Day ${days} afternoon departure (~${oneWayHours}h each way) to fit within ${days} days.`,
+  };
+}
+
+export function estimateStopToStopTransfer(params: {
+  dayNumber: number;
+  fromTitle: string;
+  toTitle: string;
+  distanceMeters: number;
+  destinationId: string;
+  destinationName: string;
+  travellersCount: number;
+  travelStyle: TravelStyle;
+  currency: string;
+  budgetConstrained?: boolean;
+}): StopToStopHopCalculation {
+  const destProfile = findTransitProfile(params.destinationId || params.destinationName);
+  const pax = Math.max(1, params.travellersCount);
+  const style = params.budgetConstrained ? "BUDGET" : params.travelStyle;
+  const roadKm = Math.max(0.4, Math.round((params.distanceMeters / 1000) * 1.25 * 10) / 10);
+
+  let travelMinutes = 10;
+  let recommendedMode = "Walk";
+  let fareInr = 0;
+
+  if (roadKm <= 1.1) {
+    recommendedMode = "Walk";
+    travelMinutes = Math.max(5, Math.round(roadKm * 14));
+    fareInr = 0;
+  } else if (roadKm <= 5.5) {
+    travelMinutes = Math.max(10, Math.round(roadKm * 3.2 + 5));
+    if (style === "BUDGET") {
+      recommendedMode = destProfile.hasMetro ? "Metro / Shared Auto" : "Shared Auto / City Bus";
+      fareInr = Math.max(20, Math.round(roadKm * 7)) * pax;
+    } else if (style === "MODERATE") {
+      recommendedMode = destProfile.hasMetro ? "Metro / Auto-Rickshaw" : "Auto-Rickshaw";
+      const vehicles = Math.max(1, Math.ceil(pax / 3));
+      fareInr = Math.max(50, Math.round(roadKm * 22 + 20)) * vehicles;
+    } else {
+      recommendedMode = "Cab / Private Auto";
+      const vehicles = Math.max(1, Math.ceil(pax / 4));
+      fareInr = Math.max(110, Math.round(roadKm * 32 + 40)) * vehicles;
+    }
+  } else {
+    travelMinutes = Math.round(roadKm * 2.1 + 10);
+    if (style === "BUDGET") {
+      recommendedMode = destProfile.hasIntercityBus ? "Local RTC / City Bus" : "Shared Transit";
+      fareInr = Math.max(25, Math.round(roadKm * 1.9)) * pax;
+    } else if (style === "MODERATE") {
+      recommendedMode = "Express City Bus / Auto";
+      const vehicles = Math.max(1, Math.ceil(pax / 3));
+      fareInr = Math.max(70, Math.round(roadKm * 11 + 30)) * vehicles;
+    } else {
+      recommendedMode = "Private Cab";
+      const vehicles = Math.max(1, Math.ceil(pax / 4));
+      fareInr = Math.max(180, Math.round(roadKm * 18 + 60)) * vehicles;
+    }
+  }
+
+  return {
+    dayNumber: params.dayNumber,
+    fromTitle: params.fromTitle,
+    toTitle: params.toTitle,
+    straightMeters: params.distanceMeters,
+    roadKm,
+    travelMinutes,
+    recommendedMode,
+    estimatedFareInCurrency:
+      fareInr === 0 ? 0 : convertFromInrEstimate(fareInr, params.currency),
+  };
+}
+
 export function calculateExpectedTravelPlan(params: {
   originName?: string | null;
   originCoords?: { lat: number; lng: number } | null;
@@ -994,6 +1437,10 @@ export function calculateExpectedTravelPlan(params: {
   travelStyle: TravelStyle;
   totalStopDistanceMeters?: number;
   budgetConstrained?: boolean;
+  plannedDaysForHops?: Array<{
+    dayNumber: number;
+    activities: Array<{ title: string; travelDistanceMeters: number | null }>;
+  }>;
 }): ExpectedTravelCalculation {
   const destProfile = findTransitProfile(
     params.destinationId || params.destinationName,
@@ -1127,17 +1574,65 @@ export function calculateExpectedTravelPlan(params: {
     }
   }
 
-  // 2. Local Transit Inside Destination (adjusted by planned stop spread km + days)
+  // 2. Point-to-Point Hop Transfers + Destination Local Transit
+  const stopTransfers: StopToStopHopCalculation[] = [];
+  if (params.plannedDaysForHops) {
+    for (const day of params.plannedDaysForHops) {
+      for (let i = 1; i < day.activities.length; i++) {
+        const prev = day.activities[i - 1];
+        const curr = day.activities[i];
+        if (!prev || !curr || !curr.travelDistanceMeters || curr.travelDistanceMeters <= 0) {
+          continue;
+        }
+        stopTransfers.push(
+          estimateStopToStopTransfer({
+            dayNumber: day.dayNumber,
+            fromTitle: prev.title,
+            toTitle: curr.title,
+            distanceMeters: curr.travelDistanceMeters,
+            destinationId: params.destinationId,
+            destinationName: params.destinationName,
+            travellersCount: pax,
+            travelStyle: style,
+            currency: params.currency,
+            budgetConstrained: params.budgetConstrained,
+          })
+        );
+      }
+    }
+  }
+
+  const totalStopTransfersCost = roundMoney(
+    stopTransfers.reduce((sum, hop) => sum + hop.estimatedFareInCurrency, 0)
+  );
+
   const baseLocalDailyInr = destProfile.dailyLocalPerPersonInr[style];
   const scheduledKm = (params.totalStopDistanceMeters ?? 0) / 1000;
-  // Slightly increase local transit when daily sights are further apart (> 20 km/day)
   const kmPerDay = scheduledKm / days;
   const spreadFactor = kmPerDay > 22 ? 1.2 : kmPerDay > 0 && kmPerDay < 6 ? 0.85 : 1;
-  const localTotalInr = Math.round(baseLocalDailyInr * pax * days * spreadFactor);
+  const baselineLocalCost = convertFromInrEstimate(
+    Math.round(baseLocalDailyInr * pax * days * spreadFactor),
+    params.currency
+  );
+  // Add small hub-to-first-stop daily transit allowance (~1 short hop/day) on top of measured point-to-point stop hops
+  const hubFeederAllowance = convertFromInrEstimate(
+    Math.round(60 * pax * days),
+    params.currency
+  );
+  const localTransitAllocatedCost =
+    stopTransfers.length > 0
+      ? roundMoney(totalStopTransfersCost + hubFeederAllowance)
+      : baselineLocalCost;
 
   const intercityAllocatedCost = convertFromInrEstimate(intercityInr, params.currency);
-  const localTransitAllocatedCost = convertFromInrEstimate(localTotalInr, params.currency);
   const dailyLocalRateInCurrency = roundMoney(localTransitAllocatedCost / days);
+
+  const journeyWindow = computeJourneyWindowForTrip({
+    approxRoadKmOneWay,
+    durationDays: days,
+    travelStyle: style,
+    hasOrigin: Boolean(trimmedOrigin),
+  });
 
   const unavailable: string[] = [];
   if (!destProfile.hasMetro) unavailable.push("no metro rail");
@@ -1159,10 +1654,15 @@ export function calculateExpectedTravelPlan(params: {
       ? `${recommendedIntercityMode === "TRAIN" ? "Train" : "Bus"} est. ${intercityAllocatedCost} ${params.currency} (round-trip) + `
       : "";
 
-  const transportSummaryLine = `${routeBit}${intercityShort}Local ${destShort} transit est. ${localTransitAllocatedCost} ${params.currency} (${days}d across ${destProfile.localModes
-    .slice(0, 2)
-    .map((m) => m.mode)
-    .join(" & ")}).`;
+  const hopSummaryBit =
+    stopTransfers.length > 0
+      ? `${stopTransfers.length} stop-to-stop legs (${totalStopTransfersCost} ${params.currency}) + hub transfers = ${localTransitAllocatedCost} ${params.currency}`
+      : `Local ${destShort} transit est. ${localTransitAllocatedCost} ${params.currency} (${days}d across ${destProfile.localModes
+          .slice(0, 2)
+          .map((m) => m.mode)
+          .join(" & ")})`;
+
+  const transportSummaryLine = `${routeBit}${intercityShort}${hopSummaryBit}.`;
 
   return {
     originLabel: trimmedOrigin,
@@ -1180,5 +1680,8 @@ export function calculateExpectedTravelPlan(params: {
     existingLocalModes: destProfile.localModes,
     unavailableModesNote,
     transportSummaryLine,
+    journeyWindow,
+    stopTransfers,
+    totalStopTransfersCost,
   };
 }

@@ -4,7 +4,8 @@ import { assertTripOwnership, requireApiUser } from "@/lib/auth/guards";
 import { calculateBudgetSummary } from "@/lib/budget/calculator";
 import { findCuratedDestination } from "@/lib/planner/destinations";
 import { getDestinationLifestyleGuide } from "@/lib/planner/guide-enrichment";
-import { calculateExpectedTravelPlan } from "@/lib/planner/transit-and-costs";
+import { lookupCityCoordinates } from "@/lib/planner/public-places";
+import { calculateExpectedTravelPlan, findTransitProfile } from "@/lib/planner/transit-and-costs";
 import { updateTripMetadataSchema, type TravelStyle } from "@/lib/validation/trip";
 
 export async function GET(
@@ -62,16 +63,38 @@ export async function GET(
     .flatMap((d) => d.activities)
     .reduce((sum, a) => sum + (a.travelDistanceMeters ?? 0), 0);
 
+  const needDestCoord = findTransitProfile(curatedDest?.id ?? trip.destinationPlaceId).lat === 0;
+  const needOriginCoord =
+    Boolean(trip.originName?.trim()) && findTransitProfile(trip.originName).lat === 0;
+
+  const [resolvedDestGeo, resolvedOriginGeo] = await Promise.all([
+    needDestCoord ? lookupCityCoordinates(trip.destinationName) : Promise.resolve(null),
+    needOriginCoord && trip.originName ? lookupCityCoordinates(trip.originName) : Promise.resolve(null),
+  ]);
+
   const expectedTravelPlan = calculateExpectedTravelPlan({
     originName: trip.originName,
+    originCoords: resolvedOriginGeo
+      ? { lat: resolvedOriginGeo.lat, lng: resolvedOriginGeo.lng }
+      : null,
     destinationId: curatedDest?.id ?? trip.destinationPlaceId,
     destinationName: trip.destinationName,
+    destinationCoords: resolvedDestGeo
+      ? { lat: resolvedDestGeo.lat, lng: resolvedDestGeo.lng }
+      : null,
     durationDays: trip.durationDays,
     travellersCount: trip.travellersCount,
     currency: trip.currency,
     travelStyle: trip.travelStyle as TravelStyle,
     totalStopDistanceMeters,
     budgetConstrained: trip.title.includes("Budget"),
+    plannedDaysForHops: trip.days.map((d) => ({
+      dayNumber: d.dayNumber,
+      activities: d.activities.map((a) => ({
+        title: a.title,
+        travelDistanceMeters: a.travelDistanceMeters,
+      })),
+    })),
   });
 
   return NextResponse.json({
@@ -117,6 +140,7 @@ export async function GET(
           durationMinutes: a.durationMinutes,
           estimatedCost: Number(a.estimatedCost),
           costBasis: a.costBasis,
+          travelMinutesFromPrev: a.travelMinutesFromPrev,
           travelDistanceMeters: a.travelDistanceMeters,
           googlePlaceId: a.googlePlaceId,
           sourceType: a.sourceType,

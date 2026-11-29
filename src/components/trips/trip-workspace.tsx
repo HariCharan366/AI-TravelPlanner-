@@ -73,6 +73,7 @@ import {
   formatApproxDistanceLabel,
   getActivityProperties,
 } from "@/lib/planner/guide-enrichment";
+import { estimateStopToStopTransfer } from "@/lib/planner/transit-and-costs";
 import { cn, formatCurrency, formatDateRange, formatDurationMinutes } from "@/lib/utils";
 
 export function TripWorkspace({
@@ -590,6 +591,57 @@ export function TripWorkspace({
                   </CardHeader>
 
                   <CardContent className="space-y-2.5">
+                    {selectedDay.dayNumber === 1 &&
+                    trip.originName &&
+                    trip.expectedTravelPlan?.journeyWindow.hasIntercityTravel ? (
+                      <div className="rounded-xl border border-primary/25 bg-primary/5 p-3.5 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                            <Route className="h-3.5 w-3.5 text-primary" />
+                            Onward Journey: {trip.originName} → {trip.destinationName}
+                          </p>
+                          <span className="font-medium text-primary">
+                            ~
+                            {(trip.expectedTravelPlan.journeyWindow.oneWayTravelMinutes / 60)
+                              .toFixed(1)
+                              .replace(/\.0$/, "")}
+                            h travel · Start sights ~
+                            {trip.expectedTravelPlan.journeyWindow.day1ArrivalStartTime}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                          <span>
+                            {trip.expectedTravelPlan.trainEstimate.available
+                              ? `Train: ${trip.expectedTravelPlan.trainEstimate.rangeLabel}`
+                              : null}
+                            {trip.expectedTravelPlan.trainEstimate.available &&
+                            trip.expectedTravelPlan.busEstimate.available
+                              ? " · "
+                              : null}
+                            {trip.expectedTravelPlan.busEstimate.available
+                              ? `Bus: ${trip.expectedTravelPlan.busEstimate.rangeLabel}`
+                              : null}
+                            {!trip.expectedTravelPlan.trainEstimate.available &&
+                            !trip.expectedTravelPlan.busEstimate.available
+                              ? trip.expectedTravelPlan.distanceBasisLabel
+                              : null}
+                          </span>
+                          <a
+                            href={buildGoogleMapsDirectionsUrl({
+                              origin: trip.originName,
+                              destination: trip.destinationName,
+                            })}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                          >
+                            Route &amp; Transit Options
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                      </div>
+                    ) : null}
+
                     {selectedDay.activities.length === 0 ? (
                       <p className="py-6 text-center text-sm text-muted-foreground">
                         No activities scheduled for Day {selectedDay.dayNumber}. Click &ldquo;Add
@@ -612,6 +664,24 @@ export function TripWorkspace({
                           })
                           : null;
                         const distLabel = formatApproxDistanceLabel(act.travelDistanceMeters);
+                        const prevTransfer =
+                          prevAct && act.travelDistanceMeters && act.travelDistanceMeters > 0
+                            ? estimateStopToStopTransfer({
+                                dayNumber: selectedDay.dayNumber,
+                                fromTitle: prevAct.title,
+                                toTitle: act.title,
+                                distanceMeters: act.travelDistanceMeters,
+                                destinationId: trip.destinationPlaceId,
+                                destinationName: trip.destinationName,
+                                travellersCount: trip.travellersCount,
+                                travelStyle: trip.travelStyle,
+                                currency: budgetSummary.currency,
+                                budgetConstrained:
+                                  budgetSummary.totalBudget > 0 &&
+                                  budgetSummary.estimatedTotalCost <= budgetSummary.totalBudget &&
+                                  trip.title.includes("Budget"),
+                              })
+                            : null;
                         const stopProps = getActivityProperties({
                           googlePlaceId: act.googlePlaceId,
                           category: act.category,
@@ -622,9 +692,21 @@ export function TripWorkspace({
                             {idx > 0 && distLabel ? (
                               <div className="flex flex-wrap items-center gap-2 px-2 text-[11px] text-muted-foreground">
                                 <Route className="h-3 w-3 text-primary" />
-                                <span>
-                                  {distLabel.replace(" straight-line", "")} from previous stop
-                                </span>
+                                {prevTransfer ? (
+                                  <span>
+                                    ~{prevTransfer.roadKm} km (~{prevTransfer.travelMinutes} min) via{" "}
+                                    <strong className="text-foreground">
+                                      {prevTransfer.recommendedMode}
+                                    </strong>{" "}
+                                    {prevTransfer.estimatedFareInCurrency > 0
+                                      ? `(~${formatCurrency(prevTransfer.estimatedFareInCurrency, budgetSummary.currency)})`
+                                      : "(Walk)"}
+                                  </span>
+                                ) : (
+                                  <span>
+                                    {distLabel.replace(" straight-line", "")} from previous stop
+                                  </span>
+                                )}
                                 {prevDirectionsUrl ? (
                                   <a
                                     href={prevDirectionsUrl}
@@ -762,6 +844,52 @@ export function TripWorkspace({
                         );
                       })
                     )}
+                    {selectedDay.dayNumber === trip.durationDays &&
+                    trip.originName &&
+                    trip.expectedTravelPlan?.journeyWindow.hasIntercityTravel ? (
+                      <div className="rounded-xl border border-primary/25 bg-primary/5 p-3.5 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                            <Route className="h-3.5 w-3.5 text-primary" />
+                            Return Journey: {trip.destinationName} → {trip.originName}
+                          </p>
+                          <span className="font-medium text-primary">
+                            Depart ~{trip.expectedTravelPlan.journeyWindow.lastDayReturnCutoffTime}{" "}
+                            · ~
+                            {(trip.expectedTravelPlan.journeyWindow.oneWayTravelMinutes / 60)
+                              .toFixed(1)
+                              .replace(/\.0$/, "")}
+                            h back inside Day {trip.durationDays}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                          <span>
+                            {trip.expectedTravelPlan.trainEstimate.available
+                              ? trip.expectedTravelPlan.trainEstimate.label
+                              : ""}
+                            {trip.expectedTravelPlan.trainEstimate.available &&
+                            trip.expectedTravelPlan.busEstimate.available
+                              ? " or "
+                              : ""}
+                            {trip.expectedTravelPlan.busEstimate.available
+                              ? trip.expectedTravelPlan.busEstimate.label
+                              : ""}
+                          </span>
+                          <a
+                            href={buildGoogleMapsDirectionsUrl({
+                              origin: trip.destinationName,
+                              destination: trip.originName,
+                            })}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                          >
+                            Return Directions
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                      </div>
+                    ) : null}
                     <p className="pt-1 text-[11px] text-muted-foreground">
                       Estimates &amp; distances are planning guides—open Google Maps on any stop to
                       verify live hours and exact travel times.

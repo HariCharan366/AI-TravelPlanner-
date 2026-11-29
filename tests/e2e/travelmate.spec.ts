@@ -133,8 +133,12 @@ test.describe("TravelMate AI — Completely Free End-to-End User Journey", () =>
     await expect(page.getByRole("heading", { name: /Share Your Itinerary/i })).toBeVisible();
     await page.getByRole("button", { name: /^Close$/i }).click();
 
-    // 7. Edit an activity on Day 1 (not the top "Edit Trip Details" button)
-    await page.getByRole("button", { name: /Edit Hawa Mahal|Edit Amber Fort/i }).first().click();
+    // 7. Verify Onward Journey inside Day 1 & edit a scheduled activity on Day 1
+    await expect(page.getByText(/Onward Journey: Hyderabad/i)).toBeVisible();
+    await page
+      .getByRole("button", { name: /Edit City Palace|Edit Amber Fort|Edit Hawa Mahal/i })
+      .first()
+      .click();
     await page.locator("#act-title").fill("Amber Fort Morning Walk");
     await page.getByRole("button", { name: /Save Changes/i }).click();
     await expect(page.getByText(/Amber Fort Morning Walk/i).first()).toBeVisible();

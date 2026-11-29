@@ -31,7 +31,10 @@ import {
 } from "@/lib/planner/public-places";
 import {
   calculateExpectedTravelPlan,
+  estimateStopToStopTransfer,
+  findTransitProfile,
   type ExpectedTravelCalculation,
+  type JourneyScheduleWindow,
 } from "@/lib/planner/transit-and-costs";
 import { estimateDestinationTotalInr } from "@/lib/planner/recommendations";
 import type {
@@ -62,6 +65,7 @@ export interface PlannedActivityDraft {
   durationMinutes: number;
   estimatedCost: number;
   costBasis: string;
+  travelMinutesFromPrev: number | null;
   travelDistanceMeters: number | null;
   googlePlaceId: string | null;
   sourceType: ActivitySourceType;
@@ -124,15 +128,33 @@ function scoreAttractionCandidate(
     idx: number;
     budgetConstrained: boolean;
   }
-): number {
+): { score: number; matchesPreference: boolean } {
   let score = 0;
+  let matchesPreference = false;
   for (const interest of params.interests) {
     if (item.interests.includes(interest)) {
-      score += 20;
+      score += 25;
+      matchesPreference = true;
     }
   }
 
-  // Highlight iconic temples, historical monuments, and forts prominently
+  const hay = `${item.title} ${item.description} ${item.interests.join(" ")}`.toLowerCase();
+
+  // Respect explicit avoidances in additional preferences
+  if (
+    (params.prefLower.includes("no shopping") || params.prefLower.includes("avoid shopping")) &&
+    (item.interests.includes("Shopping") || hay.includes("bazaar") || hay.includes("market"))
+  ) {
+    return { score: -100, matchesPreference: false };
+  }
+  if (
+    (params.prefLower.includes("no beach") || params.prefLower.includes("avoid beach")) &&
+    (item.interests.includes("Beaches") || hay.includes("beach"))
+  ) {
+    return { score: -100, matchesPreference: false };
+  }
+
+  // Highlight iconic temples, historical monuments, and forts when heritage/history/culture is wanted
   const t = `${item.title} ${item.description}`.toLowerCase();
   if (
     t.includes("temple") ||
@@ -159,18 +181,24 @@ function scoreAttractionCandidate(
     (params.budgetConstrained || params.prefLower.includes("avoid expensive")) &&
     item.estimatedEntryInrPerPerson <= 100
   ) {
-    score += 22;
+    score += 18;
   }
 
   const textMatchBonus = params.prefLower
     .split(/\s+/)
-    .filter((w) => w.length >= 4)
+    .filter((w) => w.length >= 4 && !["prefer", "places", "avoid", "only", "want"].includes(w))
     .reduce((acc, word) => {
-      const hay = `${item.title} ${item.description} ${item.interests.join(" ")}`.toLowerCase();
-      return acc + (hay.includes(word) ? 15 : 0);
+      if (hay.includes(word)) {
+        matchesPreference = true;
+        return acc + 18;
+      }
+      return acc;
     }, 0);
 
-  return score + textMatchBonus - ((params.idx + params.seedOffset) % 5);
+  return {
+    score: score + textMatchBonus - ((params.idx + params.seedOffset) % 5),
+    matchesPreference,
+  };
 }
 
 function mapPublicLandmarkToCuratedCandidate(item: PublicLandmarkItem): {
@@ -238,6 +266,7 @@ function buildGenericThematicExploreStop(params: {
       durationMinutes: 135,
       estimatedCost: 0,
       costBasis: "Public darshan/free temple entry (voluntary offerings excluded)",
+      travelMinutesFromPrev: null,
       travelDistanceMeters: null,
       googlePlaceId: null,
       sourceType: "UNVERIFIED_SUGGESTION",
@@ -260,6 +289,7 @@ function buildGenericThematicExploreStop(params: {
       durationMinutes: 120,
       estimatedCost: 0,
       costBasis: "Public heritage walk allowance (optional counter tickets vary)",
+      travelMinutesFromPrev: null,
       travelDistanceMeters: null,
       googlePlaceId: null,
       sourceType: "UNVERIFIED_SUGGESTION",
@@ -280,6 +310,7 @@ function buildGenericThematicExploreStop(params: {
     durationMinutes: 90,
     estimatedCost: 0,
     costBasis: "Free public town/park evening stroll",
+    travelMinutesFromPrev: null,
     travelDistanceMeters: null,
     googlePlaceId: null,
     sourceType: "UNVERIFIED_SUGGESTION",
@@ -332,6 +363,7 @@ function buildFoodStopDraft(params: {
       durationMinutes: timeBlock.durationMinutes,
       estimatedCost: mealCost,
       costBasis: `Budget-aligned meal estimate for ${params.travellersCount}`,
+      travelMinutesFromPrev: null,
       travelDistanceMeters: null,
       googlePlaceId: `curated-food:${params.foodGuide.id}`,
       sourceType: "CURATED_GUIDE",
@@ -363,6 +395,7 @@ function buildFoodStopDraft(params: {
     durationMinutes: timeBlock.durationMinutes,
     estimatedCost: mealCost,
     costBasis: `Reasonable-cost meal estimate for ${params.travellersCount}`,
+    travelMinutesFromPrev: null,
     travelDistanceMeters: null,
     googlePlaceId: null,
     sourceType: "UNVERIFIED_SUGGESTION",
@@ -416,6 +449,7 @@ function mapAttractionToDraft(params: {
     durationMinutes: params.durationMinutes,
     estimatedCost: finalCost,
     costBasis: params.attraction.costBasisNote,
+    travelMinutesFromPrev: null,
     travelDistanceMeters: null,
     googlePlaceId: params.isPublicLandmark
       ? params.attraction.id
@@ -427,25 +461,63 @@ function mapAttractionToDraft(params: {
   };
 }
 
-function attachInterStopDistances(activities: PlannedActivityDraft[]): PlannedActivityDraft[] {
+function parseHHMMToMinutes(hhmm: string): number {
+  const parts = hhmm.split(":").map(Number);
+  return (parts[0] ?? 9) * 60 + (parts[1] ?? 0);
+}
+
+function attachInterStopDistances(
+  activities: PlannedActivityDraft[],
+  transferParams: {
+    dayNumber: number;
+    destinationId: string;
+    destinationName: string;
+    travellersCount: number;
+    travelStyle: TravelStyle;
+    currency: string;
+    budgetConstrained: boolean;
+  }
+): PlannedActivityDraft[] {
   let prevSightCoords: { lat: number; lng: number } | null = null;
+  let prevSightTitle: string | null = null;
+
   return activities.map((act, idx) => {
     let distMeters: number | null = null;
-    if (act.coords && prevSightCoords) {
+    let minutesFromPrev: number | null = null;
+
+    if (act.coords && prevSightCoords && prevSightTitle) {
       distMeters = calculateHaversineDistanceMeters(
         prevSightCoords.lat,
         prevSightCoords.lng,
         act.coords.lat,
         act.coords.lng
       );
+      if (distMeters >= 150) {
+        const hop = estimateStopToStopTransfer({
+          dayNumber: transferParams.dayNumber,
+          fromTitle: prevSightTitle,
+          toTitle: act.title,
+          distanceMeters: distMeters,
+          destinationId: transferParams.destinationId,
+          destinationName: transferParams.destinationName,
+          travellersCount: transferParams.travellersCount,
+          travelStyle: transferParams.travelStyle,
+          currency: transferParams.currency,
+          budgetConstrained: transferParams.budgetConstrained,
+        });
+        minutesFromPrev = hop.travelMinutes;
+      }
     }
     if (act.coords) {
       prevSightCoords = act.coords;
+      prevSightTitle = act.title;
     }
+
     return {
       ...act,
       orderIndex: idx,
       travelDistanceMeters: distMeters && distMeters >= 150 ? distMeters : null,
+      travelMinutesFromPrev: minutesFromPrev,
     };
   });
 }
@@ -459,6 +531,7 @@ function buildDayPlanInternal(params: {
   destinationName: string;
   destinationPlaceId: string;
   dayNumber: number;
+  durationDays?: number;
   date: Date;
   travellersCount: number;
   currency: string;
@@ -468,6 +541,7 @@ function buildDayPlanInternal(params: {
   usedAttractionIds: Set<string>;
   budgetConstrained: boolean;
   allocatedPerMealCost: number | null;
+  journeyWindow?: JourneyScheduleWindow;
   seedOffset?: number;
 }): {
   day: PlannedDayDraft;
@@ -484,6 +558,19 @@ function buildDayPlanInternal(params: {
     destinationName: params.destinationName,
   });
 
+  const totalDays = params.durationDays ?? 1;
+  const isFirstDay = params.dayNumber === 1;
+  const isLastDay = params.dayNumber === totalDays;
+
+  const dayStartMinutes =
+    isFirstDay && params.journeyWindow
+      ? parseHHMMToMinutes(params.journeyWindow.day1ArrivalStartTime)
+      : 8 * 60 + 30;
+  const dayEndMinutes =
+    isLastDay && params.journeyWindow
+      ? parseHHMMToMinutes(params.journeyWindow.lastDayReturnCutoffTime)
+      : 21 * 60;
+
   let curatedStopsCount = 0;
   let unverifiedStopsCount = 0;
 
@@ -499,20 +586,29 @@ function buildDayPlanInternal(params: {
         isPublic: true,
       }));
 
-  const availableAttractions = candidatePool
+  const scoredPool = candidatePool
     .filter((entry) => !params.usedAttractionIds.has(entry.attraction.id))
-    .map((entry, idx) => ({
-      entry,
-      score: scoreAttractionCandidate(entry.attraction, {
+    .map((entry, idx) => {
+      const res = scoreAttractionCandidate(entry.attraction, {
         interests: params.interests,
         prefLower: params.prefLower,
         seedOffset: params.seedOffset ?? 0,
         idx,
         budgetConstrained: params.budgetConstrained,
-      }),
-    }))
-    .sort((a, b) => b.score - a.score)
-    .map((s) => s.entry);
+      });
+      return { entry, score: res.score, matchesPreference: res.matchesPreference };
+    })
+    .filter((item) => item.score > -50);
+
+  // Filter strictly to user's preferred locations when matching candidates exist
+  const preferredMatches = scoredPool
+    .filter((item) => item.matchesPreference)
+    .sort((a, b) => b.score - a.score);
+  const nonPreferredFallback = scoredPool.sort((a, b) => b.score - a.score);
+
+  const availableAttractions = (
+    preferredMatches.length > 0 ? preferredMatches : nonPreferredFallback
+  ).map((s) => s.entry);
 
   const pickAttractionForPeriod = (preferredPeriod: ActivityPeriod) => {
     const exactIdx = availableAttractions.findIndex(
@@ -533,35 +629,47 @@ function buildDayPlanInternal(params: {
   };
 
   const activities: PlannedActivityDraft[] = [];
+  const hasCuratedOrPublicPool = candidatePool.length > 0;
+  let morningPick: (typeof candidatePool)[number] | null = null;
+  let eveningPick: (typeof candidatePool)[number] | null = null;
 
-  // 1. Morning Block (08:30/09:00 - 11:30)
-  const morningPick = pickAttractionForPeriod("MORNING");
-  if (morningPick) {
-    curatedStopsCount += 1;
-    activities.push(
-      mapAttractionToDraft({
-        attraction: morningPick.attraction,
-        period: "MORNING",
-        startTime: "09:00",
-        endTime: morningPick.attraction.typicalDurationMinutes >= 135 ? "11:30" : "11:00",
-        durationMinutes: Math.min(150, morningPick.attraction.typicalDurationMinutes),
-        travellersCount: params.travellersCount,
-        currency: params.currency,
-        budgetConstrained: params.budgetConstrained,
-        isPublicLandmark: morningPick.isPublic,
-        explicitCoords: morningPick.explicitCoords,
-      })
-    );
-  } else {
-    unverifiedStopsCount += 1;
-    activities.push(
-      buildGenericThematicExploreStop({
-        dayNumber: params.dayNumber,
-        destinationName: params.destinationName,
-        period: "MORNING",
-        interests: params.interests,
-      })
-    );
+  // 1. Morning Preferred Block (included only if arrival allows completing before lunch)
+  if (dayStartMinutes <= 10 * 60 + 15 && dayEndMinutes >= 11 * 60 + 30) {
+    morningPick = pickAttractionForPeriod("MORNING");
+    if (morningPick) {
+      curatedStopsCount += 1;
+      const start = dayStartMinutes >= 600 ? "10:00" : "09:00";
+      const end =
+        dayStartMinutes >= 600
+          ? "11:45"
+          : morningPick.attraction.typicalDurationMinutes >= 135
+            ? "11:30"
+            : "11:00";
+      activities.push(
+        mapAttractionToDraft({
+          attraction: morningPick.attraction,
+          period: "MORNING",
+          startTime: start,
+          endTime: end,
+          durationMinutes: Math.min(150, morningPick.attraction.typicalDurationMinutes),
+          travellersCount: params.travellersCount,
+          currency: params.currency,
+          budgetConstrained: params.budgetConstrained,
+          isPublicLandmark: morningPick.isPublic,
+          explicitCoords: morningPick.explicitCoords,
+        })
+      );
+    } else if (!hasCuratedOrPublicPool) {
+      unverifiedStopsCount += 1;
+      activities.push(
+        buildGenericThematicExploreStop({
+          dayNumber: params.dayNumber,
+          destinationName: params.destinationName,
+          period: "MORNING",
+          interests: params.interests,
+        })
+      );
+    }
   }
 
   // 2. Afternoon Reasonable Meal / Famous Food Block (12:30 - 13:45)
@@ -569,36 +677,44 @@ function buildDayPlanInternal(params: {
     params.curatedDest?.foodGuides[
       (params.dayNumber - 1) % Math.max(1, params.curatedDest.foodGuides.length)
     ] ?? null;
-  if (lunchFood) curatedStopsCount += 1;
-  else unverifiedStopsCount += 1;
 
-  activities.push(
-    buildFoodStopDraft({
-      destinationName: params.destinationName,
-      foodGuide: lunchFood,
-      famousDishes: lifestyle.famousDishes,
-      reasonableFoodArea: lifestyle.reasonableFoodArea,
-      period: "AFTERNOON",
-      style: params.budgetConstrained ? "BUDGET" : params.travelStyle,
-      travellersCount: params.travellersCount,
-      currency: params.currency,
-      vegetarianPref,
-      allocatedPerMealCost: params.allocatedPerMealCost,
-    })
-  );
+  if (dayStartMinutes <= 12 * 60 + 45 && dayEndMinutes >= 13 * 60 + 30) {
+    if (lunchFood) curatedStopsCount += 1;
+    else unverifiedStopsCount += 1;
 
-  // 3. Afternoon Heritage / Sightseeing Block (14:30 - 16:30)
-  const afternoonPick = pickAttractionForPeriod("AFTERNOON");
-  if (!relaxedPace || afternoonPick) {
+    activities.push(
+      buildFoodStopDraft({
+        destinationName: params.destinationName,
+        foodGuide: lunchFood,
+        famousDishes: lifestyle.famousDishes,
+        reasonableFoodArea: lifestyle.reasonableFoodArea,
+        period: "AFTERNOON",
+        style: params.budgetConstrained ? "BUDGET" : params.travelStyle,
+        travellersCount: params.travellersCount,
+        currency: params.currency,
+        vegetarianPref,
+        allocatedPerMealCost: params.allocatedPerMealCost,
+      })
+    );
+  }
+
+  // 3. Afternoon Preferred Sightseeing Block (14:30 - 16:30)
+  if (dayStartMinutes <= 15 * 60 && dayEndMinutes >= 16 * 60) {
+    const afternoonPick = pickAttractionForPeriod("AFTERNOON");
     if (afternoonPick) {
       curatedStopsCount += 1;
       activities.push(
         mapAttractionToDraft({
           attraction: afternoonPick.attraction,
           period: "AFTERNOON",
-          startTime: "14:30",
-          endTime: afternoonPick.attraction.typicalDurationMinutes >= 120 ? "16:30" : "16:15",
-          durationMinutes: Math.min(130, afternoonPick.attraction.typicalDurationMinutes),
+          startTime: dayStartMinutes >= 14 * 60 + 15 ? "14:45" : "14:30",
+          endTime:
+            dayStartMinutes >= 14 * 60 + 15
+              ? "16:30"
+              : afternoonPick.attraction.typicalDurationMinutes >= 120
+                ? "16:30"
+                : "16:15",
+          durationMinutes: Math.min(125, afternoonPick.attraction.typicalDurationMinutes),
           travellersCount: params.travellersCount,
           currency: params.currency,
           budgetConstrained: params.budgetConstrained,
@@ -606,7 +722,7 @@ function buildDayPlanInternal(params: {
           explicitCoords: afternoonPick.explicitCoords,
         })
       );
-    } else if (!relaxedPace) {
+    } else if (!hasCuratedOrPublicPool && !relaxedPace) {
       unverifiedStopsCount += 1;
       activities.push(
         buildGenericThematicExploreStop({
@@ -619,60 +735,104 @@ function buildDayPlanInternal(params: {
     }
   }
 
-  // 4. Evening Scenic / Heritage / Walk (17:15 - 19:00)
-  const eveningPick = pickAttractionForPeriod("EVENING");
-  if (eveningPick) {
-    curatedStopsCount += 1;
+  // 4. Evening Preferred Block (only if Day N return deadline leaves evening hours free)
+  if (dayEndMinutes >= 18 * 60 + 15) {
+    eveningPick = pickAttractionForPeriod("EVENING");
+    if (eveningPick) {
+      curatedStopsCount += 1;
+      activities.push(
+        mapAttractionToDraft({
+          attraction: eveningPick.attraction,
+          period: "EVENING",
+          startTime: "17:00",
+          endTime: dayEndMinutes <= 18 * 60 + 30 ? "18:20" : "18:45",
+          durationMinutes: Math.min(105, eveningPick.attraction.typicalDurationMinutes),
+          travellersCount: params.travellersCount,
+          currency: params.currency,
+          budgetConstrained: params.budgetConstrained,
+          isPublicLandmark: eveningPick.isPublic,
+          explicitCoords: eveningPick.explicitCoords,
+        })
+      );
+    } else if (!hasCuratedOrPublicPool && !relaxedPace && activities.length < 3) {
+      unverifiedStopsCount += 1;
+      activities.push(
+        buildGenericThematicExploreStop({
+          dayNumber: params.dayNumber,
+          destinationName: params.destinationName,
+          period: "EVENING",
+          interests: params.interests,
+        })
+      );
+    }
+  }
+
+  // 5. Evening Famous Food Dinner Category (included only when return journey hasn't already departed)
+  if (dayEndMinutes >= 20 * 60) {
+    const dinnerFood =
+      params.curatedDest?.foodGuides[
+        params.dayNumber % Math.max(1, params.curatedDest.foodGuides.length)
+      ] ?? lunchFood;
+    if (dinnerFood) curatedStopsCount += 1;
+    else unverifiedStopsCount += 1;
+
     activities.push(
-      mapAttractionToDraft({
-        attraction: eveningPick.attraction,
+      buildFoodStopDraft({
+        destinationName: params.destinationName,
+        foodGuide: dinnerFood,
+        famousDishes: lifestyle.famousDishes,
+        reasonableFoodArea: lifestyle.reasonableFoodArea,
         period: "EVENING",
-        startTime: "17:15",
-        endTime: "19:00",
-        durationMinutes: Math.min(105, eveningPick.attraction.typicalDurationMinutes),
+        style: params.budgetConstrained ? "BUDGET" : params.travelStyle,
         travellersCount: params.travellersCount,
         currency: params.currency,
-        budgetConstrained: params.budgetConstrained,
-        isPublicLandmark: eveningPick.isPublic,
-        explicitCoords: eveningPick.explicitCoords,
-      })
-    );
-  } else if (!relaxedPace || activities.length < 3) {
-    unverifiedStopsCount += 1;
-    activities.push(
-      buildGenericThematicExploreStop({
-        dayNumber: params.dayNumber,
-        destinationName: params.destinationName,
-        period: "EVENING",
-        interests: params.interests,
+        vegetarianPref,
+        allocatedPerMealCost: params.allocatedPerMealCost,
       })
     );
   }
 
-  // 5. Evening Famous Food Dinner Category (19:30 - 20:45)
-  const dinnerFood =
-    params.curatedDest?.foodGuides[
-      params.dayNumber % Math.max(1, params.curatedDest.foodGuides.length)
-    ] ?? lunchFood;
-  if (dinnerFood) curatedStopsCount += 1;
-  else unverifiedStopsCount += 1;
+  // Safety net if very tight journey left zero sight blocks
+  if (!activities.some((a) => a.category !== "RESTAURANT")) {
+    const fallbackSight = pickAttractionForPeriod("AFTERNOON");
+    if (fallbackSight) {
+      curatedStopsCount += 1;
+      activities.push(
+        mapAttractionToDraft({
+          attraction: fallbackSight.attraction,
+          period: "AFTERNOON",
+          startTime: "14:30",
+          endTime: "16:15",
+          durationMinutes: 105,
+          travellersCount: params.travellersCount,
+          currency: params.currency,
+          budgetConstrained: params.budgetConstrained,
+          isPublicLandmark: fallbackSight.isPublic,
+          explicitCoords: fallbackSight.explicitCoords,
+        })
+      );
+    } else {
+      unverifiedStopsCount += 1;
+      activities.push(
+        buildGenericThematicExploreStop({
+          dayNumber: params.dayNumber,
+          destinationName: params.destinationName,
+          period: "AFTERNOON",
+          interests: params.interests,
+        })
+      );
+    }
+  }
 
-  activities.push(
-    buildFoodStopDraft({
-      destinationName: params.destinationName,
-      foodGuide: dinnerFood,
-      famousDishes: lifestyle.famousDishes,
-      reasonableFoodArea: lifestyle.reasonableFoodArea,
-      period: "EVENING",
-      style: params.budgetConstrained ? "BUDGET" : params.travelStyle,
-      travellersCount: params.travellersCount,
-      currency: params.currency,
-      vegetarianPref,
-      allocatedPerMealCost: params.allocatedPerMealCost,
-    })
-  );
-
-  const orderedActivities = attachInterStopDistances(activities);
+  const orderedActivities = attachInterStopDistances(activities, {
+    dayNumber: params.dayNumber,
+    destinationId: params.curatedDest?.id ?? params.destinationPlaceId,
+    destinationName: params.destinationName,
+    travellersCount: params.travellersCount,
+    travelStyle: params.travelStyle,
+    currency: params.currency,
+    budgetConstrained: params.budgetConstrained,
+  });
 
   const firstTitle = orderedActivities[0]?.title ?? params.destinationName;
   const dayTitle =
@@ -680,20 +840,31 @@ function buildDayPlanInternal(params: {
       ? `${morningPick.attraction.areaLabel.split(",")[0] ?? morningPick.attraction.title} & Evening Walk`
       : morningPick
         ? `${morningPick.attraction.title.split("(")[0]?.trim() ?? morningPick.attraction.title} Highlights`
-        : `Day ${params.dayNumber} — ${params.destinationName.split(",")[0]} Temples, History & Food`;
+        : `Day ${params.dayNumber} — ${params.destinationName.split(",")[0]} Preferred Sights & Food`;
 
-  const dayTip =
+  const journeyNote =
+    params.journeyWindow?.hasIntercityTravel && (isFirstDay || isLastDay)
+      ? isFirstDay && isLastDay
+        ? `Window: Arrive ~${params.journeyWindow.day1ArrivalStartTime}, wrap by ~${params.journeyWindow.lastDayReturnCutoffTime} to complete round-trip in 1 day. `
+        : isFirstDay
+          ? `Arrival transit completes ~${params.journeyWindow.day1ArrivalStartTime} before starting Day 1 sights. `
+          : `Sightseeing finishes by ~${params.journeyWindow.lastDayReturnCutoffTime} so return home completes within Day ${totalDays}. `
+      : "";
+
+  const baseTip =
     params.curatedDest?.practicalTips[
       (params.dayNumber - 1) % Math.max(1, params.curatedDest.practicalTips.length)
     ] ??
-    `${lifestyle.stayZones[0]?.zoneName ?? "Central city"} offers clean budget stays and quick transit access. Verify live timings in Google Maps.`;
+    `${lifestyle.stayZones[0]?.zoneName ?? "Central city"} offers clean budget stays and quick transit access.`;
+
+  const dayTip = `${journeyNote}${baseTip}`.trim();
 
   return {
     day: {
       dayNumber: params.dayNumber,
       date: params.date,
       title: dayTitle,
-      summary: `Balanced ${relaxedPace ? "relaxed-pace" : "budget-conscious"} plan featuring ${firstTitle} with famous local cuisine stops and inter-stop navigation links.`,
+      summary: `Preferred ${params.interests.slice(0, 2).join(" & ") || "travel"} focus featuring ${firstTitle} with stop-to-stop transit calculations.`,
       practicalTip: dayTip,
       activities: orderedActivities,
     },
@@ -726,6 +897,10 @@ function buildExpensesForTrip(params: {
   prefLower: string;
   totalStopDistanceMeters?: number;
   scheduledAttractionCostSum?: number;
+  plannedDaysForHops?: Array<{
+    dayNumber: number;
+    activities: Array<{ title: string; travelDistanceMeters: number | null }>;
+  }>;
 }): {
   expenses: PlannedExpenseDraft[];
   budgetGuidanceTips: string[];
@@ -766,6 +941,7 @@ function buildExpensesForTrip(params: {
     travelStyle: params.travelStyle,
     totalStopDistanceMeters: params.totalStopDistanceMeters,
     budgetConstrained: false,
+    plannedDaysForHops: params.plannedDaysForHops,
   });
 
   const intercityInr = convertToInrEstimate(rawTravelPlan.intercityAllocatedCost, params.currency);
@@ -892,6 +1068,7 @@ function buildExpensesForTrip(params: {
     travelStyle: "BUDGET",
     totalStopDistanceMeters: params.totalStopDistanceMeters,
     budgetConstrained: true,
+    plannedDaysForHops: params.plannedDaysForHops,
   });
 
   const hasOrigin = Boolean(params.originName?.trim());
@@ -1097,10 +1274,17 @@ export async function generateAndSaveTrip(params: {
     findCuratedDestination(input.destinationPlaceId) ??
     findCuratedDestination(input.destinationName);
 
-  // For any unlisted place worldwide, resolve real free temples/historical landmarks, coords, and transit modes via keyless OpenStreetMap
-  const [publicLookup, originGeo] = await Promise.all([
+  // For any unlisted place worldwide (or origin/destination lacking static hub coords), resolve coords cleanly via keyless OpenStreetMap
+  const knownDestLat = findTransitProfile(curatedDest?.id ?? input.destinationName).lat;
+  const knownOriginLat = input.originName?.trim()
+    ? findTransitProfile(input.originName).lat
+    : 1;
+  const [publicLookup, destGeoFallback, originGeo] = await Promise.all([
     curatedDest === null ? lookupPublicLandmarksForCity(input.destinationName) : Promise.resolve(null),
-    input.originName?.trim()
+    curatedDest !== null && knownDestLat === 0
+      ? lookupCityCoordinates(input.destinationName)
+      : Promise.resolve(null),
+    input.originName?.trim() && knownOriginLat === 0
       ? lookupCityCoordinates(input.originName)
       : Promise.resolve(null),
   ]);
@@ -1114,7 +1298,9 @@ export async function generateAndSaveTrip(params: {
         lng: publicLookup.coords.lng,
         osmTransitFlags: publicLookup.osmTransitFlags ?? undefined,
       }
-    : null;
+    : destGeoFallback
+      ? { lat: destGeoFallback.lat, lng: destGeoFallback.lng }
+      : null;
 
   const normalizedPlaceId =
     curatedDest !== null
@@ -1165,6 +1351,7 @@ export async function generateAndSaveTrip(params: {
       destinationName: displayDestination,
       destinationPlaceId: normalizedPlaceId,
       dayNumber: dayNum,
+      durationDays,
       date,
       travellersCount: input.travellersCount,
       currency: input.currency,
@@ -1176,6 +1363,7 @@ export async function generateAndSaveTrip(params: {
       allocatedPerMealCost: initialCostPlan.budgetConstrained
         ? initialCostPlan.allocatedPerMealCost
         : null,
+      journeyWindow: initialCostPlan.travelPlan.journeyWindow,
     });
     plannedDays.push(res.day);
     verifiedCount += res.curatedStopsCount;
@@ -1196,6 +1384,7 @@ export async function generateAndSaveTrip(params: {
     budgetGuidanceTips,
     budgetConstrained,
     excludedExpenses: computedExclusions,
+    travelPlan: finalTravelPlan,
   } = buildExpensesForTrip({
     curatedDest,
     destinationId: curatedDest?.id ?? normalizedPlaceId,
@@ -1211,9 +1400,13 @@ export async function generateAndSaveTrip(params: {
     prefLower: prefCombined,
     totalStopDistanceMeters,
     scheduledAttractionCostSum,
+    plannedDaysForHops: plannedDays,
   });
 
   const warnings: string[] = [];
+  if (finalTravelPlan.journeyWindow.feasibilityStatus === "NEEDS_FLIGHT_OR_MORE_DAYS") {
+    warnings.push(finalTravelPlan.journeyWindow.summaryLine);
+  }
   if (!curatedDest && publicLandmarks.length === 0) {
     warnings.push(
       `Curated landmarks were not cached for "${displayDestination}", so a thematic temples/historical/food framework fitting your budget was generated. Use Google Maps links to verify venues.`
@@ -1302,7 +1495,7 @@ export async function generateAndSaveTrip(params: {
                 durationMinutes: act.durationMinutes,
                 estimatedCost: act.estimatedCost,
                 costBasis: act.costBasis,
-                travelMinutesFromPrev: null,
+                travelMinutesFromPrev: act.travelMinutesFromPrev,
                 travelDistanceMeters: act.travelDistanceMeters,
                 googlePlaceId: act.googlePlaceId,
                 sourceType: act.sourceType,

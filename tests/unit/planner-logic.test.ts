@@ -12,6 +12,8 @@ import {
 } from "@/lib/planner/guide-enrichment";
 import {
   calculateExpectedTravelPlan,
+  computeJourneyWindowForTrip,
+  estimateStopToStopTransfer,
   searchTransitHubSuggestions,
 } from "@/lib/planner/transit-and-costs";
 
@@ -245,5 +247,97 @@ describe("Free Planner Engine — Recommendations, Day Scheduling, Google Maps L
     expect(sapToVja.approxRoadKmOneWay).toBeLessThan(95);
     expect(sapToVja.trainEstimate.available).toBe(true);
     expect(sapToVja.busEstimate.available).toBe(true);
+
+    // Journey duration feasibility windows
+    const comfortableShort = computeJourneyWindowForTrip({
+      approxRoadKmOneWay: 66,
+      durationDays: 1,
+      travelStyle: "BUDGET",
+      hasOrigin: true,
+    });
+    expect(comfortableShort.feasibilityStatus).toBe("COMFORTABLE");
+    expect(comfortableShort.day1ArrivalStartTime).toBe("10:00");
+    expect(comfortableShort.lastDayReturnCutoffTime).toBe("18:30");
+
+    const mediumWindow = computeJourneyWindowForTrip({
+      approxRoadKmOneWay: 350,
+      durationDays: 2,
+      travelStyle: "MODERATE",
+      hasOrigin: true,
+    });
+    expect(mediumWindow.day1ArrivalStartTime).toBe("14:30");
+    expect(mediumWindow.lastDayReturnCutoffTime).toBe("14:00");
+
+    const farWarning = computeJourneyWindowForTrip({
+      approxRoadKmOneWay: 1450,
+      durationDays: 1,
+      travelStyle: "BUDGET",
+      hasOrigin: true,
+    });
+    expect(farWarning.feasibilityStatus).toBe("NEEDS_FLIGHT_OR_MORE_DAYS");
+
+    // Point-to-point hop calculations
+    const walkHop = estimateStopToStopTransfer({
+      dayNumber: 1,
+      fromTitle: "Stop A",
+      toTitle: "Stop B",
+      distanceMeters: 600,
+      destinationId: "curated:guntur-india",
+      destinationName: "Guntur",
+      travellersCount: 2,
+      travelStyle: "BUDGET",
+      currency: "INR",
+    });
+    expect(walkHop.recommendedMode).toBe("Walk");
+    expect(walkHop.estimatedFareInCurrency).toBe(0);
+
+    const busHop = estimateStopToStopTransfer({
+      dayNumber: 1,
+      fromTitle: "Amaravati Stupa",
+      toTitle: "Kondaveedu Fort",
+      distanceMeters: 34000,
+      destinationId: "curated:guntur-india",
+      destinationName: "Guntur",
+      travellersCount: 2,
+      travelStyle: "BUDGET",
+      currency: "INR",
+    });
+    expect(busHop.roadKm).toBeGreaterThan(35);
+    expect(busHop.estimatedFareInCurrency).toBeGreaterThan(0);
+
+    const planWithHops = calculateExpectedTravelPlan({
+      originName: "Sattenapalli",
+      destinationId: "curated:vijayawada-india",
+      destinationName: "Vijayawada",
+      durationDays: 2,
+      travellersCount: 2,
+      currency: "INR",
+      travelStyle: "MODERATE",
+      plannedDaysForHops: [
+        {
+          dayNumber: 1,
+          activities: [
+            { title: "Kanaka Durga Temple", travelDistanceMeters: null },
+            { title: "Undavalli Caves", travelDistanceMeters: 5200 },
+          ],
+        },
+      ],
+    });
+    expect(planWithHops.stopTransfers).toHaveLength(1);
+    expect(planWithHops.totalStopTransfersCost).toBeGreaterThan(0);
+
+    const sapToPondy = calculateExpectedTravelPlan({
+      originName: "Sattenapalli, Andhra Pradesh, India",
+      destinationId: "curated:pondicherry-india",
+      destinationName: "Puducherry (Pondicherry), India",
+      durationDays: 3,
+      travellersCount: 2,
+      currency: "INR",
+      travelStyle: "BUDGET",
+      budgetConstrained: true,
+    });
+    expect(sapToPondy.approxRoadKmOneWay).toBeGreaterThan(500);
+    expect(sapToPondy.journeyWindow.day1ArrivalStartTime).toBe("14:30");
+    expect(sapToPondy.journeyWindow.lastDayReturnCutoffTime).toBe("14:00");
   });
 });
