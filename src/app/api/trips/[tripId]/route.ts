@@ -1,0 +1,197 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { assertTripOwnership, requireApiUser } from "@/lib/auth/guards";
+import { calculateBudgetSummary } from "@/lib/budget/calculator";
+import { hydratePlacesByIds } from "@/lib/google/places";
+import { updateTripMetadataSchema } from "@/lib/validation/trip";
+
+export async function GET(
+  _request: NextRequest,
+  context: { params: Promise<{ tripId: string }> }
+) {
+  const auth = await requireApiUser();
+  if (auth.errorResponse) return auth.errorResponse;
+
+  const { tripId } = await context.params;
+  const trip = await prisma.trip.findUnique({
+    where: { id: tripId },
+    include: {
+      days: {
+        orderBy: { dayNumber: "asc" },
+        include: {
+          activities: { orderBy: { orderIndex: "asc" } },
+        },
+      },
+      expenses: true,
+      notes: { orderBy: { createdAt: "desc" } },
+      assistantMessages: { orderBy: { createdAt: "asc" } },
+      generationMetadata: { orderBy: { createdAt: "desc" }, take: 3 },
+    },
+  });
+
+  if (!trip || trip.userId !== auth.user.id) {
+    return NextResponse.json({ error: "Trip not found." }, { status: 404 });
+  }
+
+  const placeIds = trip.days.flatMap((d) =>
+    d.activities.map((a) => a.googlePlaceId).filter((id): id is string => Boolean(id))
+  );
+  const hydration = await hydratePlacesByIds([trip.destinationPlaceId, ...placeIds]);
+
+  const budgetSummary = calculateBudgetSummary({
+    totalBudget: Number(trip.totalBudget),
+    travellersCount: trip.travellersCount,
+    currency: trip.currency,
+    expenses: trip.expenses.map((e) => ({
+      category: e.category,
+      estimatedAmount: Number(e.estimatedAmount),
+      userEditedAmount: e.userEditedAmount !== null ? Number(e.userEditedAmount) : null,
+      isUserOverride: e.isUserOverride,
+      notes: e.notes,
+    })),
+    excludedExpenses: trip.excludedExpenses,
+  });
+
+  return NextResponse.json({
+    trip: {
+      id: trip.id,
+      title: trip.title,
+      destinationName: trip.destinationName,
+      destinationPlaceId: trip.destinationPlaceId,
+      originName: trip.originName,
+      departureDate: trip.departureDate.toISOString().slice(0, 10),
+      returnDate: trip.returnDate.toISOString().slice(0, 10),
+      durationDays: trip.durationDays,
+      travellersCount: trip.travellersCount,
+      totalBudget: Number(trip.totalBudget),
+      currency: trip.currency,
+      travelStyle: trip.travelStyle,
+      interests: trip.interests,
+      additionalPreferences: trip.additionalPreferences,
+      overviewDescription: trip.overviewDescription,
+      status: trip.status,
+      practicalTips: trip.practicalTips,
+      excludedExpenses: trip.excludedExpenses,
+      days: trip.days.map((d) => ({
+        id: d.id,
+        dayNumber: d.dayNumber,
+        date: d.date.toISOString().slice(0, 10),
+        title: d.title,
+        summary: d.summary,
+        practicalTip: d.practicalTip,
+        activities: d.activities.map((a) => ({
+          id: a.id,
+          dayId: a.dayId,
+          orderIndex: a.orderIndex,
+          period: a.period,
+          category: a.category,
+          title: a.title,
+          description: a.description,
+          startTime: a.startTime,
+          endTime: a.endTime,
+          durationMinutes: a.durationMinutes,
+          estimatedCost: Number(a.estimatedCost),
+          costBasis: a.costBasis,
+          travelMinutesFromPrev: a.travelMinutesFromPrev,
+          travelDistanceMeters: a.travelDistanceMeters,
+          googlePlaceId: a.googlePlaceId,
+          sourceType: a.sourceType,
+          isVerifiedPlace: a.isVerifiedPlace,
+          cuisineType: a.cuisineType,
+          userNotes: a.userNotes,
+        })),
+      })),
+      notes: trip.notes,
+      assistantMessages: trip.assistantMessages,
+    },
+    budgetSummary,
+    placesById: hydration.placesById,
+    placesStatus: hydration.status,
+    placesMessage: hydration.message ?? null,
+  });
+}
+
+export async function PATCH(
+  request: NextRequest,
+  context: { params: Promise<{ tripId: string }> }
+) {
+  const auth = await requireApiUser();
+  if (auth.errorResponse) return auth.errorResponse;
+
+  const { tripId } = await context.params;
+  const owned = await assertTripOwnership(tripId, auth.user.id);
+  if (!owned) {
+    return NextResponse.json({ error: "Trip not found." }, { status: 404 });
+  }
+
+  const body = await request.json().catch(() => null);
+  const parsed = updateTripMetadataSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Invalid trip update." },
+      { status: 400 }
+    );
+  }
+
+  const updated = await prisma.trip.update({
+    where: { id: tripId },
+    data: {
+      ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
+      ...(parsed.data.travellersCount !== undefined
+        ? { travellersCount: parsed.data.travellersCount }
+        : {}),
+      ...(parsed.data.totalBudget !== undefined ? { totalBudget: parsed.data.totalBudget } : {}),
+      ...(parsed.data.travelStyle !== undefined ? { travelStyle: parsed.data.travelStyle } : {}),
+      ...(parsed.data.additionalPreferences !== undefined
+        ? { additionalPreferences: parsed.data.additionalPreferences || null }
+        : {}),
+      ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
+    },
+    include: { expenses: true },
+  });
+
+  const budgetSummary = calculateBudgetSummary({
+    totalBudget: Number(updated.totalBudget),
+    travellersCount: updated.travellersCount,
+    currency: updated.currency,
+    expenses: updated.expenses.map((e) => ({
+      category: e.category,
+      estimatedAmount: Number(e.estimatedAmount),
+      userEditedAmount: e.userEditedAmount !== null ? Number(e.userEditedAmount) : null,
+      isUserOverride: e.isUserOverride,
+      notes: e.notes,
+    })),
+    excludedExpenses: updated.excludedExpenses,
+  });
+
+  return NextResponse.json({
+    ok: true,
+    trip: {
+      id: updated.id,
+      title: updated.title,
+      travellersCount: updated.travellersCount,
+      totalBudget: Number(updated.totalBudget),
+      travelStyle: updated.travelStyle,
+      additionalPreferences: updated.additionalPreferences,
+      status: updated.status,
+    },
+    budgetSummary,
+  });
+}
+
+export async function DELETE(
+  _request: NextRequest,
+  context: { params: Promise<{ tripId: string }> }
+) {
+  const auth = await requireApiUser();
+  if (auth.errorResponse) return auth.errorResponse;
+
+  const { tripId } = await context.params;
+  const owned = await assertTripOwnership(tripId, auth.user.id);
+  if (!owned) {
+    return NextResponse.json({ error: "Trip not found." }, { status: 404 });
+  }
+
+  await prisma.trip.delete({ where: { id: tripId } });
+  return NextResponse.json({ ok: true });
+}

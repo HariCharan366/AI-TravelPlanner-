@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Next.js build outputs
+.next/
+out/
+build/
+next-env.d.ts
+
+# Environment files
+.env
+.env*.local
+!.env.example
+
+# Testing & logs
+coverage/
+playwright-report/
+test-results/
+.tmp/
+*.log
+*.tsbuildinfo
+
+# Prisma local dev data
+.prisma/
+prisma/dev.db*
+
+# OS
+.DS_Store
+Thumbs.db
