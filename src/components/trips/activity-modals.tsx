@@ -347,6 +347,7 @@ export function RegenerateDayDialog({
               durationMinutes: a.durationMinutes,
               estimatedCost: a.estimatedCost,
               costBasis: a.costBasis ?? "",
+              travelDistanceMeters: a.travelDistanceMeters ?? null,
               googlePlaceId: a.googlePlaceId,
               sourceType: a.sourceType,
               isVerifiedPlace: a.isVerifiedPlace,

@@ -1,4 +1,5 @@
 import type { BudgetSummary } from "@/lib/budget/calculator";
+import type { DestinationLifestyleGuide } from "@/lib/planner/guide-enrichment";
 import type {
   ActivityCategory,
   ActivityPeriod,
@@ -19,6 +20,7 @@ export interface TripActivityItem {
   durationMinutes: number;
   estimatedCost: number;
   costBasis: string | null;
+  travelDistanceMeters: number | null;
   googlePlaceId: string | null;
   sourceType: ActivitySourceType;
   isVerifiedPlace: boolean;
@@ -70,6 +72,7 @@ export interface TripWorkspaceData {
   practicalTips: string[];
   excludedExpenses: string[];
   bestSeason?: string | null;
+  lifestyleGuide?: DestinationLifestyleGuide;
   days: TripDayItem[];
   notes: TripNoteItem[];
   assistantMessages: AssistantMessageItem[];
@@ -79,3 +82,4 @@ export interface TripWorkspaceInitialProps {
   initialTrip: TripWorkspaceData;
   initialBudget: BudgetSummary;
 }
+

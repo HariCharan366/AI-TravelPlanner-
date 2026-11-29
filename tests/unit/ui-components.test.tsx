@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { CreateTripForm } from "@/components/trips/create-trip-form";
 import { BudgetManager } from "@/components/trips/budget-manager";
 import { TripNavigationPanel } from "@/components/trips/trip-navigation-panel";
+import { StayAndFoodGuideCard } from "@/components/trips/stay-and-food-guide-card";
 import { calculateBudgetSummary } from "@/lib/budget/calculator";
 
 describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel", () => {
@@ -115,6 +116,31 @@ describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel",
     );
     expect(screen.getByText("Amber Fort")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Search in Maps/i })).toHaveAttribute(
+      "href",
+      expect.stringContaining("https://www.google.com/maps/search/")
+    );
+  });
+
+  it("renders low-cost clean lodge zones, famous dishes, and Google Maps heritage links in StayAndFoodGuideCard", () => {
+    render(
+      <StayAndFoodGuideCard
+        destinationName="Guntur, Andhra Pradesh, India"
+        destinationPlaceId="curated:guntur-india"
+      />
+    );
+
+    expect(screen.getByText(/Low-Cost Lodges & Good-Living Areas/i)).toBeInTheDocument();
+    expect(screen.getByText(/Arundelpet & Brodipet Central Zone/i)).toBeInTheDocument();
+    expect(screen.getByText(/Guntur Mirchi Bajji/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Search Reasonable Food in Google Maps/i })).toHaveAttribute(
+      "href",
+      expect.stringContaining("https://www.google.com/maps/search/")
+    );
+    expect(screen.getByRole("link", { name: /Search Temples/i })).toHaveAttribute(
+      "href",
+      expect.stringContaining("https://www.google.com/maps/search/")
+    );
+    expect(screen.getByRole("link", { name: /Search Historical Sights/i })).toHaveAttribute(
       "href",
       expect.stringContaining("https://www.google.com/maps/search/")
     );

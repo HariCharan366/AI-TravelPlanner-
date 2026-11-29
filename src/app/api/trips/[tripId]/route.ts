@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { assertTripOwnership, requireApiUser } from "@/lib/auth/guards";
 import { calculateBudgetSummary } from "@/lib/budget/calculator";
 import { findCuratedDestination } from "@/lib/planner/destinations";
+import { getDestinationLifestyleGuide } from "@/lib/planner/guide-enrichment";
 import { updateTripMetadataSchema } from "@/lib/validation/trip";
 
 export async function GET(
@@ -36,6 +37,11 @@ export async function GET(
   const curatedDest =
     findCuratedDestination(trip.destinationPlaceId) ??
     findCuratedDestination(trip.destinationName);
+
+  const lifestyleGuide = getDestinationLifestyleGuide({
+    destinationId: curatedDest?.id ?? trip.destinationPlaceId,
+    destinationName: trip.destinationName,
+  });
 
   const budgetSummary = calculateBudgetSummary({
     totalBudget: Number(trip.totalBudget),
@@ -72,6 +78,7 @@ export async function GET(
       practicalTips: trip.practicalTips,
       excludedExpenses: trip.excludedExpenses,
       bestSeason: curatedDest?.bestSeason ?? null,
+      lifestyleGuide,
       days: trip.days.map((d) => ({
         id: d.id,
         dayNumber: d.dayNumber,
@@ -92,6 +99,7 @@ export async function GET(
           durationMinutes: a.durationMinutes,
           estimatedCost: Number(a.estimatedCost),
           costBasis: a.costBasis,
+          travelDistanceMeters: a.travelDistanceMeters,
           googlePlaceId: a.googlePlaceId,
           sourceType: a.sourceType,
           isVerifiedPlace: a.isVerifiedPlace,

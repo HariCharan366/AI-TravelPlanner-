@@ -23,7 +23,7 @@ describe.skipIf(!hasDatabase)("Free Trip Generation PostgreSQL persistence & ide
 
   afterAll(async () => {
     if (userId) {
-      await prisma.user.delete({ where: { id: userId } }).catch(() => {});
+      await prisma.user.delete({ where: { id: userId } }).catch(() => { });
     }
     await closePrismaForTests();
   });
@@ -75,5 +75,62 @@ describe.skipIf(!hasDatabase)("Free Trip Generation PostgreSQL persistence & ide
     const second = await generateAndSaveTrip({ userId, input });
     expect(second.deduplicated).toBe(true);
     expect(second.tripId).toBe(first.tripId);
+  });
+
+  it("keeps tight ₹5,000 Guntur 3-day trip within budget, resolves plain city name, and records inter-stop distances", async () => {
+    const tightInput = {
+      destinationName: "Guntur",
+      destinationPlaceId: "",
+      originName: "Vijayawada",
+      originPlaceId: "",
+      departureDate: "2026-11-29",
+      returnDate: "2026-12-01",
+      travellersCount: 2,
+      totalBudget: 5000,
+      currency: "INR" as const,
+      travelStyle: "MODERATE" as const,
+      interests: [
+        "Religious or heritage sites" as const,
+        "History" as const,
+        "Food" as const,
+      ],
+      additionalPreferences: "Clean low cost lodges, temples, and famous Guntur food",
+      idempotencyKey: `idem-guntur-tight-${Date.now()}`,
+    };
+
+    const result = await generateAndSaveTrip({ userId, input: tightInput });
+    const gunturTrip = await prisma.trip.findUnique({
+      where: { id: result.tripId },
+      include: {
+        days: {
+          orderBy: { dayNumber: "asc" },
+          include: { activities: { orderBy: { orderIndex: "asc" } } },
+        },
+        expenses: true,
+      },
+    });
+
+    expect(gunturTrip).not.toBeNull();
+    expect(gunturTrip?.destinationPlaceId).toBe("curated:guntur-india");
+    expect(gunturTrip?.days).toHaveLength(3);
+    expect(gunturTrip?.expenses).toHaveLength(7);
+
+    const totalEstimatedCost = gunturTrip!.expenses.reduce(
+      (sum, item) => sum + Number(item.estimatedAmount),
+      0
+    );
+    expect(totalEstimatedCost).toBeLessThanOrEqual(5000);
+
+    const allActivities = gunturTrip!.days.flatMap((d) => d.activities);
+    const hasTempleOrHeritage = allActivities.some(
+      (a) =>
+        /temple|stupa|fort|amaravati|kotappakonda|undavalli|mangalagiri/i.test(a.title)
+    );
+    expect(hasTempleOrHeritage).toBe(true);
+
+    const hasStopDistance = allActivities.some(
+      (a) => typeof a.travelDistanceMeters === "number" && a.travelDistanceMeters > 0
+    );
+    expect(hasStopDistance).toBe(true);
   });
 });

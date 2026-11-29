@@ -19,6 +19,7 @@ import {
   NotebookPen,
   Plus,
   RefreshCw,
+  Route,
   Save,
   Share2,
   Trash2,
@@ -59,6 +60,7 @@ import {
 import { BudgetManager } from "@/components/trips/budget-manager";
 import { ActivityEditorDialog, RegenerateDayDialog } from "@/components/trips/activity-modals";
 import { PlacesDirectory } from "@/components/trips/places-directory";
+import { StayAndFoodGuideCard } from "@/components/trips/stay-and-food-guide-card";
 import type {
   TripActivityItem,
   TripDayItem,
@@ -66,7 +68,11 @@ import type {
 } from "@/components/trips/types";
 import { calculateDailyBudgetBreakdown } from "@/lib/budget/calculator";
 import { buildTripShareText, exportTripItineraryPdf } from "@/lib/export/pdf";
-import { buildGoogleMapsSearchUrl } from "@/lib/maps/links";
+import { buildGoogleMapsDirectionsUrl, buildGoogleMapsSearchUrl } from "@/lib/maps/links";
+import {
+  formatApproxDistanceLabel,
+  getActivityProperties,
+} from "@/lib/planner/guide-enrichment";
 import { cn, formatCurrency, formatDateRange, formatDurationMinutes } from "@/lib/utils";
 
 export function TripWorkspace({
@@ -277,11 +283,11 @@ export function TripWorkspace({
         days: prev.days.map((d) =>
           d.id === dayId
             ? {
-                ...d,
-                activities: d.activities
-                  .filter((a) => a.id !== activityId)
-                  .map((a, idx) => ({ ...a, orderIndex: idx })),
-              }
+              ...d,
+              activities: d.activities
+                .filter((a) => a.id !== activityId)
+                .map((a, idx) => ({ ...a, orderIndex: idx })),
+            }
             : d
         ),
       }));
@@ -589,9 +595,26 @@ export function TripWorkspace({
                       </p>
                     ) : (
                       selectedDay.activities.map((act, idx) => {
-                        const searchUrl = buildGoogleMapsSearchUrl(
-                          `${act.title.replace(/^(Midday Lunch|Evening Dinner):\s*/i, "")} ${trip.destinationName}`
+                        const prevAct = idx > 0 ? selectedDay.activities[idx - 1] : null;
+                        const cleanActTitle = act.title.replace(
+                          /^(Midday Lunch|Evening Dinner):\s*/i,
+                          ""
                         );
+                        const searchUrl = buildGoogleMapsSearchUrl(
+                          `${cleanActTitle} ${trip.destinationName}`
+                        );
+                        const prevDirectionsUrl = prevAct
+                          ? buildGoogleMapsDirectionsUrl({
+                              origin: `${prevAct.title.replace(/^(Midday Lunch|Evening Dinner):\s*/i, "")} ${trip.destinationName}`,
+                              destination: `${cleanActTitle} ${trip.destinationName}`,
+                            })
+                          : null;
+                        const distLabel = formatApproxDistanceLabel(act.travelDistanceMeters);
+                        const stopProps = getActivityProperties({
+                          googlePlaceId: act.googlePlaceId,
+                          category: act.category,
+                          title: act.title,
+                        });
                         return (
                           <div
                             key={act.id}
@@ -603,9 +626,10 @@ export function TripWorkspace({
                             )}
                           >
                             <div className="flex flex-wrap items-start justify-between gap-3">
-                              <div className="space-y-1.5">
+                              <div className="space-y-2">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <Badge variant="secondary">{act.period}</Badge>
+                                  <Badge variant="outline">{stopProps.subCategory}</Badge>
                                   <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground">
                                     <Clock className="h-3.5 w-3.5 text-primary" />
                                     {act.startTime}–{act.endTime} (
@@ -632,11 +656,48 @@ export function TripWorkspace({
                                   </button>
                                 </h4>
 
+                                {distLabel ? (
+                                  <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/80 bg-secondary/40 px-2.5 py-1 text-[11px] text-slate-700">
+                                    <Route className="h-3.5 w-3.5 shrink-0 text-primary" />
+                                    <span>
+                                      Approx. distance from previous stop:{" "}
+                                      <strong className="text-foreground">{distLabel}</strong>
+                                      {" · "}verify live road distance &amp; transit time in Maps
+                                    </span>
+                                    {prevDirectionsUrl ? (
+                                      <a
+                                        href={prevDirectionsUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-0.5 font-semibold text-primary hover:underline"
+                                      >
+                                        Route
+                                        <ExternalLink className="h-2.5 w-2.5" />
+                                      </a>
+                                    ) : null}
+                                  </div>
+                                ) : null}
+
                                 {act.description ? (
                                   <p className="text-xs leading-relaxed text-muted-foreground">
                                     {act.description}
                                   </p>
                                 ) : null}
+
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-secondary/35 px-2.5 py-1.5 text-[11px] text-muted-foreground">
+                                  <span>
+                                    <strong className="text-foreground">Best Time:</strong>{" "}
+                                    {stopProps.bestTime}
+                                  </span>
+                                  <span>
+                                    <strong className="text-foreground">Pace:</strong>{" "}
+                                    {stopProps.walkingLevel}
+                                  </span>
+                                  <span>
+                                    <strong className="text-foreground">Tip:</strong>{" "}
+                                    {stopProps.etiquetteOrTip}
+                                  </span>
+                                </div>
 
                                 {act.userNotes ? (
                                   <p className="text-xs italic text-primary">
@@ -751,6 +812,12 @@ export function TripWorkspace({
               </Card>
             </div>
           </div>
+
+          <StayAndFoodGuideCard
+            destinationName={trip.destinationName}
+            destinationPlaceId={trip.destinationPlaceId}
+            lifestyleGuide={trip.lifestyleGuide}
+          />
         </TabsContent>
 
         {/* TAB 2: Budget & Expense Management */}
@@ -769,6 +836,8 @@ export function TripWorkspace({
         <TabsContent value="places">
           <PlacesDirectory
             destinationName={trip.destinationName}
+            destinationPlaceId={trip.destinationPlaceId}
+            lifestyleGuide={trip.lifestyleGuide}
             days={trip.days}
             currency={trip.currency}
           />

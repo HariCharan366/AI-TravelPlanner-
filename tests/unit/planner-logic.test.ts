@@ -4,6 +4,12 @@ import { generateSingleDayPreview } from "@/lib/planner/generator";
 import { buildGoogleMapsDirectionsUrl, buildGoogleMapsSearchUrl } from "@/lib/maps/links";
 import { buildTripShareText, exportTripItineraryPdf } from "@/lib/export/pdf";
 import { calculateBudgetSummary } from "@/lib/budget/calculator";
+import {
+  calculateHaversineDistanceMeters,
+  formatApproxDistanceLabel,
+  getActivityProperties,
+  getDestinationLifestyleGuide,
+} from "@/lib/planner/guide-enrichment";
 
 vi.mock("jspdf", () => {
   const saveMock = vi.fn();
@@ -128,6 +134,7 @@ describe("Free Planner Engine — Recommendations, Day Scheduling, Google Maps L
               durationMinutes: 150,
               estimatedCost: 1100,
               costBasis: "Estimated monument entry",
+              travelDistanceMeters: 8400,
               googlePlaceId: "curated:jaipur-amber-fort",
               sourceType: "CURATED_GUIDE" as const,
               isVerifiedPlace: true,
@@ -144,8 +151,42 @@ describe("Free Planner Engine — Recommendations, Day Scheduling, Google Maps L
     const shareText = buildTripShareText({ trip: tripData, budgetSummary: summary });
     expect(shareText).toContain("Jaipur 2-Day Heritage Plan");
     expect(shareText).toContain("Amber Fort");
+    expect(shareText).toContain("~8.4 km straight-line");
+    expect(shareText).toContain("Clean Budget Lodge Zones:");
+    expect(shareText).toContain("Famous Local Food:");
 
     const exported = exportTripItineraryPdf({ trip: tripData, budgetSummary: summary });
     expect(exported.filename).toMatch(/^TravelMate-AI-jaipur.*-2d\.pdf$/);
+  });
+
+  it("provides clean low-cost lodge zones, famous food, stop properties, and Haversine distances", () => {
+    const gunturGuide = getDestinationLifestyleGuide({
+      destinationId: "curated:guntur-india",
+      destinationName: "Guntur, Andhra Pradesh, India",
+    });
+    expect(gunturGuide.stayZones.length).toBeGreaterThanOrEqual(2);
+    expect(gunturGuide.stayZones[0]!.zoneName).toMatch(/Arundelpet|Guntur Junction/i);
+    expect(gunturGuide.famousDishes.some((d) => /Mirchi Bajji/i.test(d))).toBe(true);
+
+    const genericGuide = getDestinationLifestyleGuide({
+      destinationId: "custom:nellore",
+      destinationName: "Nellore, Andhra Pradesh",
+    });
+    expect(genericGuide.stayZones.length).toBeGreaterThanOrEqual(2);
+    expect(genericGuide.famousDishes.length).toBeGreaterThanOrEqual(2);
+
+    const templeProps = getActivityProperties({
+      googlePlaceId: "curated:guntur-kotappakonda",
+      category: "ATTRACTION",
+      title: "Kotappakonda (Trikoteswara Swamy Temple)",
+    });
+    expect(templeProps.subCategory).toMatch(/Temple/i);
+    expect(templeProps.walkingLevel).toBeTruthy();
+
+    const meters = calculateHaversineDistanceMeters(16.2997, 80.4365, 16.5734, 80.3575);
+    expect(meters).toBeGreaterThan(25000);
+    expect(meters).toBeLessThan(40000);
+    expect(formatApproxDistanceLabel(meters)).toMatch(/km straight-line/);
+    expect(formatApproxDistanceLabel(450)).toBe("~450 m straight-line");
   });
 });

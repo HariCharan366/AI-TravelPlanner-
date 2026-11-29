@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requirePageUser } from "@/lib/auth/guards";
 import { calculateBudgetSummary } from "@/lib/budget/calculator";
 import { findCuratedDestination } from "@/lib/planner/destinations";
+import { getDestinationLifestyleGuide } from "@/lib/planner/guide-enrichment";
 import { TripWorkspace } from "@/components/trips/trip-workspace";
 import { TravelAssistantPanel } from "@/components/trips/travel-assistant-panel";
 
@@ -45,6 +46,11 @@ export default async function TripDetailsPage({
     findCuratedDestination(trip.destinationPlaceId) ??
     findCuratedDestination(trip.destinationName);
 
+  const lifestyleGuide = getDestinationLifestyleGuide({
+    destinationId: curatedDest?.id ?? trip.destinationPlaceId,
+    destinationName: trip.destinationName,
+  });
+
   const budgetSummary = calculateBudgetSummary({
     totalBudget: Number(trip.totalBudget),
     travellersCount: trip.travellersCount,
@@ -81,6 +87,7 @@ export default async function TripDetailsPage({
         practicalTips: trip.practicalTips,
         excludedExpenses: trip.excludedExpenses,
         bestSeason: curatedDest?.bestSeason ?? null,
+        lifestyleGuide,
         days: trip.days.map((d) => ({
           id: d.id,
           dayNumber: d.dayNumber,
@@ -101,6 +108,7 @@ export default async function TripDetailsPage({
             durationMinutes: a.durationMinutes,
             estimatedCost: Number(a.estimatedCost),
             costBasis: a.costBasis,
+            travelDistanceMeters: a.travelDistanceMeters,
             googlePlaceId: a.googlePlaceId,
             sourceType: a.sourceType,
             isVerifiedPlace: a.isVerifiedPlace,

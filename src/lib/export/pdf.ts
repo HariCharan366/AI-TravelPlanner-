@@ -3,6 +3,11 @@ import {
   calculateDailyBudgetBreakdown,
   type BudgetSummary,
 } from "@/lib/budget/calculator";
+import {
+  formatApproxDistanceLabel,
+  getActivityProperties,
+  getDestinationLifestyleGuide,
+} from "@/lib/planner/guide-enrichment";
 import { formatCurrency, formatDateRange } from "@/lib/utils";
 import type { TripWorkspaceData } from "@/components/trips/types";
 
@@ -11,6 +16,12 @@ export function buildTripShareText(params: {
   budgetSummary: BudgetSummary;
 }): string {
   const { trip, budgetSummary } = params;
+  const guide =
+    trip.lifestyleGuide ??
+    getDestinationLifestyleGuide({
+      destinationId: trip.destinationPlaceId,
+      destinationName: trip.destinationName,
+    });
   const lines: string[] = [
     `${trip.title} — ${trip.destinationName}`,
     `Dates: ${formatDateRange(trip.departureDate, trip.returnDate)} (${trip.durationDays} days)`,
@@ -24,15 +35,20 @@ export function buildTripShareText(params: {
   for (const day of trip.days) {
     lines.push(`Day ${day.dayNumber} (${day.date}): ${day.title}`);
     for (const act of day.activities) {
+      const distLabel = formatApproxDistanceLabel(act.travelDistanceMeters);
       lines.push(
-        `  • ${act.startTime}-${act.endTime} [${act.period}] ${act.title} (~${formatCurrency(act.estimatedCost, budgetSummary.currency)})`
+        `  • ${act.startTime}-${act.endTime} [${act.period}] ${act.title} (~${formatCurrency(act.estimatedCost, budgetSummary.currency)})${distLabel ? ` [${distLabel}]` : ""}`
       );
     }
     lines.push("");
   }
 
+  lines.push(`Clean Budget Lodge Zones: ${guide.stayZones.map((z) => z.zoneName).join("; ")}`);
+  lines.push(`Famous Local Food: ${guide.famousDishes.join(", ")}`);
+  lines.push("");
+
   lines.push(
-    "Note: All schedules, ticket amounts, and meal budgets are planning estimates—verify live fares and opening hours before travel."
+    "Note: All schedules, ticket amounts, distances, and meal budgets are planning estimates—verify live fares and opening hours before travel."
   );
 
   return lines.join("\n");
@@ -169,9 +185,19 @@ export function exportTripItineraryPdf(params: {
       writeWrapped(day.summary, { fontSize: 9, color: [71, 85, 105], indent: 2 });
     }
     for (const act of day.activities) {
+      const distLabel = formatApproxDistanceLabel(act.travelDistanceMeters);
+      const stopProps = getActivityProperties({
+        googlePlaceId: act.googlePlaceId,
+        category: act.category,
+        title: act.title,
+      });
       writeWrapped(
         `${act.startTime}-${act.endTime} [${act.period}] ${act.title} (~${formatCurrency(act.estimatedCost, budgetSummary.currency)})`,
         { fontSize: 9.5, bold: true, indent: 3 }
+      );
+      writeWrapped(
+        `Category: ${stopProps.subCategory} · Best Time: ${stopProps.bestTime} · Pace: ${stopProps.walkingLevel}${distLabel ? ` · Prev stop distance: ${distLabel}` : ""}`,
+        { fontSize: 8, color: [100, 116, 139], indent: 5 }
       );
       if (act.description) {
         writeWrapped(act.description, { fontSize: 8.5, color: [71, 85, 105], indent: 5 });
@@ -185,6 +211,41 @@ export function exportTripItineraryPdf(params: {
       writeWrapped(`Tip: ${day.practicalTip}`, { fontSize: 8.5, color: [71, 85, 105], indent: 2 });
     }
   }
+
+  const guide =
+    trip.lifestyleGuide ??
+    getDestinationLifestyleGuide({
+      destinationId: trip.destinationPlaceId,
+      destinationName: trip.destinationName,
+    });
+
+  // Low-Cost Lodge Zones & Famous Food Guide
+  y += 4;
+  ensureSpace(22);
+  writeWrapped("Low-Cost Lodge Zones & Famous Regional Food Guide", {
+    fontSize: 12,
+    bold: true,
+    color: [15, 118, 110],
+  });
+  for (const zone of guide.stayZones) {
+    writeWrapped(`• ${zone.zoneName} (${zone.priceRangeLabel}): ${zone.livingQualityNote} Transit: ${zone.transitAccess}`, {
+      fontSize: 8.5,
+      indent: 2,
+    });
+    y += 0.5;
+  }
+  writeWrapped(`• Famous Dishes: ${guide.famousDishes.join(", ")}`, {
+    fontSize: 8.5,
+    indent: 2,
+  });
+  writeWrapped(`• Reasonable Food Areas (${guide.reasonableFoodArea}): ${guide.reasonableFoodNote}`, {
+    fontSize: 8.5,
+    indent: 2,
+  });
+  writeWrapped(`• Local Transit: ${guide.localTransitSummary}`, {
+    fontSize: 8.5,
+    indent: 2,
+  });
 
   // Important Travel Info & Notes
   if (trip.practicalTips.length > 0 || trip.notes.length > 0) {

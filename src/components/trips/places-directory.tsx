@@ -1,19 +1,29 @@
 "use client";
 
-import { Clock, ExternalLink, Landmark, MapPin, Navigation, Utensils } from "lucide-react";
+import { Clock, ExternalLink, Landmark, MapPin, Navigation, Route, Utensils } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { StayAndFoodGuideCard } from "@/components/trips/stay-and-food-guide-card";
 import { buildGoogleMapsDirectionsUrl, buildGoogleMapsSearchUrl } from "@/lib/maps/links";
+import {
+  formatApproxDistanceLabel,
+  getActivityProperties,
+  type DestinationLifestyleGuide,
+} from "@/lib/planner/guide-enrichment";
 import { formatCurrency } from "@/lib/utils";
 import type { TripDayItem } from "@/components/trips/types";
 
 export function PlacesDirectory({
   destinationName,
+  destinationPlaceId,
+  lifestyleGuide,
   days,
   currency,
 }: {
   destinationName: string;
+  destinationPlaceId?: string;
+  lifestyleGuide?: DestinationLifestyleGuide;
   days: TripDayItem[];
   currency: string;
 }) {
@@ -28,6 +38,12 @@ export function PlacesDirectory({
     const cleanQuery = `${item.title.replace(/^(Midday Lunch|Evening Dinner):\s*/i, "")} ${destinationName}`;
     const searchUrl = buildGoogleMapsSearchUrl(cleanQuery);
     const directionsUrl = buildGoogleMapsDirectionsUrl({ destination: cleanQuery });
+    const distLabel = formatApproxDistanceLabel(item.travelDistanceMeters);
+    const stopProps = getActivityProperties({
+      googlePlaceId: item.googlePlaceId,
+      category: item.category,
+      title: item.title,
+    });
 
     return (
       <Card key={item.id} className="bg-card">
@@ -36,6 +52,7 @@ export function PlacesDirectory({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="outline">Day {item.dayNumber}</Badge>
+                <Badge variant="secondary">{stopProps.subCategory}</Badge>
                 <Badge variant={item.isVerifiedPlace ? "verified" : "unverified"}>
                   {item.sourceType === "USER_CUSTOM"
                     ? "Custom Stop"
@@ -70,6 +87,22 @@ export function PlacesDirectory({
                 {item.costBasis ? ` (${item.costBasis})` : ""}
               </span>
             </p>
+            {distLabel ? (
+              <p className="flex items-center gap-1.5 text-muted-foreground">
+                <Route className="h-3.5 w-3.5 shrink-0 text-primary" />
+                <span>
+                  Approx. from previous stop:{" "}
+                  <strong className="text-foreground">{distLabel}</strong>
+                </span>
+              </p>
+            ) : null}
+            <p className="text-[11px] text-muted-foreground">
+              <strong className="text-foreground">Best Time:</strong> {stopProps.bestTime} ·{" "}
+              <strong className="text-foreground">Pace:</strong> {stopProps.walkingLevel}
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              <strong className="text-foreground">Traveler Note:</strong> {stopProps.etiquetteOrTip}
+            </p>
             <p className="text-[11px] text-muted-foreground">
               Live hours, menus, and counter prices are never fabricated—verify in Google Maps
               before visiting.
@@ -98,6 +131,12 @@ export function PlacesDirectory({
 
   return (
     <div className="space-y-8">
+      <StayAndFoodGuideCard
+        destinationName={destinationName}
+        destinationPlaceId={destinationPlaceId}
+        lifestyleGuide={lifestyleGuide}
+      />
+
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 text-lg font-bold text-slate-900">
