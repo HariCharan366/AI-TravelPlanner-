@@ -1,4 +1,9 @@
 import { getServerEnv } from "@/lib/env";
+import {
+  osmAutocompleteDestinations,
+  osmGetPlaceDetails,
+  osmSearchNearbyPlaces,
+} from "@/lib/osm/overpass";
 
 export class GoogleIntegrationError extends Error {
   constructor(
@@ -77,6 +82,12 @@ const SEARCH_FIELD_MASK = [
   "places.priceLevel",
   "places.googleMapsUri",
 ].join(",");
+
+function shouldUseOsmFallback(): boolean {
+  const env = getServerEnv();
+  if (env.GOOGLE_MAPS_SERVER_API_KEY) return false;
+  return env.LOCATION_PROVIDER === "osm" || env.LOCATION_PROVIDER === "auto";
+}
 
 function getServerGoogleKey(): string {
   const env = getServerEnv();
@@ -214,6 +225,17 @@ export async function autocompleteDestinations(
   input: string,
   options?: { regionTypesOnly?: boolean }
 ): Promise<AutocompleteSuggestion[]> {
+  if (shouldUseOsmFallback()) {
+    try {
+      return await osmAutocompleteDestinations(input);
+    } catch (err) {
+      throw new GoogleIntegrationError(
+        `OpenStreetMap location search failed: ${err instanceof Error ? err.message : "network error"}`,
+        "UPSTREAM_ERROR",
+        502
+      );
+    }
+  }
   const apiKey = getServerGoogleKey();
   const payload: Record<string, unknown> = {
     input: input.trim(),
@@ -278,6 +300,19 @@ export async function getPlaceDetails(placeId: string): Promise<VerifiedPlaceRec
   const cached = getCachedPlace(placeId);
   if (cached) return cached;
 
+  if (placeId.startsWith("osm:") || shouldUseOsmFallback()) {
+    const osmPlace = await osmGetPlaceDetails(placeId);
+    if (osmPlace) {
+      setCachedPlace(osmPlace);
+      return osmPlace;
+    }
+    throw new GoogleIntegrationError(
+      "OpenStreetMap place details could not be retrieved for this ID.",
+      "INVALID_RESPONSE",
+      502
+    );
+  }
+
   const apiKey = getServerGoogleKey();
   const response = await fetchGoogleWithRetry(
     `${PLACES_API_BASE}/v1/places/${encodeURIComponent(placeId)}?languageCode=en`,
@@ -314,6 +349,31 @@ export async function searchPlacesByText(params: {
   includedType?: string;
   maxResultCount?: number;
 }): Promise<VerifiedPlaceRecord[]> {
+  if (shouldUseOsmFallback()) {
+    if (params.locationBias) {
+      const kind =
+        params.includedType === "restaurant"
+          ? "restaurant"
+          : params.includedType === "lodging"
+            ? "lodging"
+            : "attraction";
+      const nearby = await osmSearchNearbyPlaces({
+        lat: params.locationBias.lat,
+        lng: params.locationBias.lng,
+        kind,
+        radiusMeters: params.locationBias.radiusMeters,
+        limit: params.maxResultCount,
+      });
+      for (const p of nearby) setCachedPlace(p);
+      return nearby;
+    }
+    const matches = await osmAutocompleteDestinations(params.textQuery);
+    const details = await Promise.all(
+      matches.slice(0, 5).map((m) => osmGetPlaceDetails(m.placeId))
+    );
+    return details.filter((d): d is VerifiedPlaceRecord => Boolean(d));
+  }
+
   const apiKey = getServerGoogleKey();
   const body: Record<string, unknown> = {
     textQuery: params.textQuery,
@@ -375,7 +435,7 @@ export async function hydratePlacesByIds(placeIds: string[]): Promise<{
   }
 
   const env = getServerEnv();
-  if (!env.GOOGLE_MAPS_SERVER_API_KEY) {
+  if (!env.GOOGLE_MAPS_SERVER_API_KEY && !shouldUseOsmFallback()) {
     return {
       placesById: {},
       status: "missing_config",

@@ -276,6 +276,12 @@ export function GoogleTripMap({
         ? "No retrieved coordinates are available for the selected day's stops."
         : null;
 
+  const focusedStop =
+    mappableStops.find((s) => s.id === selectedActivityId) ?? mappableStops[0] ?? null;
+  const osmEmbedUrl = focusedStop
+    ? `https://www.openstreetmap.org/export/embed.html?bbox=${focusedStop.lng - 0.03}%2C${focusedStop.lat - 0.02}%2C${focusedStop.lng + 0.03}%2C${focusedStop.lat + 0.02}&layer=mapnik&marker=${focusedStop.lat}%2C${focusedStop.lng}`
+    : null;
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -348,7 +354,19 @@ export function GoogleTripMap({
         </div>
       ) : (
         <div className="space-y-3">
-          {viewMode === "map" && fallbackReason ? (
+          {viewMode === "map" && osmEmbedUrl ? (
+            <div className="space-y-2">
+              <iframe
+                title="OpenStreetMap trip location preview"
+                src={osmEmbedUrl}
+                className="h-[300px] w-full rounded-xl border border-border bg-slate-100"
+                loading="lazy"
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Showing free OpenStreetMap view (click any stop below to focus its pin).
+              </p>
+            </div>
+          ) : viewMode === "map" && fallbackReason ? (
             <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
               <div>

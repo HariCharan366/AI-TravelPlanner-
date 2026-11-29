@@ -7,7 +7,12 @@ const serverEnvSchema = z.object({
   SESSION_SECRET: z.string().min(16).optional(),
   OPENAI_API_KEY: z.string().min(1).optional(),
   OPENAI_MODEL: z.string().min(1).default("gpt-4o-mini"),
+  GEMINI_API_KEY: z.string().min(1).optional(),
+  GEMINI_MODEL: z.string().min(1).default("gemini-2.5-flash"),
+  GROQ_API_KEY: z.string().min(1).optional(),
+  GROQ_MODEL: z.string().min(1).default("llama-3.3-70b-versatile"),
   GOOGLE_MAPS_SERVER_API_KEY: z.string().min(1).optional(),
+  LOCATION_PROVIDER: z.enum(["google", "osm", "auto"]).default("google"),
   EMAIL_PROVIDER: z.enum(["resend", "console"]).default("console"),
   RESEND_API_KEY: z.string().min(1).optional(),
   EMAIL_FROM: z.string().min(3).default("TravelMate AI <onboarding@resend.dev>"),
@@ -29,7 +34,12 @@ export function getServerEnv(): ServerEnv {
     SESSION_SECRET: process.env.SESSION_SECRET || undefined,
     OPENAI_API_KEY: process.env.OPENAI_API_KEY || undefined,
     OPENAI_MODEL: process.env.OPENAI_MODEL || "gpt-4o-mini",
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY || undefined,
+    GEMINI_MODEL: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+    GROQ_API_KEY: process.env.GROQ_API_KEY || undefined,
+    GROQ_MODEL: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
     GOOGLE_MAPS_SERVER_API_KEY: process.env.GOOGLE_MAPS_SERVER_API_KEY || undefined,
+    LOCATION_PROVIDER: process.env.LOCATION_PROVIDER || "google",
     EMAIL_PROVIDER: process.env.EMAIL_PROVIDER || "console",
     RESEND_API_KEY: process.env.RESEND_API_KEY || undefined,
     EMAIL_FROM: process.env.EMAIL_FROM || "TravelMate AI <onboarding@resend.dev>",
@@ -71,10 +81,15 @@ export interface IntegrationStatus {
 
 export function getIntegrationStatus(): IntegrationStatus {
   const env = getServerEnv();
+  const hasAnyAiKey = Boolean(env.OPENAI_API_KEY || env.GEMINI_API_KEY || env.GROQ_API_KEY);
+  const hasLocationProvider =
+    Boolean(env.GOOGLE_MAPS_SERVER_API_KEY) ||
+    env.LOCATION_PROVIDER === "osm" ||
+    env.LOCATION_PROVIDER === "auto";
   return {
     databaseConfigured: Boolean(env.DATABASE_URL),
-    openAiConfigured: Boolean(env.OPENAI_API_KEY),
-    googlePlacesConfigured: Boolean(env.GOOGLE_MAPS_SERVER_API_KEY),
+    openAiConfigured: hasAnyAiKey,
+    googlePlacesConfigured: hasLocationProvider,
     googleMapsBrowserConfigured: Boolean(process.env.NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_API_KEY),
     emailConfigured:
       env.EMAIL_PROVIDER === "resend" ? Boolean(env.RESEND_API_KEY) : env.NODE_ENV !== "production",

@@ -17,25 +17,44 @@ export class OpenAiIntegrationError extends Error {
 let cachedClient: OpenAI | null = null;
 let cachedApiKey: string | null = null;
 
-function getOpenAiClient(): { client: OpenAI; model: string } {
+function getAiClientConfig(): { client: OpenAI; model: string } {
   const env = getServerEnv();
-  if (!env.OPENAI_API_KEY) {
+
+  let apiKey: string | undefined;
+  let baseURL: string | undefined = process.env.OPENAI_BASE_URL || undefined;
+  let model = env.OPENAI_MODEL;
+
+  if (env.OPENAI_API_KEY) {
+    apiKey = env.OPENAI_API_KEY;
+  } else if (env.GEMINI_API_KEY) {
+    // 100% Free-tier Google AI Studio (no credit card required) via OpenAI-compatible API
+    apiKey = env.GEMINI_API_KEY;
+    baseURL = "https://generativelanguage.googleapis.com/v1beta/openai/";
+    model = env.GEMINI_MODEL;
+  } else if (env.GROQ_API_KEY) {
+    // 100% Free-tier Groq API (no credit card required) via OpenAI-compatible API
+    apiKey = env.GROQ_API_KEY;
+    baseURL = "https://api.groq.com/openai/v1";
+    model = env.GROQ_MODEL;
+  } else {
     throw new OpenAiIntegrationError(
-      "OpenAI API is not configured. Set OPENAI_API_KEY in server environment variables.",
+      "AI key is not configured. Add a free GEMINI_API_KEY (aistudio.google.com), free GROQ_API_KEY (console.groq.com), or OPENAI_API_KEY in .env.",
       "MISSING_CONFIG",
       503
     );
   }
-  if (!cachedClient || cachedApiKey !== env.OPENAI_API_KEY) {
+
+  const cacheSignature = `${apiKey}:${baseURL ?? ""}`;
+  if (!cachedClient || cachedApiKey !== cacheSignature) {
     cachedClient = new OpenAI({
-      apiKey: env.OPENAI_API_KEY,
-      baseURL: process.env.OPENAI_BASE_URL || undefined,
+      apiKey,
+      baseURL,
       timeout: 45_000,
       maxRetries: 1,
     });
-    cachedApiKey = env.OPENAI_API_KEY;
+    cachedApiKey = cacheSignature;
   }
-  return { client: cachedClient, model: env.OPENAI_MODEL };
+  return { client: cachedClient, model };
 }
 
 export async function parseStructuredWithOpenAI<TSchema extends z.ZodType>(params: {
@@ -45,7 +64,7 @@ export async function parseStructuredWithOpenAI<TSchema extends z.ZodType>(param
   userPrompt: string;
   temperature?: number;
 }): Promise<{ data: z.infer<TSchema>; model: string }> {
-  const { client, model } = getOpenAiClient();
+  const { client, model } = getAiClientConfig();
 
   let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -63,7 +82,7 @@ export async function parseStructuredWithOpenAI<TSchema extends z.ZodType>(param
       const choice = completion.choices[0];
       if (!choice) {
         throw new OpenAiIntegrationError(
-          "OpenAI returned no response choices.",
+          "AI returned no response choices.",
           "INVALID_OUTPUT",
           502
         );

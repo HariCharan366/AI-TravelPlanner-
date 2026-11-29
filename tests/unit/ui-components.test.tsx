@@ -65,8 +65,8 @@ describe("UI Components — CreateTripForm, BudgetManager, GoogleTripMap", () =>
     expect(screen.getByRole("alert")).toHaveTextContent(/exceed your target budget/i);
   });
 
-  it("renders list fallback cleanly in GoogleTripMap when browser API key is missing", () => {
-    render(
+  it("renders OpenStreetMap fallback when Google browser key is missing and list fallback when coordinates are missing", () => {
+    const { rerender } = render(
       <GoogleTripMap
         stops={[
           {
@@ -95,11 +95,44 @@ describe("UI Components — CreateTripForm, BudgetManager, GoogleTripMap", () =>
       />
     );
 
-    expect(screen.getByText(/Interactive map unavailable — showing list fallback/i)).toBeInTheDocument();
+    expect(screen.getByTitle(/OpenStreetMap trip location preview/i)).toBeInTheDocument();
     expect(screen.getByText("British Museum")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Directions/i })).toHaveAttribute(
       "href",
       expect.stringContaining("https://www.google.com/maps/dir/")
     );
+
+    rerender(
+      <GoogleTripMap
+        stops={[
+          {
+            id: "s2",
+            dayNumber: 1,
+            title: "Custom Unmapped Stop",
+            category: "OTHER",
+            startTime: "14:00",
+            endTime: "15:00",
+            googlePlaceId: null,
+            isVerifiedPlace: false,
+            address: null,
+            lat: null,
+            lng: null,
+            rating: null,
+            googleMapsUri: null,
+          },
+        ]}
+        selectedDayNumber="ALL"
+        onSelectDayNumber={vi.fn()}
+        selectedActivityId={null}
+        onSelectActivity={vi.fn()}
+        dayNumbers={[1]}
+        browserApiKey={null}
+        mapId={null}
+      />
+    );
+
+    expect(
+      screen.getByText(/Interactive map unavailable — showing list fallback/i)
+    ).toBeInTheDocument();
   });
 });

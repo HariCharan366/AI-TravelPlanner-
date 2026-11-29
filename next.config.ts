@@ -9,6 +9,7 @@ const cspDirectives = [
   "img-src 'self' data: blob: https://maps.googleapis.com https://maps.gstatic.com https://lh3.googleusercontent.com https://places.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "connect-src 'self' https://maps.googleapis.com https://places.googleapis.com https://routes.googleapis.com",
+  "frame-src 'self' https://www.openstreetmap.org",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",

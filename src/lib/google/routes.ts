@@ -1,4 +1,5 @@
 import { getServerEnv } from "@/lib/env";
+import { osmComputeRoute } from "@/lib/osm/overpass";
 
 export type RouteTravelMode = "DRIVE" | "WALK" | "TRANSIT";
 
@@ -24,6 +25,9 @@ export async function computeRouteBetweenCoords(params: {
 }): Promise<ComputedRouteResult | null> {
   const env = getServerEnv();
   if (!env.GOOGLE_MAPS_SERVER_API_KEY) {
+    if (env.LOCATION_PROVIDER === "osm" || env.LOCATION_PROVIDER === "auto") {
+      return osmComputeRoute(params);
+    }
     return null;
   }
 

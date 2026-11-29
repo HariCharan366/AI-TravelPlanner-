@@ -120,8 +120,8 @@ test.describe("TravelMate AI — Complete End-to-End User Journey", () => {
     await expect(page.getByRole("heading", { name: /Lisbon Coastal & Cultural Journey/i })).toBeVisible();
     await expect(page.getByText("Belém Tower").first()).toBeVisible();
 
-    // Check Map fallback renders cleanly without breaking page
-    await expect(page.getByText(/Interactive map unavailable — showing list fallback/i)).toBeVisible();
+    // Check free OpenStreetMap fallback renders cleanly without breaking page
+    await expect(page.getByText(/Showing free OpenStreetMap view/i)).toBeVisible();
     await expect(page.getByRole("link", { name: /Directions/i }).first()).toBeVisible();
 
     // View Attractions & Restaurants tab

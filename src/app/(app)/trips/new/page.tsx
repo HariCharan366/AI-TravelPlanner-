@@ -15,15 +15,17 @@ export default async function CreateTripPage() {
   const integrations = getIntegrationStatus();
   const missingServices: string[] = [];
   if (!integrations.googlePlacesConfigured) {
-    missingServices.push("GOOGLE_MAPS_SERVER_API_KEY (Google Places & Routes)");
+    missingServices.push("GOOGLE_MAPS_SERVER_API_KEY or LOCATION_PROVIDER=osm");
   }
   if (!integrations.openAiConfigured) {
-    missingServices.push("OPENAI_API_KEY (AI itinerary generation)");
+    missingServices.push(
+      "an AI API key (get a 100% free no-card GEMINI_API_KEY at aistudio.google.com, free GROQ_API_KEY at console.groq.com, or OPENAI_API_KEY)"
+    );
   }
 
   const integrationNotice =
     missingServices.length > 0
-      ? `The server environment is currently missing: ${missingServices.join(" and ")}. Configure these credentials in .env (or Vercel environment variables) before running live destination searches and trip generation.`
+      ? `The server environment is currently missing: ${missingServices.join(" and ")}. Add it to .env and restart npm run dev.`
       : null;
 
   const defaultStyle: TravelStyle = pref?.favouriteStyles[0] ?? "MODERATE";

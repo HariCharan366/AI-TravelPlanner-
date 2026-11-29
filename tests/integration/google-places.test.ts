@@ -11,6 +11,7 @@ import { computeRouteBetweenCoords } from "@/lib/google/routes";
 
 describe("Google Places & Routes server integrations (mocked fetch)", () => {
   const originalKey = process.env.GOOGLE_MAPS_SERVER_API_KEY;
+  const originalLocationProvider = process.env.LOCATION_PROVIDER;
 
   beforeEach(() => {
     clearPlaceCacheForTests();
@@ -24,10 +25,16 @@ describe("Google Places & Routes server integrations (mocked fetch)", () => {
     } else {
       process.env.GOOGLE_MAPS_SERVER_API_KEY = originalKey;
     }
+    if (originalLocationProvider === undefined) {
+      delete process.env.LOCATION_PROVIDER;
+    } else {
+      process.env.LOCATION_PROVIDER = originalLocationProvider;
+    }
   });
 
-  it("throws MISSING_CONFIG cleanly when GOOGLE_MAPS_SERVER_API_KEY is unset", async () => {
+  it("throws MISSING_CONFIG cleanly when GOOGLE_MAPS_SERVER_API_KEY is unset in google mode", async () => {
     delete process.env.GOOGLE_MAPS_SERVER_API_KEY;
+    process.env.LOCATION_PROVIDER = "google";
     await expect(autocompleteDestinations("Kyoto")).rejects.toMatchObject({
       code: "MISSING_CONFIG",
       statusCode: 503,
