@@ -4,6 +4,7 @@ import { CreateTripForm } from "@/components/trips/create-trip-form";
 import { BudgetManager } from "@/components/trips/budget-manager";
 import { TripNavigationPanel } from "@/components/trips/trip-navigation-panel";
 import { StayAndFoodGuideCard } from "@/components/trips/stay-and-food-guide-card";
+import { DestinationSelectorInput } from "@/components/trips/destination-selector-input";
 import { calculateBudgetSummary } from "@/lib/budget/calculator";
 import { calculateExpectedTravelPlan } from "@/lib/planner/transit-and-costs";
 
@@ -187,5 +188,63 @@ describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel",
     expect(screen.getByText(/Guntur Junction \(GNT\)/i)).toBeInTheDocument();
     expect(screen.getByText(/NTR Bus Station \(APSRTC\)/i)).toBeInTheDocument();
     expect(screen.getByText(/APSRTC City & Rural Buses/i)).toBeInTheDocument();
+  });
+
+  it("fetches matching locations for any searched town in DestinationSelectorInput and lets user select it", async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        destinations: [
+          {
+            destinationId: "hub:sattenapalli",
+            slug: "sattenapalli",
+            name: "Sattenapalli",
+            country: "India",
+            region: "Andhra Pradesh",
+            fullName: "Sattenapalli, Andhra Pradesh, India",
+            bestSeason: "Rail: Sattenapalli Railway Station (SAP)",
+            source: "REGIONAL_HUB",
+          },
+        ],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const onSelect = vi.fn();
+    try {
+      render(
+        <DestinationSelectorInput
+          id="origin-test"
+          label="Starting Location (Optional)"
+          placeholder="Type any town..."
+          valueName="Sattenapalli"
+          valuePlaceId=""
+          onChangeName={vi.fn()}
+          onSelectCurated={onSelect}
+          onClear={vi.fn()}
+          icon="pin"
+          badgeMode="origin"
+        />
+      );
+
+      const input = screen.getByRole("combobox", { name: /Starting Location/i });
+      fireEvent.focus(input);
+
+      await waitFor(() => {
+        expect(fetchSpy).toHaveBeenCalledWith(
+          "/api/destinations/search?q=Sattenapalli",
+          expect.objectContaining({ signal: expect.any(AbortSignal) })
+        );
+        expect(screen.getByText(/Sattenapalli, Andhra Pradesh, India/i)).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole("option", { name: /Sattenapalli, Andhra Pradesh, India/i }));
+      expect(onSelect).toHaveBeenCalledWith({
+        name: "Sattenapalli, Andhra Pradesh, India",
+        placeId: "hub:sattenapalli",
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

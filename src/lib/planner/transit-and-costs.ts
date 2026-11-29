@@ -629,7 +629,286 @@ const CITY_TRANSIT_PROFILES: Record<string, CityTransitInfrastructure> = {
       { mode: "Metered Auto-Rickshaws", typicalFareInr: "₹40–₹220", availabilityNote: "Best for Shaniwar Wada, Parvati Hill & fort approaches." },
     ],
   },
+  "sattenapalli": {
+    hubName: "Sattenapalli, Andhra Pradesh",
+    lat: 16.3962,
+    lng: 80.1497,
+    hasRail: true,
+    railHubName: "Sattenapalli Railway Station (SAP)",
+    hasIntercityBus: true,
+    busHubName: "Sattenapalli APSRTC Bus Stand",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "VGA (~95 km)",
+    dailyLocalPerPersonInr: { BUDGET: 150, MODERATE: 320, LUXURY: 800 },
+    localModes: [
+      { mode: "APSRTC Town & Express Buses", typicalFareInr: "₹15–₹55", availabilityNote: "Frequent Guntur–Sattenapalli–Vijayawada corridor buses." },
+      { mode: "Shared & Auto-Rickshaws", typicalFareInr: "₹20–₹150", availabilityNote: "Main local transport (no metro)." },
+    ],
+  },
+  "tenali": {
+    hubName: "Tenali, Andhra Pradesh",
+    lat: 16.2367,
+    lng: 80.6442,
+    hasRail: true,
+    railHubName: "Tenali Junction (TEL)",
+    hasIntercityBus: true,
+    busHubName: "Tenali APSRTC Bus Station",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "VGA (~55 km)",
+    dailyLocalPerPersonInr: { BUDGET: 160, MODERATE: 340, LUXURY: 850 },
+    localModes: [
+      { mode: "APSRTC Buses & MEMU Rail", typicalFareInr: "₹15–₹50", availabilityNote: "Direct rail & road links to Vijayawada and Guntur." },
+      { mode: "Shared Autos", typicalFareInr: "₹15–₹120", availabilityNote: "Town feeder transport." },
+    ],
+  },
+  "narasaraopet": {
+    hubName: "Narasaraopet, Andhra Pradesh",
+    lat: 16.236,
+    lng: 80.049,
+    hasRail: true,
+    railHubName: "Narasaraopet (NRT)",
+    hasIntercityBus: true,
+    busHubName: "Narasaraopet APSRTC Stand",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: null,
+    dailyLocalPerPersonInr: { BUDGET: 150, MODERATE: 320, LUXURY: 800 },
+    localModes: [
+      { mode: "APSRTC Buses (for Kotappakonda) & Autos", typicalFareInr: "₹15–₹150", availabilityNote: "Direct access to Kotappakonda hill & Guntur corridor." },
+    ],
+  },
+  "mangalagiri": {
+    hubName: "Mangalagiri, Andhra Pradesh",
+    lat: 16.4307,
+    lng: 80.568,
+    hasRail: true,
+    railHubName: "Mangalagiri (MAG)",
+    hasIntercityBus: true,
+    busHubName: "Mangalagiri APSRTC Stand",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "VGA (~32 km)",
+    dailyLocalPerPersonInr: { BUDGET: 160, MODERATE: 350, LUXURY: 850 },
+    localModes: [
+      { mode: "APSRTC Vijayawada–Guntur Corridor Buses & Autos", typicalFareInr: "₹15–₹140", availabilityNote: "Serves Panakala Narasimha Temple & handloom streets." },
+    ],
+  },
+  "ongole": {
+    hubName: "Ongole, Andhra Pradesh",
+    lat: 15.5057,
+    lng: 80.0499,
+    hasRail: true,
+    railHubName: "Ongole (OGL)",
+    hasIntercityBus: true,
+    busHubName: "Ongole APSRTC Stand",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: null,
+    dailyLocalPerPersonInr: { BUDGET: 170, MODERATE: 360, LUXURY: 900 },
+    localModes: [
+      { mode: "APSRTC Buses & Autos", typicalFareInr: "₹15–₹180", availabilityNote: "Covers Kothapatnam beach & NH-16 corridor." },
+    ],
+  },
+  "eluru": {
+    hubName: "Eluru, Andhra Pradesh",
+    lat: 16.7107,
+    lng: 81.0952,
+    hasRail: true,
+    railHubName: "Eluru (EE)",
+    hasIntercityBus: true,
+    busHubName: "Eluru New APSRTC Terminal",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "VGA (~45 km)",
+    dailyLocalPerPersonInr: { BUDGET: 170, MODERATE: 360, LUXURY: 900 },
+    localModes: [
+      { mode: "APSRTC Buses & Shared Autos", typicalFareInr: "₹15–₹160", availabilityNote: "Direct gateway toward Kolleru Lake & Vijayawada." },
+    ],
+  },
+  "warangal": {
+    hubName: "Warangal, Telangana",
+    lat: 17.9689,
+    lng: 79.5941,
+    hasRail: true,
+    railHubName: "Kazipet Jn (KZJ) & Warangal (WL)",
+    hasIntercityBus: true,
+    busHubName: "Hanamkonda & Warangal TSRTC",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: null,
+    dailyLocalPerPersonInr: { BUDGET: 200, MODERATE: 420, LUXURY: 1050 },
+    localModes: [
+      { mode: "TSRTC City Buses & Auto-Rickshaws", typicalFareInr: "₹15–₹220", availabilityNote: "Connects Thousand Pillar Temple, Fort Warangal & Ramappa route." },
+    ],
+  },
+  "madurai": {
+    hubName: "Madurai, Tamil Nadu",
+    lat: 9.9252,
+    lng: 78.1198,
+    hasRail: true,
+    railHubName: "Madurai Junction (MDU)",
+    hasIntercityBus: true,
+    busHubName: "Mattuthavani MGR Bus Terminus",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "IXM",
+    dailyLocalPerPersonInr: { BUDGET: 200, MODERATE: 450, LUXURY: 1150 },
+    localModes: [
+      { mode: "TNSTC Town Buses & Auto-Rickshaws", typicalFareInr: "₹15–₹200", availabilityNote: "Compact heritage center around Meenakshi Amman Temple." },
+    ],
+  },
+  "coimbatore": {
+    hubName: "Coimbatore, Tamil Nadu",
+    lat: 11.0168,
+    lng: 76.9558,
+    hasRail: true,
+    railHubName: "Coimbatore Junction (CBE)",
+    hasIntercityBus: true,
+    busHubName: "Gandhipuram & Ukkadam Bus Stands",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "CJB",
+    dailyLocalPerPersonInr: { BUDGET: 210, MODERATE: 480, LUXURY: 1200 },
+    localModes: [
+      { mode: "TNSTC City Buses & Autos", typicalFareInr: "₹15–₹240", availabilityNote: "Frequent buses connecting Marudhamalai, Isha corridor & Mettupalayam." },
+    ],
+  },
+  "mysuru": {
+    hubName: "Mysuru, Karnataka",
+    lat: 12.2958,
+    lng: 76.6394,
+    hasRail: true,
+    railHubName: "Mysuru Junction (MYS)",
+    hasIntercityBus: true,
+    busHubName: "KSRTC Suburban Bus Stand",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "MYQ",
+    dailyLocalPerPersonInr: { BUDGET: 220, MODERATE: 500, LUXURY: 1300 },
+    localModes: [
+      { mode: "KSRTC City Buses & Autos", typicalFareInr: "₹15–₹200", availabilityNote: "Frequent buses to Chamundi Hill, Mysuru Palace & KRS/Brindavan." },
+    ],
+  },
+  "ooty": {
+    hubName: "Ooty (Udhagamandalam), Tamil Nadu",
+    lat: 11.4102,
+    lng: 76.695,
+    hasRail: true,
+    railHubName: "Udhagamandalam Nilgiri Mountain Railway (UAM)",
+    hasIntercityBus: true,
+    busHubName: "Ooty ATC Bus Stand",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: true,
+    boatLabel: "Ooty Lake Pedal/Row Boats",
+    airportCode: "CJB (~88 km)",
+    dailyLocalPerPersonInr: { BUDGET: 280, MODERATE: 650, LUXURY: 1650 },
+    localModes: [
+      { mode: "Nilgiri Toy Train & TNSTC Hill Buses", typicalFareInr: "₹30–₹300", availabilityNote: "Connects Ooty, Coonoor & Mettupalayam cleanly." },
+      { mode: "Local Autos & Hill Cabs", typicalFareInr: "₹100–₹800", availabilityNote: "Covers Doddabetta & tea gardens." },
+    ],
+  },
+  "rishikesh": {
+    hubName: "Rishikesh, Uttarakhand",
+    lat: 30.0869,
+    lng: 78.2676,
+    hasRail: true,
+    railHubName: "Yog Nagari Rishikesh (YNRK) & Haridwar (HW ~24 km)",
+    hasIntercityBus: true,
+    busHubName: "Rishikesh ISBT",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "DED (Jolly Grant ~21 km)",
+    dailyLocalPerPersonInr: { BUDGET: 200, MODERATE: 450, LUXURY: 1200 },
+    localModes: [
+      { mode: "Vikram Shared Tempos & Autos", typicalFareInr: "₹20–₹150", availabilityNote: "Links Rishikesh town, Triveni Ghat, Ram Jhula & Laxman Jhula." },
+    ],
+  },
+  "hampi": {
+    hubName: "Hampi, Karnataka",
+    lat: 15.335,
+    lng: 76.46,
+    hasRail: true,
+    railHubName: "Hosapete Junction (HPT ~13 km)",
+    hasIntercityBus: true,
+    busHubName: "Hampi & Hosapete KSRTC",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: true,
+    boatLabel: "Tungabhadra Coracle / Ferry Boat (seasonal)",
+    airportCode: "VDY (~38 km)",
+    dailyLocalPerPersonInr: { BUDGET: 240, MODERATE: 520, LUXURY: 1300 },
+    localModes: [
+      { mode: "KSRTC Buses, Autos & Bicycles", typicalFareInr: "₹20–₹450", availabilityNote: "Main ways to tour Hampi Bazaar, Vittala & Royal Enclosure." },
+    ],
+  },
 };
+
+export interface HubSearchSuggestion {
+  destinationId: string;
+  slug: string;
+  name: string;
+  country: string;
+  region: string;
+  fullName: string;
+  bestSeason: string;
+  source: "REGIONAL_HUB";
+  lat: number;
+  lng: number;
+}
+
+export function searchTransitHubSuggestions(query: string): HubSearchSuggestion[] {
+  const q = normalizeText(query);
+  if (!q) return [];
+
+  const matches: HubSearchSuggestion[] = [];
+  for (const [key, profile] of Object.entries(CITY_TRANSIT_PROFILES)) {
+    const hay = normalizeText(`${key} ${profile.hubName} ${profile.railHubName ?? ""}`);
+    if (!hay.includes(q)) continue;
+    const parts = profile.hubName.split(",").map((s) => s.trim());
+    const name = parts[0] || profile.hubName;
+    const region = parts[1] || "";
+    const isGlobalCity = key.includes("japan") || key.includes("portugal");
+    const country = key.includes("japan") ? "Japan" : key.includes("portugal") ? "Portugal" : "India";
+    matches.push({
+      destinationId: `hub:${key}`,
+      slug: key,
+      name,
+      country,
+      region,
+      fullName: isGlobalCity ? profile.hubName : `${profile.hubName}, India`,
+      bestSeason: profile.hasRail ? `Rail: ${profile.railHubName}` : `Bus: ${profile.busHubName ?? "Local RTC"}`,
+      source: "REGIONAL_HUB",
+      lat: profile.lat,
+      lng: profile.lng,
+    });
+  }
+  return matches.slice(0, 6);
+}
 
 export function findTransitProfile(
   identifierOrName?: string | null,

@@ -10,7 +10,10 @@ import {
   getActivityProperties,
   getDestinationLifestyleGuide,
 } from "@/lib/planner/guide-enrichment";
-import { calculateExpectedTravelPlan } from "@/lib/planner/transit-and-costs";
+import {
+  calculateExpectedTravelPlan,
+  searchTransitHubSuggestions,
+} from "@/lib/planner/transit-and-costs";
 
 vi.mock("jspdf", () => {
   const saveMock = vi.fn();
@@ -225,5 +228,22 @@ describe("Free Planner Engine — Recommendations, Day Scheduling, Google Maps L
       travelStyle: "MODERATE",
     });
     expect(hydPlan.existingLocalModes.some((m) => /Hyderabad Metro/i.test(m.mode))).toBe(true);
+
+    const sattenapalliMatches = searchTransitHubSuggestions("Sattenapalli");
+    expect(sattenapalliMatches.some((m) => /Sattenapalli/i.test(m.fullName))).toBe(true);
+
+    const sapToVja = calculateExpectedTravelPlan({
+      originName: "Sattenapalli",
+      destinationId: "curated:vijayawada-india",
+      destinationName: "Vijayawada, Andhra Pradesh, India",
+      durationDays: 3,
+      travellersCount: 2,
+      currency: "INR",
+      travelStyle: "MODERATE",
+    });
+    expect(sapToVja.approxRoadKmOneWay).toBeGreaterThan(35);
+    expect(sapToVja.approxRoadKmOneWay).toBeLessThan(95);
+    expect(sapToVja.trainEstimate.available).toBe(true);
+    expect(sapToVja.busEstimate.available).toBe(true);
   });
 });

@@ -22,7 +22,117 @@ export interface OsmTransitFlags {
   hasFerry: boolean;
 }
 
+export interface PublicPlaceSuggestion {
+  destinationId: string;
+  slug: string;
+  name: string;
+  country: string;
+  region: string;
+  fullName: string;
+  bestSeason: string;
+  source: "GLOBAL_PLACE";
+  lat: number;
+  lng: number;
+}
+
 const OSM_UA = "TravelMateAI/2.0 (https://github.com/HariCharan366/AI-TravelPlanner-)";
+
+export async function searchPublicLocationSuggestions(
+  query: string
+): Promise<PublicPlaceSuggestion[]> {
+  const clean = query.trim();
+  if (process.env.NODE_ENV === "test" || clean.length < 2) {
+    return [];
+  }
+
+  try {
+    const url = new URL("https://nominatim.openstreetmap.org/search");
+    url.searchParams.set("q", clean);
+    url.searchParams.set("format", "jsonv2");
+    url.searchParams.set("addressdetails", "1");
+    url.searchParams.set("limit", "6");
+
+    const res = await fetch(url.toString(), {
+      headers: { "User-Agent": OSM_UA, Accept: "application/json" },
+      signal: AbortSignal.timeout(2800),
+    });
+    if (!res.ok) return [];
+
+    const items = (await res.json()) as Array<{
+      place_id?: number | string;
+      name?: string;
+      display_name?: string;
+      lat?: string;
+      lon?: string;
+      type?: string;
+      address?: {
+        city?: string;
+        town?: string;
+        village?: string;
+        suburb?: string;
+        county?: string;
+        state_district?: string;
+        state?: string;
+        country?: string;
+      };
+    }>;
+
+    const results: PublicPlaceSuggestion[] = [];
+    const seen = new Set<string>();
+
+    for (const item of items) {
+      const lat = item.lat ? Number(item.lat) : NaN;
+      const lng = item.lon ? Number(item.lon) : NaN;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+
+      const addr = item.address ?? {};
+      const primary =
+        item.name?.trim() ||
+        addr.city ||
+        addr.town ||
+        addr.village ||
+        addr.suburb ||
+        item.display_name?.split(",")[0]?.trim() ||
+        clean;
+      const region = addr.state || addr.state_district || addr.county || "";
+      const country = addr.country || "";
+
+      const uniqueParts = [primary, region, country].filter((part, idx, arr) => {
+        if (!part) return false;
+        const lower = part.toLowerCase();
+        return arr.findIndex((p) => p.toLowerCase() === lower) === idx;
+      });
+      const fullName = uniqueParts.join(", ") || item.display_name || primary;
+      const dedupeKey = fullName.toLowerCase();
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+
+      const slug = primary
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+
+      results.push({
+        destinationId: `osm-place:${item.place_id ?? `${lat.toFixed(3)}-${lng.toFixed(3)}`}`,
+        slug: slug || "location",
+        name: primary,
+        country: country || "Global",
+        region: region || country || "Location",
+        fullName,
+        bestSeason: item.type
+          ? `${item.type.replace(/_/g, " ")} · OpenStreetMap location`
+          : "OpenStreetMap location",
+        source: "GLOBAL_PLACE",
+        lat,
+        lng,
+      });
+    }
+
+    return results;
+  } catch {
+    return [];
+  }
+}
 
 export async function lookupCityCoordinates(
   cityQuery: string

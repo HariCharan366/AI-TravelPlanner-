@@ -8,7 +8,6 @@ import {
   Check,
   Compass,
   Loader2,
-  MapPin,
   Sparkles,
   Users,
   Wallet,
@@ -90,6 +89,7 @@ export function CreateTripForm({
   const [destinationName, setDestinationName] = useState("");
   const [destinationPlaceId, setDestinationPlaceId] = useState("");
   const [originName, setOriginName] = useState("");
+  const [originPlaceId, setOriginPlaceId] = useState("");
   const [departureDate, setDepartureDate] = useState(() =>
     formatDateOffset(defaults.loginDateIso, 0)
   );
@@ -196,7 +196,7 @@ export function CreateTripForm({
       destinationName,
       destinationPlaceId,
       originName,
-      originPlaceId: "",
+      originPlaceId,
       departureDate,
       returnDate,
       travellersCount,
@@ -300,26 +300,28 @@ export function CreateTripForm({
                 }}
               />
 
-              <div className="space-y-1.5">
-                <Label htmlFor="trip-origin">Starting Location (Optional)</Label>
-                <div className="relative">
-                  <MapPin
-                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  <Input
-                    id="trip-origin"
-                    type="text"
-                    value={originName}
-                    onChange={(e) => setOriginName(e.target.value)}
-                    placeholder="e.g. Hyderabad, Bengaluru, Delhi..."
-                    className="pl-9"
-                  />
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Used to generate free Google Maps directions links from your origin city.
-                </p>
-              </div>
+              <DestinationSelectorInput
+                id="trip-origin"
+                label="Starting Location (Optional)"
+                placeholder="Type any town or city, e.g. Sattenapalli, Hyderabad..."
+                valueName={originName}
+                valuePlaceId={originPlaceId}
+                icon="pin"
+                badgeMode="origin"
+                helperText="Used for expected Train/Bus route estimates & Google Maps directions."
+                onChangeName={(val) => {
+                  setOriginName(val);
+                  if (originPlaceId) setOriginPlaceId("");
+                }}
+                onSelectCurated={(loc) => {
+                  setOriginName(loc.name);
+                  setOriginPlaceId(loc.placeId);
+                }}
+                onClear={() => {
+                  setOriginName("");
+                  setOriginPlaceId("");
+                }}
+              />
             </CardContent>
           </Card>
 
