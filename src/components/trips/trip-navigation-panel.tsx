@@ -127,11 +127,15 @@ export function TripNavigationPanel({
         ) : (
           filteredStops.map((stop, idx) => {
             const previousStop = idx > 0 ? filteredStops[idx - 1] : null;
-            const searchQuery = `${stop.title.replace(/^(Midday Lunch|Evening Dinner):\s*/i, "")} ${destinationName}`;
+            const cleanTitle = stop.title.replace(
+              /^(Midday Lunch|Evening Dinner|Reasonable Lunch|Reasonable Dinner):\s*/i,
+              ""
+            );
+            const searchQuery = `${cleanTitle} ${destinationName}`;
             const searchHref = buildGoogleMapsSearchUrl(searchQuery);
             const directionsHref = buildGoogleMapsDirectionsUrl({
               origin: previousStop
-                ? `${previousStop.title.replace(/^(Midday Lunch|Evening Dinner):\s*/i, "")} ${destinationName}`
+                ? `${previousStop.title.replace(/^(Midday Lunch|Evening Dinner|Reasonable Lunch|Reasonable Dinner):\s*/i, "")} ${destinationName}`
                 : originName || destinationName,
               destination: searchQuery,
             });
@@ -140,38 +144,37 @@ export function TripNavigationPanel({
               <div
                 key={stop.id}
                 className={cn(
-                  "flex flex-col gap-2 px-3 py-2.5 transition-colors sm:flex-row sm:items-center sm:justify-between",
+                  "space-y-2 px-3 py-2.5 transition-colors",
                   selectedActivityId === stop.id ? "bg-accent/40" : ""
                 )}
               >
-                <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
-                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">
+                <div className="flex items-start gap-2">
+                  <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">
                     {idx + 1}
                   </span>
-                  <div className="min-w-0 flex-1 overflow-hidden">
+                  <div className="min-w-0 flex-1">
                     <button
                       type="button"
                       onClick={() => onSelectActivity(stop.id)}
-                      title={stop.title}
-                      className="block w-full cursor-pointer truncate text-left text-xs font-semibold text-foreground hover:text-primary"
+                      className="block w-full cursor-pointer text-left text-xs font-semibold leading-snug text-foreground hover:text-primary"
                     >
                       {stop.title}
                     </button>
-                    <p className="truncate text-[11px] text-muted-foreground">
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
                       {selectedDayNumber === "ALL" ? `Day ${stop.dayNumber} · ` : ""}
                       {stop.startTime}–{stop.endTime}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1.5 pl-7 sm:pl-0">
-                  <Button size="sm" variant="outline" className="h-7 px-2 text-xs" asChild>
+                <div className="flex flex-wrap items-center gap-1.5 pl-7">
+                  <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" asChild>
                     <a href={searchHref} target="_blank" rel="noopener noreferrer">
                       <Search className="h-3 w-3" />
                       Search in Maps
                     </a>
                   </Button>
-                  <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" asChild>
+                  <Button size="sm" variant="ghost" className="h-7 px-2.5 text-xs" asChild>
                     <a href={directionsHref} target="_blank" rel="noopener noreferrer">
                       <Navigation className="h-3 w-3" />
                       Directions
