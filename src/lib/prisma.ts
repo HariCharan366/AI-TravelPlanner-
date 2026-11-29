@@ -57,6 +57,20 @@ export async function closePrismaForTests(): Promise<void> {
   }
 }
 
+export function isDatabaseUnavailableError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const record = err as { code?: string; message?: string };
+  if (record.code === "ECONNREFUSED" || record.code === "P1001" || record.code === "P1017") {
+    return true;
+  }
+  const msg = typeof record.message === "string" ? record.message : "";
+  return (
+    msg.includes("ECONNREFUSED") ||
+    msg.includes("Can't reach database server") ||
+    msg.includes("DATABASE_URL environment variable is missing")
+  );
+}
+
 export const prisma: PrismaClient = new Proxy({} as PrismaClient, {
   get(_target, prop, receiver) {
     const client = getPrismaClient();

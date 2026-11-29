@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { isDatabaseUnavailableError, prisma } from "@/lib/prisma";
 import { loginSchema } from "@/lib/validation/auth";
 import { verifyPassword } from "@/lib/auth/password";
 import { createSession } from "@/lib/auth/session";
@@ -86,6 +86,15 @@ export async function POST(request: NextRequest) {
     });
   } catch (err) {
     console.error("Login error:", err);
+    if (isDatabaseUnavailableError(err)) {
+      return NextResponse.json(
+        {
+          error:
+            "Database server is not running. Start local Postgres (npx prisma dev -n travelmate -P 51214 -p 51213 --shadow-db-port 51215) or check DATABASE_URL.",
+        },
+        { status: 503 }
+      );
+    }
     return NextResponse.json(
       { error: "Unable to sign in right now. Please try again." },
       { status: 500 }
