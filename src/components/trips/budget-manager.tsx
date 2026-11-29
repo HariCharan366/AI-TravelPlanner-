@@ -1,7 +1,18 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, CalendarDays, CheckCircle2, Info, Loader2, Save } from "lucide-react";
+import {
+  AlertTriangle,
+  Bus,
+  CalendarDays,
+  CheckCircle2,
+  ExternalLink,
+  Info,
+  Loader2,
+  MapPin,
+  Save,
+  TrainFront,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,6 +23,8 @@ import {
   calculateDailyBudgetBreakdown,
   type BudgetSummary,
 } from "@/lib/budget/calculator";
+import { buildGoogleMapsDirectionsUrl } from "@/lib/maps/links";
+import type { ExpectedTravelCalculation } from "@/lib/planner/transit-and-costs";
 import { formatCurrency, cn } from "@/lib/utils";
 import type { ExpenseCategory } from "@/lib/validation/trip";
 import type { TripDayItem } from "@/components/trips/types";
@@ -19,6 +32,9 @@ import type { TripDayItem } from "@/components/trips/types";
 export function BudgetManager({
   tripId,
   travellersCount,
+  destinationName,
+  originName,
+  expectedTravelPlan,
   budgetSummary,
   days = [],
   onBudgetUpdated,
@@ -26,6 +42,9 @@ export function BudgetManager({
 }: {
   tripId: string;
   travellersCount: number;
+  destinationName?: string;
+  originName?: string | null;
+  expectedTravelPlan?: ExpectedTravelCalculation;
   budgetSummary: BudgetSummary;
   days?: TripDayItem[];
   onBudgetUpdated: (next: BudgetSummary) => void;
@@ -224,6 +243,84 @@ export function BudgetManager({
           </span>
         </div>
       )}
+
+      {/* Expected Travel Modes (Bus, Train & Local Transit at Destination) */}
+      {expectedTravelPlan ? (
+        <Card>
+          <CardHeader className="flex flex-col justify-between gap-2 pb-3 sm:flex-row sm:items-center">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <TrainFront className="h-4 w-4 text-primary" />
+                Expected Travel Options &amp; Local Transit
+              </CardTitle>
+              <CardDescription className="text-xs">
+                {expectedTravelPlan.originLabel
+                  ? `${expectedTravelPlan.originLabel} ↔ ${expectedTravelPlan.destinationLabel} (${expectedTravelPlan.distanceBasisLabel})`
+                  : `Local transit options available in ${expectedTravelPlan.destinationLabel}`}
+              </CardDescription>
+            </div>
+            <Button size="sm" variant="outline" className="h-8 shrink-0 text-xs" asChild>
+              <a
+                href={buildGoogleMapsDirectionsUrl({
+                  origin: originName ?? expectedTravelPlan.originLabel,
+                  destination: destinationName ?? expectedTravelPlan.destinationLabel,
+                })}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Check Route &amp; Transit in Google Maps
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            </Button>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 gap-3 text-xs md:grid-cols-3">
+            <div className="space-y-1 rounded-lg bg-secondary/35 p-3">
+              <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                <TrainFront className="h-3.5 w-3.5 text-primary" />
+                {expectedTravelPlan.trainEstimate.label}
+              </p>
+              <p className="font-medium text-emerald-700">
+                {expectedTravelPlan.trainEstimate.rangeLabel}
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                {expectedTravelPlan.trainEstimate.note}
+              </p>
+            </div>
+
+            <div className="space-y-1 rounded-lg bg-secondary/35 p-3">
+              <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                <Bus className="h-3.5 w-3.5 text-primary" />
+                {expectedTravelPlan.busEstimate.label}
+              </p>
+              <p className="font-medium text-emerald-700">
+                {expectedTravelPlan.busEstimate.rangeLabel}
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                {expectedTravelPlan.busEstimate.note}
+              </p>
+            </div>
+
+            <div className="space-y-1 rounded-lg bg-secondary/35 p-3">
+              <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                <MapPin className="h-3.5 w-3.5 text-primary" />
+                At {expectedTravelPlan.destinationLabel} (~
+                {formatCurrency(expectedTravelPlan.dailyLocalRateInCurrency, livePreview.currency)}
+                /day est.)
+              </p>
+              <ul className="space-y-0.5 text-[11px] text-muted-foreground">
+                {expectedTravelPlan.existingLocalModes.slice(0, 4).map((m) => (
+                  <li key={m.mode}>
+                    <strong className="text-foreground">{m.mode}</strong>: {m.typicalFareInr}
+                  </li>
+                ))}
+              </ul>
+              <p className="pt-0.5 text-[11px] text-slate-600">
+                {expectedTravelPlan.unavailableModesNote}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* Editable 7-Category Table + Visual Distribution */}
       <Card>

@@ -1,5 +1,6 @@
 import type { BudgetSummary } from "@/lib/budget/calculator";
 import type { DestinationLifestyleGuide } from "@/lib/planner/guide-enrichment";
+import type { ExpectedTravelCalculation } from "@/lib/planner/transit-and-costs";
 import type {
   ActivityCategory,
   ActivityPeriod,
@@ -73,6 +74,7 @@ export interface TripWorkspaceData {
   excludedExpenses: string[];
   bestSeason?: string | null;
   lifestyleGuide?: DestinationLifestyleGuide;
+  expectedTravelPlan?: ExpectedTravelCalculation;
   days: TripDayItem[];
   notes: TripNoteItem[];
   assistantMessages: AssistantMessageItem[];

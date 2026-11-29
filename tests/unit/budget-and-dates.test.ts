@@ -102,4 +102,36 @@ describe("7-Category Budget Summary Calculator", () => {
     expect(daily[0]?.scheduledActivitiesCost).toBe(60);
     expect(daily[0]?.estimatedDayTotal).toBe(560);
   });
+
+  it("avoids double-counting RESTAURANT meals alongside dailyFoodShare", () => {
+    const summary = calculateBudgetSummary({
+      totalBudget: 5000,
+      travellersCount: 2,
+      currency: "INR",
+      expenses: [
+        { category: "ACCOMMODATION", estimatedAmount: 1800 },
+        { category: "FOOD", estimatedAmount: 1200 },
+        { category: "LOCAL_TRANSPORT", estimatedAmount: 900 },
+        { category: "ATTRACTIONS", estimatedAmount: 300 },
+      ],
+    });
+
+    const daily = calculateDailyBudgetBreakdown({
+      budgetSummary: summary,
+      days: [
+        {
+          dayNumber: 1,
+          date: "2026-11-29",
+          title: "Guntur Day 1",
+          activities: [
+            { estimatedCost: 100, category: "ATTRACTION" },
+            { estimatedCost: 300, category: "RESTAURANT" },
+          ],
+        },
+      ],
+    });
+
+    expect(daily[0]?.scheduledActivitiesCost).toBe(100);
+    expect(daily[0]?.estimatedDayTotal).toBe(4000);
+  });
 });

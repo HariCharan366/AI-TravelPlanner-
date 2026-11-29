@@ -45,6 +45,13 @@ export function buildTripShareText(params: {
 
   lines.push(`Clean Budget Lodge Zones: ${guide.stayZones.map((z) => z.zoneName).join("; ")}`);
   lines.push(`Famous Local Food: ${guide.famousDishes.join(", ")}`);
+  if (trip.expectedTravelPlan) {
+    lines.push(`Travel Options: ${trip.expectedTravelPlan.transportSummaryLine}`);
+    lines.push(
+      `Train Est.: ${trip.expectedTravelPlan.trainEstimate.rangeLabel} | Bus Est.: ${trip.expectedTravelPlan.busEstimate.rangeLabel}`
+    );
+    lines.push(trip.expectedTravelPlan.unavailableModesNote);
+  }
   lines.push("");
 
   lines.push(
@@ -246,6 +253,20 @@ export function exportTripItineraryPdf(params: {
     fontSize: 8.5,
     indent: 2,
   });
+  if (trip.expectedTravelPlan) {
+    writeWrapped(
+      `• Train (${trip.expectedTravelPlan.trainEstimate.label}): ${trip.expectedTravelPlan.trainEstimate.rangeLabel} — ${trip.expectedTravelPlan.trainEstimate.note}`,
+      { fontSize: 8.5, indent: 2 }
+    );
+    writeWrapped(
+      `• Bus (${trip.expectedTravelPlan.busEstimate.label}): ${trip.expectedTravelPlan.busEstimate.rangeLabel} — ${trip.expectedTravelPlan.busEstimate.note}`,
+      { fontSize: 8.5, indent: 2 }
+    );
+    writeWrapped(`• Available Modes at Place: ${trip.expectedTravelPlan.unavailableModesNote}`, {
+      fontSize: 8.5,
+      indent: 2,
+    });
+  }
 
   // Important Travel Info & Notes
   if (trip.practicalTips.length > 0 || trip.notes.length > 0) {

@@ -809,6 +809,9 @@ export function TripWorkspace({
           <BudgetManager
             tripId={trip.id}
             travellersCount={trip.travellersCount}
+            destinationName={trip.destinationName}
+            originName={trip.originName}
+            expectedTravelPlan={trip.expectedTravelPlan}
             budgetSummary={budgetSummary}
             days={trip.days}
             onBudgetUpdated={setBudgetSummary}

@@ -210,7 +210,7 @@ export function calculateDailyBudgetBreakdown(params: {
     dayNumber: number;
     date: string;
     title: string;
-    activities: Array<{ estimatedCost: number }>;
+    activities: Array<{ estimatedCost: number; category?: string }>;
   }>;
 }): DailyBudgetBreakdownItem[] {
   const numDays = Math.max(1, params.days.length);
@@ -227,11 +227,16 @@ export function calculateDailyBudgetBreakdown(params: {
   );
 
   return params.days.map((day) => {
-    const scheduledSum = roundMoney(
-      day.activities.reduce((sum, act) => sum + Math.max(0, Number(act.estimatedCost) || 0), 0)
+    // Avoid double-counting RESTAURANT stops alongside dailyFoodShare when category is present
+    const sightActs = day.activities.filter((act) => act.category !== "RESTAURANT");
+    const scheduledSightSum = roundMoney(
+      sightActs.reduce((sum, act) => sum + Math.max(0, Number(act.estimatedCost) || 0), 0)
     );
-    const daySightEstimate = scheduledSum > 0 ? scheduledSum : attractionsAndActBudgetPerDay;
-    const total = roundMoney(accomPerDay + foodPerDay + transportPerDay + extraPerDay + daySightEstimate);
+    const daySightEstimate =
+      scheduledSightSum > 0 ? scheduledSightSum : attractionsAndActBudgetPerDay;
+    const total = roundMoney(
+      accomPerDay + foodPerDay + transportPerDay + extraPerDay + daySightEstimate
+    );
 
     return {
       dayNumber: day.dayNumber,

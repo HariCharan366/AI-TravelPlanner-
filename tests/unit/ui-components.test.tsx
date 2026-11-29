@@ -5,6 +5,7 @@ import { BudgetManager } from "@/components/trips/budget-manager";
 import { TripNavigationPanel } from "@/components/trips/trip-navigation-panel";
 import { StayAndFoodGuideCard } from "@/components/trips/stay-and-food-guide-card";
 import { calculateBudgetSummary } from "@/lib/budget/calculator";
+import { calculateExpectedTravelPlan } from "@/lib/planner/transit-and-costs";
 
 describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel", () => {
   it("shows validation error in CreateTripForm when destination is empty and defaults currency to INR", async () => {
@@ -144,5 +145,47 @@ describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel",
       "href",
       expect.stringContaining("https://www.google.com/maps/search/")
     );
+  });
+
+  it("renders Expected Travel Options card in BudgetManager with Train, Bus, and real local modes", () => {
+    const summary = calculateBudgetSummary({
+      totalBudget: 5000,
+      travellersCount: 2,
+      currency: "INR",
+      expenses: [
+        { category: "ACCOMMODATION", estimatedAmount: 1800 },
+        { category: "LOCAL_TRANSPORT", estimatedAmount: 1100 },
+        { category: "FOOD", estimatedAmount: 1300 },
+      ],
+    });
+    const travelPlan = calculateExpectedTravelPlan({
+      originName: "Vijayawada",
+      destinationId: "curated:guntur-india",
+      destinationName: "Guntur, Andhra Pradesh, India",
+      durationDays: 3,
+      travellersCount: 2,
+      currency: "INR",
+      travelStyle: "BUDGET",
+      budgetConstrained: true,
+    });
+
+    render(
+      <BudgetManager
+        tripId="trip-gnt"
+        travellersCount={2}
+        destinationName="Guntur, Andhra Pradesh, India"
+        originName="Vijayawada"
+        expectedTravelPlan={travelPlan}
+        budgetSummary={summary}
+        days={[]}
+        onBudgetUpdated={vi.fn()}
+        onJumpToItinerary={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Expected Travel Options & Local Transit/i)).toBeInTheDocument();
+    expect(screen.getByText(/Guntur Junction \(GNT\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/NTR Bus Station \(APSRTC\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/APSRTC City & Rural Buses/i)).toBeInTheDocument();
   });
 });

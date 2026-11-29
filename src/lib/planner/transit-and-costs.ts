@@ -1,0 +1,905 @@
+import { convertFromInrEstimate, convertToInrEstimate, roundMoney } from "@/lib/budget/calculator";
+import { calculateHaversineDistanceMeters } from "@/lib/planner/guide-enrichment";
+import { normalizeText } from "@/lib/planner/destinations";
+import type { TravelStyle } from "@/lib/validation/trip";
+
+export interface LocalTransitModeOption {
+  mode: string;
+  typicalFareInr: string;
+  availabilityNote: string;
+}
+
+export interface CityTransitInfrastructure {
+  hubName: string;
+  lat: number;
+  lng: number;
+  hasRail: boolean;
+  railHubName: string | null;
+  hasIntercityBus: boolean;
+  busHubName: string | null;
+  hasMetro: boolean;
+  metroLabel: string | null;
+  hasBoatOrFerry: boolean;
+  boatLabel: string | null;
+  airportCode: string | null;
+  dailyLocalPerPersonInr: Record<TravelStyle, number>;
+  localModes: LocalTransitModeOption[];
+}
+
+export interface ExpectedTravelCalculation {
+  originLabel: string | null;
+  destinationLabel: string;
+  approxRoadKmOneWay: number | null;
+  distanceBasisLabel: string;
+  trainEstimate: {
+    available: boolean;
+    label: string;
+    estimatedRoundTripCost: number | null;
+    rangeLabel: string;
+    note: string;
+  };
+  busEstimate: {
+    available: boolean;
+    label: string;
+    estimatedRoundTripCost: number | null;
+    rangeLabel: string;
+    note: string;
+  };
+  recommendedIntercityMode: "TRAIN" | "BUS" | "FLIGHT_OR_LONG_RAIL" | "LOCAL_ONLY";
+  intercityAllocatedCost: number;
+  localTransitAllocatedCost: number;
+  dailyLocalRateInCurrency: number;
+  existingLocalModes: LocalTransitModeOption[];
+  unavailableModesNote: string;
+  transportSummaryLine: string;
+}
+
+const CITY_TRANSIT_PROFILES: Record<string, CityTransitInfrastructure> = {
+  "guntur-india": {
+    hubName: "Guntur, Andhra Pradesh",
+    lat: 16.3067,
+    lng: 80.4365,
+    hasRail: true,
+    railHubName: "Guntur Junction (GNT)",
+    hasIntercityBus: true,
+    busHubName: "NTR Bus Station (APSRTC)",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "VGA (~52 km via Vijayawada)",
+    dailyLocalPerPersonInr: { BUDGET: 180, MODERATE: 380, LUXURY: 950 },
+    localModes: [
+      {
+        mode: "APSRTC City & Rural Buses",
+        typicalFareInr: "₹15–₹55/ride",
+        availabilityNote: "Connects NTR Bus Stand, Brodipet, Amaravati & Kotappakonda.",
+      },
+      {
+        mode: "Shared Autos",
+        typicalFareInr: "₹20–₹50/hop",
+        availabilityNote: "Frequent along Brodipet, Arundelpet & Guntur Station belt.",
+      },
+      {
+        mode: "Private Auto-Rickshaws",
+        typicalFareInr: "₹90–₹260/trip",
+        availabilityNote: "Direct rides for forts/temples (agree fare or use app upfront).",
+      },
+      {
+        mode: "MEMU / Passenger Rail",
+        typicalFareInr: "₹20–₹50/one-way",
+        availabilityNote: "Fast rail hops connecting Guntur–Mangalagiri–Vijayawada.",
+      },
+    ],
+  },
+  "vijayawada-india": {
+    hubName: "Vijayawada, Andhra Pradesh",
+    lat: 16.5062,
+    lng: 80.648,
+    hasRail: true,
+    railHubName: "Vijayawada Junction (BZA)",
+    hasIntercityBus: true,
+    busHubName: "Pandit Nehru Bus Station (PNBS)",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "VGA (Gannavaram)",
+    dailyLocalPerPersonInr: { BUDGET: 200, MODERATE: 420, LUXURY: 1100 },
+    localModes: [
+      {
+        mode: "APSRTC City Buses & Ghat Shuttles",
+        typicalFareInr: "₹15–₹45/ride",
+        availabilityNote: "Major city network plus special Indrakeeladri hill shuttle buses.",
+      },
+      {
+        mode: "Shared & Metered Auto-Rickshaws",
+        typicalFareInr: "₹20–₹220/ride",
+        availabilityNote: "Everywhere between PNBS, Railway Station, Benz Circle & Undavalli.",
+      },
+      {
+        mode: "MEMU / Local Trains",
+        typicalFareInr: "₹20–₹45/one-way",
+        availabilityNote: "Frequent BZA–Guntur–Tenali commuter rail corridor.",
+      },
+    ],
+  },
+  "visakhapatnam-india": {
+    hubName: "Visakhapatnam, Andhra Pradesh",
+    lat: 17.6868,
+    lng: 83.2185,
+    hasRail: true,
+    railHubName: "Visakhapatnam Junction (VSKP)",
+    hasIntercityBus: true,
+    busHubName: "Dwaraka Bus Station (RTC Complex)",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "VTZ",
+    dailyLocalPerPersonInr: { BUDGET: 240, MODERATE: 520, LUXURY: 1400 },
+    localModes: [
+      {
+        mode: "APSRTC City Buses",
+        typicalFareInr: "₹15–₹60/ride",
+        availabilityNote: "Connects RTC Complex, RK Beach, Simhachalam & Bheemili road.",
+      },
+      {
+        mode: "Auto-Rickshaws & Shared Autos",
+        typicalFareInr: "₹25–₹250/ride",
+        availabilityNote: "Widely available along Beach Road and MVP Colony.",
+      },
+      {
+        mode: "Araku Valley Vistadome / Passenger Train",
+        typicalFareInr: "₹70–₹650/one-way",
+        availabilityNote: "Scenic morning rail route if extending to Araku.",
+      },
+      {
+        mode: "Kailasagiri Ropeway / Road",
+        typicalFareInr: "₹100–₹200/approx",
+        availabilityNote: "Cable car or hilltop road shuttle up to Kailasagiri viewpoint.",
+      },
+    ],
+  },
+  "tirupati-india": {
+    hubName: "Tirupati, Andhra Pradesh",
+    lat: 13.6288,
+    lng: 79.4192,
+    hasRail: true,
+    railHubName: "Tirupati Main (TPTY) & Renigunta (RU)",
+    hasIntercityBus: true,
+    busHubName: "Tirupati Central Bus Stand (APSRTC)",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "TIR",
+    dailyLocalPerPersonInr: { BUDGET: 220, MODERATE: 450, LUXURY: 1200 },
+    localModes: [
+      {
+        mode: "APSRTC Sapthagiri Tirumala Buses",
+        typicalFareInr: "₹60–₹95/one-way",
+        availabilityNote: "Frequent official ghat buses running up to Tirumala hill.",
+      },
+      {
+        mode: "TTD Free Dharma Rathams (Hill Shuttles)",
+        typicalFareInr: "Free",
+        availabilityNote: "Circulate across shrines inside Tirumala complex.",
+      },
+      {
+        mode: "Shared Autos & Footpaths (Alipiri)",
+        typicalFareInr: "₹20–₹180/trip",
+        availabilityNote: "Local town autos plus sacred Alipiri & Srivari Mettu stone stair paths.",
+      },
+    ],
+  },
+  "hyderabad-india": {
+    hubName: "Hyderabad, Telangana",
+    lat: 17.385,
+    lng: 78.4867,
+    hasRail: true,
+    railHubName: "Secunderabad (SC), Hyderabad (HYB) & Kacheguda (KCG)",
+    hasIntercityBus: true,
+    busHubName: "MGBS Imlibun & JBS (TSRTC)",
+    hasMetro: true,
+    metroLabel: "Hyderabad Metro Rail (Red, Blue & Green Lines)",
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "HYD",
+    dailyLocalPerPersonInr: { BUDGET: 250, MODERATE: 550, LUXURY: 1500 },
+    localModes: [
+      {
+        mode: "Hyderabad Metro Rail",
+        typicalFareInr: "₹15–₹60/trip",
+        availabilityNote: "Clean AC rail linking Miyapur, Ameerpet, MGBS, Parade Ground & Hitec.",
+      },
+      {
+        mode: "TSRTC City Buses & MMTS Trains",
+        typicalFareInr: "₹15–₹45/ride",
+        availabilityNote: "Budget transit covering Old City, Charminar, Golconda & Lingampally.",
+      },
+      {
+        mode: "Auto-Rickshaws & App Cabs",
+        typicalFareInr: "₹70–₹280/ride",
+        availabilityNote: "Last-mile reach to Golconda Fort & Hussain Sagar promenade.",
+      },
+    ],
+  },
+  "jaipur-india": {
+    hubName: "Jaipur, Rajasthan",
+    lat: 26.9124,
+    lng: 75.7873,
+    hasRail: true,
+    railHubName: "Jaipur Junction (JP)",
+    hasIntercityBus: true,
+    busHubName: "Sindhi Camp Bus Terminal (RSRTC)",
+    hasMetro: true,
+    metroLabel: "Jaipur Metro (Pink Line)",
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "JAI",
+    dailyLocalPerPersonInr: { BUDGET: 280, MODERATE: 600, LUXURY: 1600 },
+    localModes: [
+      {
+        mode: "Jaipur Metro (Pink Line)",
+        typicalFareInr: "₹12–₹35/ride",
+        availabilityNote: "Directly serves Badi Chaupar & Choti Chaupar in Pink City.",
+      },
+      {
+        mode: "JCTSL Low-Floor Buses",
+        typicalFareInr: "₹15–₹40/ride",
+        availabilityNote: "AC & standard buses connecting Ajmeri Gate to Amber road corridor.",
+      },
+      {
+        mode: "E-Rickshaws & Auto-Rickshaws",
+        typicalFareInr: "₹30–₹220/hop",
+        availabilityNote: "Handy inside Walled City bazaars and Amber Fort hill ascent.",
+      },
+    ],
+  },
+  "goa-india": {
+    hubName: "Goa (Panaji / Madgaon)",
+    lat: 15.4909,
+    lng: 73.8278,
+    hasRail: true,
+    railHubName: "Madgaon (MAO), Thivim (THVM) & Karmali",
+    hasIntercityBus: true,
+    busHubName: "Panaji, Mapusa & Margao KTC Bus Stands",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: true,
+    boatLabel: "River Mandovi Public Ro-Ro Ferries (Free for pedestrians)",
+    airportCode: "GOI / GOX",
+    dailyLocalPerPersonInr: { BUDGET: 320, MODERATE: 750, LUXURY: 1900 },
+    localModes: [
+      {
+        mode: "Kadamba (KTC) & Private Coastal Buses",
+        typicalFareInr: "₹15–₹60/ride",
+        availabilityNote: "Affordable inter-town buses between Panaji, Mapusa, Calangute & Margao.",
+      },
+      {
+        mode: "Government River Ferries",
+        typicalFareInr: "Free for foot passengers",
+        availabilityNote: "Scenic short crossings across Mandovi/Zuari river corridors.",
+      },
+      {
+        mode: "Two-Wheeler Rentals / App Taxis",
+        typicalFareInr: "₹350–₹500/day scooter (excl. fuel)",
+        availabilityNote: "Requires valid driving license & mandatory helmets.",
+      },
+    ],
+  },
+  "varanasi-india": {
+    hubName: "Varanasi, Uttar Pradesh",
+    lat: 25.3176,
+    lng: 82.9739,
+    hasRail: true,
+    railHubName: "Varanasi Jn (BSB), Banaras (BSBS) & Pt. DD Upadhyaya (DDU)",
+    hasIntercityBus: true,
+    busHubName: "Chaudhary Charan Singh Cantt Bus Stand",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: true,
+    boatLabel: "Ganga River Shared / Row Boats along Ghats",
+    airportCode: "VNS",
+    dailyLocalPerPersonInr: { BUDGET: 240, MODERATE: 500, LUXURY: 1400 },
+    localModes: [
+      {
+        mode: "Battery E-Rickshaws & Autos",
+        typicalFareInr: "₹20–₹150/hop",
+        availabilityNote: "Main transport connecting Cantt, Sigra, Assi, Lanka & Godowlia barrier.",
+      },
+      {
+        mode: "City Buses",
+        typicalFareInr: "₹15–₹40/ride",
+        availabilityNote: "EV buses connecting Railway Station, Sarnath & BHU gate.",
+      },
+      {
+        mode: "Shared / Private Ghat Boats",
+        typicalFareInr: "₹150–₹400/person",
+        availabilityNote: "Sunrise/evening Ganga rides between Assi & Dashashwamedh (weather permitting).",
+      },
+      {
+        mode: "Pedestrian Ghat Walkways",
+        typicalFareInr: "Free",
+        availabilityNote: "80+ stone river ghats linked continuously by foot lanes.",
+      },
+    ],
+  },
+  "udaipur-india": {
+    hubName: "Udaipur, Rajasthan",
+    lat: 24.5854,
+    lng: 73.7125,
+    hasRail: true,
+    railHubName: "Udaipur City (UDZ)",
+    hasIntercityBus: true,
+    busHubName: "Udiapol RSRTC Bus Stand",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: true,
+    boatLabel: "Lake Pichola / Fateh Sagar Boats",
+    airportCode: "UDR",
+    dailyLocalPerPersonInr: { BUDGET: 260, MODERATE: 580, LUXURY: 1550 },
+    localModes: [
+      {
+        mode: "Shared Tempos & Auto-Rickshaws",
+        typicalFareInr: "₹20–₹200/ride",
+        availabilityNote: "Primary navigation in narrow Old City lanes near Jagdish Temple.",
+      },
+      {
+        mode: "City Buses",
+        typicalFareInr: "₹15–₹35/ride",
+        availabilityNote: "Links Railway Station, Udiapol, and outer suburbs.",
+      },
+      {
+        mode: "Lake Pichola Boats & Karni Mata Ropeway",
+        typicalFareInr: "₹150–₹450/approx",
+        availabilityNote: "Optional scenic lake cruises and ropeway views.",
+      },
+    ],
+  },
+  "munnar-india": {
+    hubName: "Munnar, Kerala",
+    lat: 10.0889,
+    lng: 77.0595,
+    hasRail: false,
+    railHubName: "Nearest Rail: Aluva (AWY ~108 km) or Ernakulam (ERS ~125 km)",
+    hasIntercityBus: true,
+    busHubName: "Munnar KSRTC Bus Stand",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "COK (~110 km)",
+    dailyLocalPerPersonInr: { BUDGET: 350, MODERATE: 850, LUXURY: 2100 },
+    localModes: [
+      {
+        mode: "KSRTC Hill Buses",
+        typicalFareInr: "₹20–₹80/ride",
+        availabilityNote: "Crucial low-cost mountain buses to Mattupetty, Top Station & Kochi/Aluva.",
+      },
+      {
+        mode: "Local Auto-Rickshaws & Hill Taxis",
+        typicalFareInr: "₹150–₹1,200/circuit",
+        availabilityNote: "Tea-estate roads are winding hills; no metro or city rail inside Munnar.",
+      },
+    ],
+  },
+  "kyoto-japan": {
+    hubName: "Kyoto, Japan",
+    lat: 35.0116,
+    lng: 135.7681,
+    hasRail: true,
+    railHubName: "Kyoto Station (JR / Shinkansen / Kintetsu)",
+    hasIntercityBus: true,
+    busHubName: "Kyoto Station Bus Terminal",
+    hasMetro: true,
+    metroLabel: "Kyoto Municipal Subway (Karasuma & Tozai Lines)",
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "KIX / ITM",
+    dailyLocalPerPersonInr: { BUDGET: 700, MODERATE: 1200, LUXURY: 2600 },
+    localModes: [
+      {
+        mode: "Kyoto Subway + JR Local Trains",
+        typicalFareInr: "₹120–₹280/ride est.",
+        availabilityNote: "Subway + JR lines reach Fushimi Inari, Arashiyama, and Central Kyoto rapidly.",
+      },
+      {
+        mode: "Kyoto City Buses (Subway + Bus Day Pass)",
+        typicalFareInr: "₹130/ride or day pass",
+        availabilityNote: "Reaches Kinkaku-ji, Gion & eastern temples directly.",
+      },
+    ],
+  },
+  "lisbon-portugal": {
+    hubName: "Lisbon, Portugal",
+    lat: 38.7223,
+    lng: -9.1393,
+    hasRail: true,
+    railHubName: "Santa Apolónia / Oriente / Rossio",
+    hasIntercityBus: true,
+    busHubName: "Sete Rios & Oriente Bus Terminals",
+    hasMetro: true,
+    metroLabel: "Metro de Lisboa (4 Lines)",
+    hasBoatOrFerry: true,
+    boatLabel: "Transtejo Tagus River Ferries (Cais do Sodré ↔ Cacilhas)",
+    airportCode: "LIS",
+    dailyLocalPerPersonInr: { BUDGET: 650, MODERATE: 1250, LUXURY: 2800 },
+    localModes: [
+      {
+        mode: "Carris Trams, Funiculars & Metro (Navegante Card)",
+        typicalFareInr: "₹160–₹250/ride or 24h pass",
+        availabilityNote: "Covers Alfama trams, Baixa metro, and Sintra/Cascais suburban CP trains.",
+      },
+      {
+        mode: "Tagus River Ferries",
+        typicalFareInr: "₹140–₹300/ride est.",
+        availabilityNote: "Connects central Lisbon waterfront across the Tagus.",
+      },
+    ],
+  },
+  // Major Indian origin/transit hubs (used cleanly for Origin -> Destination route estimation)
+  "chennai": {
+    hubName: "Chennai, Tamil Nadu",
+    lat: 13.0827,
+    lng: 80.2707,
+    hasRail: true,
+    railHubName: "MGR Chennai Central (MAS) & Egmore (MS)",
+    hasIntercityBus: true,
+    busHubName: "Koyambedu / Kilambakkam (SETC)",
+    hasMetro: true,
+    metroLabel: "Chennai Metro & MRTS Suburban Rail",
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "MAA",
+    dailyLocalPerPersonInr: { BUDGET: 220, MODERATE: 480, LUXURY: 1350 },
+    localModes: [
+      { mode: "Chennai Metro & Suburban EMU", typicalFareInr: "₹10–₹50", availabilityNote: "Fast rail backbone across city corridors." },
+      { mode: "MTC City Buses & Autos", typicalFareInr: "₹15–₹220", availabilityNote: "Wide coverage along Marina, Mylapore & temples." },
+    ],
+  },
+  "bengaluru": {
+    hubName: "Bengaluru, Karnataka",
+    lat: 12.9716,
+    lng: 77.5946,
+    hasRail: true,
+    railHubName: "KSR Bengaluru (SBC) & Yesvantpur (YPR)",
+    hasIntercityBus: true,
+    busHubName: "Kempegowda (Majestic) KSRTC Terminal",
+    hasMetro: true,
+    metroLabel: "Namma Metro (Purple, Green & Yellow Lines)",
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "BLR",
+    dailyLocalPerPersonInr: { BUDGET: 260, MODERATE: 580, LUXURY: 1600 },
+    localModes: [
+      { mode: "Namma Metro", typicalFareInr: "₹15–₹60", availabilityNote: "Avoids peak traffic across central hubs." },
+      { mode: "BMTC Buses & Auto-Rickshaws", typicalFareInr: "₹15–₹250", availabilityNote: "Vayu Vajra airport buses and city AC fleet." },
+    ],
+  },
+  "mumbai": {
+    hubName: "Mumbai, Maharashtra",
+    lat: 19.076,
+    lng: 72.8777,
+    hasRail: true,
+    railHubName: "CSMT, Mumbai Central (MMCT) & LTT",
+    hasIntercityBus: true,
+    busHubName: "Dadar / Borivali / MSRTC Hubs",
+    hasMetro: true,
+    metroLabel: "Mumbai Suburban Local Trains & Metro",
+    hasBoatOrFerry: true,
+    boatLabel: "Gateway Ferry / Ro-Ro (to Elephanta / Mandwa)",
+    airportCode: "BOM",
+    dailyLocalPerPersonInr: { BUDGET: 260, MODERATE: 600, LUXURY: 1700 },
+    localModes: [
+      { mode: "Suburban Local Trains & Mumbai Metro", typicalFareInr: "₹10–₹60", availabilityNote: "Fastest north–south corridor transport." },
+      { mode: "BEST Buses & Kaali-Peeli Taxis/Autos", typicalFareInr: "₹10–₹250", availabilityNote: "Metered cabs in South Mumbai, autos in suburbs." },
+    ],
+  },
+  "delhi": {
+    hubName: "New Delhi, Delhi NCR",
+    lat: 28.6139,
+    lng: 77.209,
+    hasRail: true,
+    railHubName: "New Delhi (NDLS), Old Delhi (DLI) & NZM",
+    hasIntercityBus: true,
+    busHubName: "Kashmere Gate / Anand Vihar ISBT",
+    hasMetro: true,
+    metroLabel: "Delhi Metro Rail (10+ Lines)",
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "DEL",
+    dailyLocalPerPersonInr: { BUDGET: 260, MODERATE: 580, LUXURY: 1650 },
+    localModes: [
+      { mode: "Delhi Metro", typicalFareInr: "₹15–₹60", availabilityNote: "Covers Old Delhi, Central monuments & airport express." },
+      { mode: "DTC Buses & E-Rickshaws/Autos", typicalFareInr: "₹15–₹220", availabilityNote: "Affordable last-mile hops." },
+    ],
+  },
+  "rajahmundry": {
+    hubName: "Rajahmundry, Andhra Pradesh",
+    lat: 17.0005,
+    lng: 81.804,
+    hasRail: true,
+    railHubName: "Rajahmundry (RJY)",
+    hasIntercityBus: true,
+    busHubName: "Rajahmundry Kotipalli / APSRTC Stand",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: true,
+    boatLabel: "Godavari River Boats (Papikondalu route seasonal)",
+    airportCode: "RJA",
+    dailyLocalPerPersonInr: { BUDGET: 200, MODERATE: 420, LUXURY: 1000 },
+    localModes: [
+      { mode: "APSRTC Buses & Autos", typicalFareInr: "₹15–₹180", availabilityNote: "City & Godavari pushkar ghat access." },
+      { mode: "Godavari River Boats", typicalFareInr: "Verify tourism dock", availabilityNote: "Seasonal river cruises when dam levels permit." },
+    ],
+  },
+  "nellore": {
+    hubName: "Nellore, Andhra Pradesh",
+    lat: 14.4426,
+    lng: 79.9865,
+    hasRail: true,
+    railHubName: "Nellore (NLR)",
+    hasIntercityBus: true,
+    busHubName: "Atmakur / Nellore APSRTC Terminal",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "TIR (~120 km)",
+    dailyLocalPerPersonInr: { BUDGET: 180, MODERATE: 380, LUXURY: 950 },
+    localModes: [
+      { mode: "APSRTC City/District Buses", typicalFareInr: "₹15–₹60", availabilityNote: "Links Nellore bus stand, Ranganatha Temple & Mypadu coast." },
+      { mode: "Shared Autos & Autos", typicalFareInr: "₹20–₹200", availabilityNote: "Standard short-hop local transit (no metro)." },
+    ],
+  },
+  "kakinada": {
+    hubName: "Kakinada, Andhra Pradesh",
+    lat: 16.9891,
+    lng: 82.2475,
+    hasRail: true,
+    railHubName: "Kakinada Town (CCT) / Port (COA)",
+    hasIntercityBus: true,
+    busHubName: "Kakinada APSRTC Complex",
+    hasMetro: false,
+    metroLabel: null,
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "RJA (~60 km)",
+    dailyLocalPerPersonInr: { BUDGET: 180, MODERATE: 380, LUXURY: 950 },
+    localModes: [
+      { mode: "APSRTC Buses & Shared Autos", typicalFareInr: "₹15–₹180", availabilityNote: "Covers Kakinada port, Coringa sanctuary & Annavaram." },
+    ],
+  },
+  "kochi": {
+    hubName: "Kochi, Kerala",
+    lat: 9.9312,
+    lng: 76.2673,
+    hasRail: true,
+    railHubName: "Ernakulam Junction (ERS) & Town (ERN)",
+    hasIntercityBus: true,
+    busHubName: "Vyttila Mobility Hub & Ernakulam KSRTC",
+    hasMetro: true,
+    metroLabel: "Kochi Metro & Water Metro Ferries",
+    hasBoatOrFerry: true,
+    boatLabel: "SWTD & Kochi Water Metro Ferries",
+    airportCode: "COK",
+    dailyLocalPerPersonInr: { BUDGET: 220, MODERATE: 500, LUXURY: 1400 },
+    localModes: [
+      { mode: "Kochi Metro & Water Metro Boats", typicalFareInr: "₹20–₹60/ride", availabilityNote: "Links Ernakulam, Fort Kochi, Vypeen & High Court." },
+      { mode: "KSRTC Buses & Auto-Rickshaws", typicalFareInr: "₹15–₹180/ride", availabilityNote: "Frequent feeder connections." },
+    ],
+  },
+  "kolkata": {
+    hubName: "Kolkata, West Bengal",
+    lat: 22.5726,
+    lng: 88.3639,
+    hasRail: true,
+    railHubName: "Howrah (HWH) & Sealdah (SDAH)",
+    hasIntercityBus: true,
+    busHubName: "Esplanade / Babughat Bus Terminals",
+    hasMetro: true,
+    metroLabel: "Kolkata Metro (including East-West Howrah tunnel)",
+    hasBoatOrFerry: true,
+    boatLabel: "Hooghly River Public Ferries",
+    airportCode: "CCU",
+    dailyLocalPerPersonInr: { BUDGET: 200, MODERATE: 460, LUXURY: 1350 },
+    localModes: [
+      { mode: "Kolkata Metro & Trams", typicalFareInr: "₹10–₹35", availabilityNote: "Quick north–south & Howrah–Esplanade travel." },
+      { mode: "Hooghly Ferries, Buses & Yellow Taxis", typicalFareInr: "₹6–₹220", availabilityNote: "Iconic low-cost river ferries & street transit." },
+    ],
+  },
+  "pune": {
+    hubName: "Pune, Maharashtra",
+    lat: 18.5204,
+    lng: 73.8567,
+    hasRail: true,
+    railHubName: "Pune Junction (PUNE)",
+    hasIntercityBus: true,
+    busHubName: "Swargate & Shivajinagar MSRTC",
+    hasMetro: true,
+    metroLabel: "Pune Metro (Purple & Aqua Lines)",
+    hasBoatOrFerry: false,
+    boatLabel: null,
+    airportCode: "PNQ",
+    dailyLocalPerPersonInr: { BUDGET: 230, MODERATE: 520, LUXURY: 1450 },
+    localModes: [
+      { mode: "Pune Metro & PMPML Buses", typicalFareInr: "₹15–₹50", availabilityNote: "Links Shivajinagar, Deccan, Station & PCMC." },
+      { mode: "Metered Auto-Rickshaws", typicalFareInr: "₹40–₹220", availabilityNote: "Best for Shaniwar Wada, Parvati Hill & fort approaches." },
+    ],
+  },
+};
+
+export function findTransitProfile(
+  identifierOrName?: string | null,
+  fallbackCoords?: { lat: number; lng: number; osmTransitFlags?: { hasRail: boolean; hasBus: boolean; hasMetro: boolean; hasFerry: boolean } } | null
+): CityTransitInfrastructure {
+  const norm = normalizeText(identifierOrName ?? "");
+  const cleanId = norm.replace(/^curated:/, "").replace(/^custom:/, "");
+
+  if (CITY_TRANSIT_PROFILES[cleanId]) {
+    return CITY_TRANSIT_PROFILES[cleanId];
+  }
+
+  for (const [key, profile] of Object.entries(CITY_TRANSIT_PROFILES)) {
+    const cityBase = key.split("-")[0] ?? key;
+    if (norm.includes(cityBase)) {
+      return profile;
+    }
+  }
+
+  const cityShort = identifierOrName?.split(",")[0]?.trim() || "Destination";
+  const flags = fallbackCoords?.osmTransitFlags;
+  const modes: LocalTransitModeOption[] = [];
+
+  modes.push({
+    mode: "Local City / District Buses",
+    typicalFareInr: "₹15–₹60/ride est.",
+    availabilityNote: `Primary budget public transit connecting central ${cityShort} bus stand & nearby sights.`,
+  });
+
+  if (flags?.hasMetro) {
+    modes.push({
+      mode: "Urban Metro / Light Rail",
+      typicalFareInr: "₹15–₹60/ride est.",
+      availabilityNote: `Verify metro lines & station exits in ${cityShort} via Google Maps.`,
+    });
+  }
+
+  modes.push({
+    mode: "Shared Autos & Local Auto-Rickshaws",
+    typicalFareInr: "₹25–₹220/ride est.",
+    availabilityNote: `Point-to-point transport between railway/bus stands, temples, and monuments in ${cityShort}.`,
+  });
+
+  if (flags?.hasFerry) {
+    modes.push({
+      mode: "Local Ferry / Water Crossing",
+      typicalFareInr: "Verify dock locally",
+      availabilityNote: "Check public ferry jetty timings & safety locally.",
+    });
+  }
+
+  return {
+    hubName: cityShort,
+    lat: fallbackCoords?.lat ?? 0,
+    lng: fallbackCoords?.lng ?? 0,
+    hasRail: flags?.hasRail ?? true,
+    railHubName: flags?.hasRail === false ? null : `${cityShort} Railway Station (verify nearest railhead in Maps)`,
+    hasIntercityBus: true,
+    busHubName: `${cityShort} Central Bus Stand`,
+    hasMetro: Boolean(flags?.hasMetro),
+    metroLabel: flags?.hasMetro ? `${cityShort} Metro` : null,
+    hasBoatOrFerry: Boolean(flags?.hasFerry),
+    boatLabel: flags?.hasFerry ? `${cityShort} Ferry/Waterways` : null,
+    airportCode: null,
+    dailyLocalPerPersonInr: { BUDGET: 220, MODERATE: 480, LUXURY: 1200 },
+    localModes: modes,
+  };
+}
+
+export function calculateExpectedTravelPlan(params: {
+  originName?: string | null;
+  originCoords?: { lat: number; lng: number } | null;
+  destinationId: string;
+  destinationName: string;
+  destinationCoords?: {
+    lat: number;
+    lng: number;
+    osmTransitFlags?: { hasRail: boolean; hasBus: boolean; hasMetro: boolean; hasFerry: boolean };
+  } | null;
+  durationDays: number;
+  travellersCount: number;
+  currency: string;
+  travelStyle: TravelStyle;
+  totalStopDistanceMeters?: number;
+  budgetConstrained?: boolean;
+}): ExpectedTravelCalculation {
+  const destProfile = findTransitProfile(
+    params.destinationId || params.destinationName,
+    params.destinationCoords
+  );
+  const destShort = params.destinationName.split(",")[0]?.trim() || params.destinationName;
+
+  const trimmedOrigin = params.originName?.trim() || null;
+  const originProfile = trimmedOrigin
+    ? findTransitProfile(trimmedOrigin, params.originCoords ? { lat: params.originCoords.lat, lng: params.originCoords.lng } : null)
+    : null;
+
+  const effDestLat = destProfile.lat || params.destinationCoords?.lat || 0;
+  const effDestLng = destProfile.lng || params.destinationCoords?.lng || 0;
+  const effOrigLat = originProfile?.lat || params.originCoords?.lat || 0;
+  const effOrigLng = originProfile?.lng || params.originCoords?.lng || 0;
+
+  let approxRoadKmOneWay: number | null = null;
+  if (trimmedOrigin && effDestLat !== 0 && effOrigLat !== 0) {
+    const straightMeters = calculateHaversineDistanceMeters(
+      effOrigLat,
+      effOrigLng,
+      effDestLat,
+      effDestLng
+    );
+    const straightKm = straightMeters / 1000;
+    // Same-city origin/dest check
+    approxRoadKmOneWay = straightKm < 8 ? null : Math.round(straightKm * 1.22);
+  }
+
+  const pax = Math.max(1, params.travellersCount);
+  const days = Math.max(1, params.durationDays);
+  const style = params.budgetConstrained ? "BUDGET" : params.travelStyle;
+
+  // 1. Intercity Train & Bus Expected Formulas
+  let trainEstimate: ExpectedTravelCalculation["trainEstimate"] = {
+    available: false,
+    label: destProfile.railHubName ?? "Rail check required",
+    estimatedRoundTripCost: null,
+    rangeLabel: "Enter Starting Location for round-trip train estimate",
+    note: destProfile.hasRail
+      ? `Destination station: ${destProfile.railHubName}`
+      : `${destProfile.railHubName ?? "No direct town station — use nearest railhead + connecting bus"}`,
+  };
+
+  let busEstimate: ExpectedTravelCalculation["busEstimate"] = {
+    available: false,
+    label: destProfile.busHubName ?? "Intercity Bus",
+    estimatedRoundTripCost: null,
+    rangeLabel: "Enter Starting Location for round-trip bus estimate",
+    note: `Central bus hub: ${destProfile.busHubName ?? `${destShort} Bus Stand`}`,
+  };
+
+  let recommendedIntercityMode: ExpectedTravelCalculation["recommendedIntercityMode"] =
+    "LOCAL_ONLY";
+  let intercityInr = 0;
+
+  if (trimmedOrigin) {
+    const distanceBasis = approxRoadKmOneWay ?? 160; // Sensible regional fallback if unknown distant town
+    const hasBothSameContinentLikely = distanceBasis <= 3200;
+
+    // Train expected fare per person one-way (INR planning tiers)
+    const trainAvailable = destProfile.hasRail && (originProfile?.hasRail ?? true) && hasBothSameContinentLikely;
+    if (trainAvailable) {
+      const oneWayPerPersonInr =
+        distanceBasis <= 75
+          ? style === "LUXURY"
+            ? 120
+            : style === "MODERATE"
+              ? 65
+              : 35 // MEMU / Passenger / Intercity 2S
+          : distanceBasis <= 300
+            ? style === "LUXURY"
+              ? 550
+              : style === "MODERATE"
+                ? 240
+                : 140 // Express 2S / Chair Car / SL
+            : style === "LUXURY"
+              ? Math.round(distanceBasis * 2.4)
+              : style === "MODERATE"
+                ? Math.round(distanceBasis * 1.15)
+                : Math.round(distanceBasis * 0.65);
+
+      const minRoundTripInr = Math.max(40, Math.round(oneWayPerPersonInr * 0.75 * 2 * pax));
+      const maxRoundTripInr = Math.max(minRoundTripInr + 40, Math.round(oneWayPerPersonInr * 1.45 * 2 * pax));
+      const midInr = Math.round(oneWayPerPersonInr * 2 * pax);
+
+      const minConv = convertFromInrEstimate(minRoundTripInr, params.currency);
+      const maxConv = convertFromInrEstimate(maxRoundTripInr, params.currency);
+      const midConv = convertFromInrEstimate(midInr, params.currency);
+
+      trainEstimate = {
+        available: true,
+        label: `Train (${destProfile.railHubName ?? "Railway Station"})`,
+        estimatedRoundTripCost: midConv,
+        rangeLabel: `~${minConv}–${maxConv} ${params.currency} (round-trip for ${pax})`,
+        note:
+          distanceBasis <= 75
+            ? `MEMU / Intercity Passenger trains exist (~${distanceBasis} km corridor). Check IRCTC/NTES live.`
+            : `Express 2S / Sleeper / AC rail (~${distanceBasis} km one-way est.). Check IRCTC live.`,
+      };
+    }
+
+    // Bus expected fare per person one-way (overland corridors <= 1400 km)
+    const busAvailable = distanceBasis <= 1400 && hasBothSameContinentLikely;
+    if (busAvailable) {
+      const busRatePerKmInr = style === "LUXURY" ? 3.2 : style === "MODERATE" ? 2.1 : 1.45;
+      const oneWayBusPerPersonInr = Math.max(35, Math.round(distanceBasis * busRatePerKmInr));
+      const minBusInr = Math.max(50, Math.round(oneWayBusPerPersonInr * 0.8 * 2 * pax));
+      const maxBusInr = Math.round(oneWayBusPerPersonInr * 1.45 * 2 * pax);
+      const midBusInr = Math.round(oneWayBusPerPersonInr * 2 * pax);
+
+      busEstimate = {
+        available: true,
+        label: `Bus (${destProfile.busHubName ?? `${destShort} Bus Stand`})`,
+        estimatedRoundTripCost: convertFromInrEstimate(midBusInr, params.currency),
+        rangeLabel: `~${convertFromInrEstimate(minBusInr, params.currency)}–${convertFromInrEstimate(maxBusInr, params.currency)} ${params.currency} (round-trip for ${pax})`,
+        note: `Direct State RTC / Express coaches run between bus terminals (~${distanceBasis} km one-way est.).`,
+      };
+    }
+
+    if (distanceBasis > 1400) {
+      recommendedIntercityMode = "FLIGHT_OR_LONG_RAIL";
+      intercityInr = Math.round(Math.min(distanceBasis, 2500) * (style === "BUDGET" ? 1.2 : 2.8) * 2 * pax);
+    } else if (trainEstimate.available && trainEstimate.estimatedRoundTripCost !== null) {
+      recommendedIntercityMode = "TRAIN";
+      intercityInr = convertToInrEstimate(trainEstimate.estimatedRoundTripCost, params.currency);
+    } else if (busEstimate.available && busEstimate.estimatedRoundTripCost !== null) {
+      recommendedIntercityMode = "BUS";
+      intercityInr = convertToInrEstimate(busEstimate.estimatedRoundTripCost, params.currency);
+    }
+  }
+
+  // 2. Local Transit Inside Destination (adjusted by planned stop spread km + days)
+  const baseLocalDailyInr = destProfile.dailyLocalPerPersonInr[style];
+  const scheduledKm = (params.totalStopDistanceMeters ?? 0) / 1000;
+  // Slightly increase local transit when daily sights are further apart (> 20 km/day)
+  const kmPerDay = scheduledKm / days;
+  const spreadFactor = kmPerDay > 22 ? 1.2 : kmPerDay > 0 && kmPerDay < 6 ? 0.85 : 1;
+  const localTotalInr = Math.round(baseLocalDailyInr * pax * days * spreadFactor);
+
+  const intercityAllocatedCost = convertFromInrEstimate(intercityInr, params.currency);
+  const localTransitAllocatedCost = convertFromInrEstimate(localTotalInr, params.currency);
+  const dailyLocalRateInCurrency = roundMoney(localTransitAllocatedCost / days);
+
+  const unavailable: string[] = [];
+  if (!destProfile.hasMetro) unavailable.push("no metro rail");
+  if (!destProfile.hasBoatOrFerry) unavailable.push("no passenger ferry");
+  const unavailableModesNote =
+    unavailable.length > 0
+      ? `Unavailable at ${destShort}: ${unavailable.join(", ")}.`
+      : `Major rail, bus, metro & ferry transit available in ${destShort}.`;
+
+  const routeBit =
+    trimmedOrigin && approxRoadKmOneWay
+      ? `${trimmedOrigin} ↔ ${destShort} (~${approxRoadKmOneWay} km est.): `
+      : trimmedOrigin
+        ? `${trimmedOrigin} ↔ ${destShort}: `
+        : `Inside ${destShort}: `;
+
+  const intercityShort =
+    intercityAllocatedCost > 0
+      ? `${recommendedIntercityMode === "TRAIN" ? "Train" : "Bus"} est. ${intercityAllocatedCost} ${params.currency} (round-trip) + `
+      : "";
+
+  const transportSummaryLine = `${routeBit}${intercityShort}Local ${destShort} transit est. ${localTransitAllocatedCost} ${params.currency} (${days}d across ${destProfile.localModes
+    .slice(0, 2)
+    .map((m) => m.mode)
+    .join(" & ")}).`;
+
+  return {
+    originLabel: trimmedOrigin,
+    destinationLabel: destShort,
+    approxRoadKmOneWay,
+    distanceBasisLabel: approxRoadKmOneWay
+      ? `~${approxRoadKmOneWay} km one-way corridor estimate`
+      : "Hub-to-hub route estimate (verify exact highway/rail distance in Maps)",
+    trainEstimate,
+    busEstimate,
+    recommendedIntercityMode,
+    intercityAllocatedCost,
+    localTransitAllocatedCost,
+    dailyLocalRateInCurrency,
+    existingLocalModes: destProfile.localModes,
+    unavailableModesNote,
+    transportSummaryLine,
+  };
+}

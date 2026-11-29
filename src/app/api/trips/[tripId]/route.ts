@@ -4,7 +4,8 @@ import { assertTripOwnership, requireApiUser } from "@/lib/auth/guards";
 import { calculateBudgetSummary } from "@/lib/budget/calculator";
 import { findCuratedDestination } from "@/lib/planner/destinations";
 import { getDestinationLifestyleGuide } from "@/lib/planner/guide-enrichment";
-import { updateTripMetadataSchema } from "@/lib/validation/trip";
+import { calculateExpectedTravelPlan } from "@/lib/planner/transit-and-costs";
+import { updateTripMetadataSchema, type TravelStyle } from "@/lib/validation/trip";
 
 export async function GET(
   _request: NextRequest,
@@ -57,6 +58,22 @@ export async function GET(
     excludedExpenses: trip.excludedExpenses,
   });
 
+  const totalStopDistanceMeters = trip.days
+    .flatMap((d) => d.activities)
+    .reduce((sum, a) => sum + (a.travelDistanceMeters ?? 0), 0);
+
+  const expectedTravelPlan = calculateExpectedTravelPlan({
+    originName: trip.originName,
+    destinationId: curatedDest?.id ?? trip.destinationPlaceId,
+    destinationName: trip.destinationName,
+    durationDays: trip.durationDays,
+    travellersCount: trip.travellersCount,
+    currency: trip.currency,
+    travelStyle: trip.travelStyle as TravelStyle,
+    totalStopDistanceMeters,
+    budgetConstrained: trip.title.includes("Budget"),
+  });
+
   return NextResponse.json({
     trip: {
       id: trip.id,
@@ -79,6 +96,7 @@ export async function GET(
       excludedExpenses: trip.excludedExpenses,
       bestSeason: curatedDest?.bestSeason ?? null,
       lifestyleGuide,
+      expectedTravelPlan,
       days: trip.days.map((d) => ({
         id: d.id,
         dayNumber: d.dayNumber,

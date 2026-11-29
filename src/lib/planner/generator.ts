@@ -24,9 +24,15 @@ import {
   getDestinationLifestyleGuide,
 } from "@/lib/planner/guide-enrichment";
 import {
+  lookupCityCoordinates,
   lookupPublicLandmarksForCity,
+  type OsmTransitFlags,
   type PublicLandmarkItem,
 } from "@/lib/planner/public-places";
+import {
+  calculateExpectedTravelPlan,
+  type ExpectedTravelCalculation,
+} from "@/lib/planner/transit-and-costs";
 import { estimateDestinationTotalInr } from "@/lib/planner/recommendations";
 import type {
   ActivityCategory,
@@ -698,24 +704,35 @@ function buildDayPlanInternal(params: {
 
 /**
  * Fits all 7 expense categories cleanly within the user's stated budget whenever
- * baseline estimates exceed their target cap—suggesting budget lodges, affordable
- * local meals, public transit, and free temples/heritage stops transparently.
+ * baseline estimates (now including expected Bus/Train + local transit) exceed their cap,
+ * and embeds transparent calculation formulas in every category note.
  */
 function buildExpensesForTrip(params: {
   curatedDest: CuratedDestination | null;
   destinationId: string;
   destinationName: string;
+  originName?: string | null;
+  originCoords?: { lat: number; lng: number } | null;
+  destinationCoords?: {
+    lat: number;
+    lng: number;
+    osmTransitFlags?: OsmTransitFlags;
+  } | null;
   durationDays: number;
   travellersCount: number;
   totalBudget: number;
   currency: string;
   travelStyle: TravelStyle;
   prefLower: string;
+  totalStopDistanceMeters?: number;
+  scheduledAttractionCostSum?: number;
 }): {
   expenses: PlannedExpenseDraft[];
   budgetGuidanceTips: string[];
   budgetConstrained: boolean;
   allocatedPerMealCost: number;
+  travelPlan: ExpectedTravelCalculation;
+  excludedExpenses: string[];
 } {
   const baseline = (params.curatedDest?.dailyCostsInr ?? DEFAULT_COST_BASELINE_INR)[
     params.travelStyle
@@ -732,75 +749,182 @@ function buildExpensesForTrip(params: {
     lowCostFocus,
   });
 
-  const userBudgetInr = convertToInrEstimate(params.totalBudget, params.currency);
+  const days = Math.max(1, params.durationDays);
+  const nights = days <= 1 ? 0 : days - 1;
   const rooms = Math.max(1, Math.ceil(params.travellersCount / 2));
-  const nights = Math.max(1, params.durationDays - 1);
+
+  // First evaluate travel plan at user's chosen style
+  const rawTravelPlan = calculateExpectedTravelPlan({
+    originName: params.originName,
+    originCoords: params.originCoords,
+    destinationId: params.destinationId,
+    destinationName: params.destinationName,
+    destinationCoords: params.destinationCoords,
+    durationDays: days,
+    travellersCount: params.travellersCount,
+    currency: params.currency,
+    travelStyle: params.travelStyle,
+    totalStopDistanceMeters: params.totalStopDistanceMeters,
+    budgetConstrained: false,
+  });
+
+  const intercityInr = convertToInrEstimate(rawTravelPlan.intercityAllocatedCost, params.currency);
+  const localTransitInr = convertToInrEstimate(
+    rawTravelPlan.localTransitAllocatedCost,
+    params.currency
+  );
+  // Adjust 1-day stay cleanly to 0 overnight nights
+  const adjustedAccomInr = nights === 0 ? 0 : estInr.accommodation;
+  const totalBaselineWithTravelInr =
+    adjustedAccomInr +
+    intercityInr +
+    localTransitInr +
+    estInr.food +
+    estInr.attractions +
+    estInr.activities +
+    estInr.shopping +
+    estInr.misc;
+
+  const userBudgetInr = convertToInrEstimate(params.totalBudget, params.currency);
   const lifestyle = getDestinationLifestyleGuide({
     destinationId: params.destinationId,
     destinationName: params.destinationName,
   });
   const topLodgeZone = lifestyle.stayZones[0]?.zoneName ?? "Central Railway/Bus Zone";
 
-  if (estInr.total <= userBudgetInr) {
+  if (totalBaselineWithTravelInr <= userBudgetInr) {
+    const accomTotal = convertFromInrEstimate(adjustedAccomInr, params.currency);
+    const transportTotal = roundMoney(
+      rawTravelPlan.intercityAllocatedCost + rawTravelPlan.localTransitAllocatedCost
+    );
     const foodTotal = convertFromInrEstimate(estInr.food, params.currency);
-    const allocatedPerMealCost = roundMoney(foodTotal / Math.max(2, params.durationDays * 2));
+    const baselineAttractions = convertFromInrEstimate(estInr.attractions, params.currency);
+    const scheduledSights = params.scheduledAttractionCostSum ?? 0;
+    const attractionsTotal =
+      scheduledSights > 0
+        ? Math.max(scheduledSights, Math.min(baselineAttractions, roundMoney(scheduledSights * 1.25)))
+        : baselineAttractions;
+
+    const perNightRoom = nights > 0 ? Math.round(accomTotal / Math.max(1, nights * rooms)) : 0;
+    const perPersonDayFood = Math.round(foodTotal / Math.max(1, days * params.travellersCount));
+    const allocatedPerMealCost = roundMoney(foodTotal / Math.max(2, days * 2));
+
+    const excludedExpenses = params.originName?.trim()
+      ? [
+          `Flight/AC-tier upgrades beyond expected ${rawTravelPlan.recommendedIntercityMode === "TRAIN" ? "Train" : "Bus"} estimate (${rawTravelPlan.trainEstimate.rangeLabel})`,
+          "Personal shopping splurges, travel insurance, and medical emergencies",
+          "Seasonal festival surge tariffs (verify live IRCTC/RTC/hotel rates before booking)",
+        ]
+      : [
+          "Long-distance rail, bus, or flight tickets (enter Starting Location to calculate Bus/Train fares)",
+          "Personal shopping splurges, travel insurance, and medical emergencies",
+          "Live hotel surge tariffs and peak-season price changes",
+        ];
+
     return {
       budgetConstrained: false,
       allocatedPerMealCost,
+      travelPlan: rawTravelPlan,
+      excludedExpenses,
       budgetGuidanceTips: [
-        `Clean Budget/Good-Living Stay Areas: ${lifestyle.stayZones.map((s) => s.zoneName).join(" or ")} — verify live room rates directly in Google Maps.`,
+        rawTravelPlan.transportSummaryLine,
+        nights > 0
+          ? `Clean Stay Zones (~${perNightRoom} ${params.currency}/night): ${lifestyle.stayZones.map((s) => s.zoneName).join(" or ")} — verify live rooms in Google Maps.`
+          : `Same-day trip: 0 hotel nights budgeted (${lifestyle.stayZones[0]?.zoneName ?? "central town"} available for day refresh).`,
         `Famous Regional Food (${lifestyle.reasonableFoodArea}): ${lifestyle.famousDishes.slice(0, 3).join(", ")}.`,
       ],
       expenses: [
         {
           category: "ACCOMMODATION",
-          estimatedAmount: convertFromInrEstimate(estInr.accommodation, params.currency),
-          notes: `Estimated ${params.travelStyle.toLowerCase()} lodging near ${topLodgeZone} (${nights} night${nights === 1 ? "" : "s"}, ${rooms} room${rooms === 1 ? "" : "s"}).`,
+          estimatedAmount: accomTotal,
+          notes:
+            nights > 0
+              ? `${nights} night${nights === 1 ? "" : "s"} x ${rooms} room @ ~${perNightRoom} ${params.currency}/night near ${topLodgeZone}.`
+              : "0 overnight nights (same-day return trip; edit if booking day-rest room).",
         },
         {
           category: "LOCAL_TRANSPORT",
-          estimatedAmount: convertFromInrEstimate(estInr.localTransport, params.currency),
-          notes: `Estimated local buses, metro, and shared autos across ${params.durationDays} days.`,
+          estimatedAmount: transportTotal,
+          notes: `${rawTravelPlan.transportSummaryLine} ${rawTravelPlan.unavailableModesNote}`.slice(
+            0,
+            290
+          ),
         },
         {
           category: "FOOD",
           estimatedAmount: foodTotal,
-          notes: `Estimated daily meals around ${lifestyle.reasonableFoodArea} for ${params.travellersCount}.`,
+          notes: `${days}d x ${params.travellersCount} pax @ ~${perPersonDayFood} ${params.currency}/person/day near ${lifestyle.reasonableFoodArea}.`,
         },
         {
           category: "ATTRACTIONS",
-          estimatedAmount: convertFromInrEstimate(estInr.attractions, params.currency),
-          notes: "Temples (mostly free darshan) & public monument/museum allowances.",
+          estimatedAmount: attractionsTotal,
+          notes: `Scheduled entry allowance across ${days}d (temples mostly free public darshan; monument gates est.).`,
         },
         {
           category: "ACTIVITIES",
           estimatedAmount: convertFromInrEstimate(estInr.activities, params.currency),
-          notes: "Local heritage walks & optional park/craft experiences.",
+          notes: `${days}d heritage/park walk & optional local boat/cable/craft allowance.`,
         },
         {
           category: "SHOPPING",
           estimatedAmount: convertFromInrEstimate(estInr.shopping, params.currency),
-          notes: "Optional bazaar souvenirs (adjustable anytime in Budget tab).",
+          notes: "Optional bazaar souvenirs & local sweets allowance.",
         },
         {
           category: "MISCELLANEOUS",
           estimatedAmount: convertFromInrEstimate(estInr.misc, params.currency),
-          notes: "Water, cloakroom lockers, and contingency buffer.",
+          notes: `${days}d drinking water, footwear lockers, & contingency buffer.`,
         },
       ],
     };
   }
 
-  // Budget-Fit Allocation Mode: fit ALL 7 categories cleanly inside userBudget
-  const weights: Array<{ category: ExpenseCategory; ratio: number }> = [
-    { category: "ACCOMMODATION", ratio: 0.4 },
-    { category: "FOOD", ratio: 0.28 },
-    { category: "LOCAL_TRANSPORT", ratio: 0.16 },
-    { category: "ATTRACTIONS", ratio: 0.06 },
-    { category: "ACTIVITIES", ratio: 0.04 },
-    { category: "SHOPPING", ratio: 0.03 },
-    { category: "MISCELLANEOUS", ratio: 0.03 },
-  ];
+  // Budget-Fit Allocation Mode (with travel mode exploration at destination + origin)
+  const constrainedTravelPlan = calculateExpectedTravelPlan({
+    originName: params.originName,
+    originCoords: params.originCoords,
+    destinationId: params.destinationId,
+    destinationName: params.destinationName,
+    destinationCoords: params.destinationCoords,
+    durationDays: days,
+    travellersCount: params.travellersCount,
+    currency: params.currency,
+    travelStyle: "BUDGET",
+    totalStopDistanceMeters: params.totalStopDistanceMeters,
+    budgetConstrained: true,
+  });
+
+  const hasOrigin = Boolean(params.originName?.trim());
+  const weights: Array<{ category: ExpenseCategory; ratio: number }> =
+    nights === 0
+      ? [
+          { category: "ACCOMMODATION", ratio: 0.0 },
+          { category: "LOCAL_TRANSPORT", ratio: hasOrigin ? 0.42 : 0.34 },
+          { category: "FOOD", ratio: hasOrigin ? 0.36 : 0.4 },
+          { category: "ATTRACTIONS", ratio: 0.08 },
+          { category: "ACTIVITIES", ratio: 0.06 },
+          { category: "SHOPPING", ratio: 0.04 },
+          { category: "MISCELLANEOUS", ratio: 0.04 },
+        ]
+      : hasOrigin
+        ? [
+            { category: "ACCOMMODATION", ratio: 0.36 },
+            { category: "FOOD", ratio: 0.26 },
+            { category: "LOCAL_TRANSPORT", ratio: 0.22 },
+            { category: "ATTRACTIONS", ratio: 0.06 },
+            { category: "ACTIVITIES", ratio: 0.04 },
+            { category: "SHOPPING", ratio: 0.03 },
+            { category: "MISCELLANEOUS", ratio: 0.03 },
+          ]
+        : [
+            { category: "ACCOMMODATION", ratio: 0.4 },
+            { category: "FOOD", ratio: 0.28 },
+            { category: "LOCAL_TRANSPORT", ratio: 0.16 },
+            { category: "ATTRACTIONS", ratio: 0.06 },
+            { category: "ACTIVITIES", ratio: 0.04 },
+            { category: "SHOPPING", ratio: 0.03 },
+            { category: "MISCELLANEOUS", ratio: 0.03 },
+          ];
 
   const isSmallUnitCurrency =
     params.currency.toUpperCase() === "INR" || params.currency.toUpperCase() === "JPY";
@@ -831,63 +955,103 @@ function buildExpensesForTrip(params: {
   const shoppingAmt = allocatedByCategory.get("SHOPPING") ?? 0;
   const miscAmt = allocatedByCategory.get("MISCELLANEOUS") ?? 0;
 
-  const perNightStay = Math.round(accomAmt / Math.max(1, nights * rooms));
-  const perMealTotal = Math.round(foodAmt / Math.max(2, params.durationDays * 2));
+  const perNightStay = nights > 0 ? Math.round(accomAmt / Math.max(1, nights * rooms)) : 0;
+  const perMealTotal = Math.round(foodAmt / Math.max(2, days * 2));
+  const perPersonDayFood = Math.round(foodAmt / Math.max(1, days * params.travellersCount));
   const perPersonDayFoodInr = Math.round(
-    convertToInrEstimate(foodAmt, params.currency) /
-      Math.max(1, params.durationDays * params.travellersCount)
+    convertToInrEstimate(foodAmt, params.currency) / Math.max(1, days * params.travellersCount)
   );
 
+  const intercityShareEst = Math.min(
+    transportAmt,
+    constrainedTravelPlan.intercityAllocatedCost
+  );
+  const localShareEst = Math.max(0, roundMoney(transportAmt - intercityShareEst));
+
   const tips: string[] = [
-    `Budget-Fit Stay Strategy (~${perNightStay} ${params.currency}/night): Check clean budget family lodges or shared rooms in ${topLodgeZone} using Google Maps links.`,
-    `Budget Food Strategy: Enjoy ${lifestyle.famousDishes.slice(0, 2).join(" & ")} at hygienic local messes/tiffin centers near ${lifestyle.reasonableFoodArea}.`,
-    `Local Transit Strategy: Prefer public city buses, metro, or shared autos and prioritize free temples, parks, and open forts.`,
+    constrainedTravelPlan.transportSummaryLine,
+    constrainedTravelPlan.unavailableModesNote,
+    nights > 0
+      ? `Budget-Fit Stay Strategy (${nights}n x ${rooms} rm = ~${perNightStay} ${params.currency}/night): Clean family lodges near ${topLodgeZone}.`
+      : "Same-day plan: 0 overnight nights budgeted so full funds go to travel, temples, and food.",
+    `Budget Food Strategy (~${perPersonDayFood} ${params.currency}/person/day): Enjoy ${lifestyle.famousDishes.slice(0, 2).join(" & ")} near ${lifestyle.reasonableFoodArea}.`,
   ];
   if (perPersonDayFoodInr < 220) {
     tips.push(
-      `Ultra-Tight Budget Notice: For ~${params.totalBudget} ${params.currency} across ${params.durationDays} days and ${params.travellersCount} travellers, consider temple choultry/dormitory lodges and public bus passes to stay strictly within budget.`
+      `Ultra-Tight Budget Notice: For ${params.totalBudget} ${params.currency} across ${days}d and ${params.travellersCount} pax, consider temple choultry/dormitories and public RTC buses/MEMU trains.`
     );
   }
+
+  const excludedExpenses = params.originName?.trim()
+    ? [
+        `Private cabs/AC Sleeper upgrades beyond expected ${constrainedTravelPlan.recommendedIntercityMode === "TRAIN" ? "Second-Class/MEMU Train" : "State RTC Bus"} allocation`,
+        "Personal shopping splurges, travel insurance, and medical emergencies",
+        "Peak-season dynamic hotel/ticket price spikes (verify live rates ahead)",
+      ]
+    : [
+        "Intercity travel to destination (enter Starting Location for Train/Bus calculations)",
+        "Travel insurance, personal shopping upgrades, and emergencies",
+        "Peak-season dynamic tariffs (confirm live fares in Google Maps / IRCTC)",
+      ];
 
   return {
     budgetConstrained: true,
     allocatedPerMealCost: perMealTotal,
+    travelPlan: constrainedTravelPlan,
+    excludedExpenses,
     budgetGuidanceTips: tips,
     expenses: [
       {
         category: "ACCOMMODATION",
         estimatedAmount: accomAmt,
-        notes: `Budget-fit stay near ${topLodgeZone} (~${perNightStay} ${params.currency}/night for ${nights} night${nights === 1 ? "" : "s"}). Compare live reviews in Google Maps.`,
+        notes:
+          nights > 0
+            ? `${nights} night${nights === 1 ? "" : "s"} x ${rooms} rm @ ~${perNightStay} ${params.currency}/night near ${topLodgeZone}.`
+            : "0 hotel nights (same-day trip).",
       },
       {
         category: "LOCAL_TRANSPORT",
         estimatedAmount: transportAmt,
-        notes: "Budget-fit public buses, metro, and short shared-auto transfers.",
+        notes: params.originName?.trim()
+          ? `Intercity Bus/Train (~${intercityShareEst} ${params.currency}) + ${days}d local ${constrainedTravelPlan.existingLocalModes
+              .slice(0, 2)
+              .map((m) => m.mode)
+              .join("/")} (~${localShareEst} ${params.currency}).`.slice(0, 290)
+          : `${days}d local ${constrainedTravelPlan.existingLocalModes
+              .slice(0, 2)
+              .map((m) => m.mode)
+              .join("/")} budget (~${Math.round(transportAmt / days)} ${params.currency}/day).`.slice(
+              0,
+              290
+            ),
       },
       {
         category: "FOOD",
         estimatedAmount: foodAmt,
-        notes: `Budget-fit regional tiffins & local meals near ${lifestyle.reasonableFoodArea} (~${perMealTotal} ${params.currency}/meal group est.).`,
+        notes: `${days}d x ${params.travellersCount} pax (~${perPersonDayFood} ${params.currency}/person/day) for tiffins & meals near ${lifestyle.reasonableFoodArea}.`.slice(
+          0,
+          290
+        ),
       },
       {
         category: "ATTRACTIONS",
         estimatedAmount: attractionsAmt,
-        notes: "Prioritizes free public temples, ghats, parks & low-entry historic forts.",
+        notes: `Free temples, public forts & nominal entry gates across ${days}d.`,
       },
       {
         category: "ACTIVITIES",
         estimatedAmount: activitiesAmt,
-        notes: "Free self-guided heritage walks & public viewpoints.",
+        notes: `Self-guided heritage/nature walks & public viewpoints (${days}d).`,
       },
       {
         category: "SHOPPING",
         estimatedAmount: shoppingAmt,
-        notes: "Minimal optional bazaar/prasad budget kept within cap.",
+        notes: "Optional local prasad/crafts buffer kept inside budget cap.",
       },
       {
         category: "MISCELLANEOUS",
         estimatedAmount: miscAmt,
-        notes: "Drinking water, lockers & emergency reserve inside total budget.",
+        notes: "Water, cloakroom lockers & contingency inside cap.",
       },
     ],
   };
@@ -933,14 +1097,24 @@ export async function generateAndSaveTrip(params: {
     findCuratedDestination(input.destinationPlaceId) ??
     findCuratedDestination(input.destinationName);
 
-  // For any unlisted place worldwide, fetch REAL free public temples/historical monuments via keyless OpenStreetMap
-  const publicLookup =
-    curatedDest === null
-      ? await lookupPublicLandmarksForCity(input.destinationName)
-      : null;
+  // For any unlisted place worldwide, resolve real free temples/historical landmarks, coords, and transit modes via keyless OpenStreetMap
+  const [publicLookup, originGeo] = await Promise.all([
+    curatedDest === null ? lookupPublicLandmarksForCity(input.destinationName) : Promise.resolve(null),
+    input.originName?.trim()
+      ? lookupCityCoordinates(input.originName)
+      : Promise.resolve(null),
+  ]);
 
   const publicLandmarks =
     publicLookup?.landmarks.map(mapPublicLandmarkToCuratedCandidate) ?? [];
+
+  const destinationCoords = publicLookup?.coords
+    ? {
+        lat: publicLookup.coords.lat,
+        lng: publicLookup.coords.lng,
+        osmTransitFlags: publicLookup.osmTransitFlags ?? undefined,
+      }
+    : null;
 
   const normalizedPlaceId =
     curatedDest !== null
@@ -961,18 +1135,21 @@ export async function generateAndSaveTrip(params: {
     .join(" ")
     .toLowerCase();
 
-  const { expenses, budgetGuidanceTips, budgetConstrained, allocatedPerMealCost } =
-    buildExpensesForTrip({
-      curatedDest,
-      destinationId: curatedDest?.id ?? normalizedPlaceId,
-      destinationName: displayDestination,
-      durationDays,
-      travellersCount: input.travellersCount,
-      totalBudget: input.totalBudget,
-      currency: input.currency,
-      travelStyle: input.travelStyle,
-      prefLower: prefCombined,
-    });
+  // Pass 1: determine budget constraints & meal caps with travel hub analysis
+  const initialCostPlan = buildExpensesForTrip({
+    curatedDest,
+    destinationId: curatedDest?.id ?? normalizedPlaceId,
+    destinationName: displayDestination,
+    originName: input.originName,
+    originCoords: originGeo ? { lat: originGeo.lat, lng: originGeo.lng } : null,
+    destinationCoords,
+    durationDays,
+    travellersCount: input.travellersCount,
+    totalBudget: input.totalBudget,
+    currency: input.currency,
+    travelStyle: input.travelStyle,
+    prefLower: prefCombined,
+  });
 
   const usedAttractionIds = new Set<string>();
   const plannedDays: PlannedDayDraft[] = [];
@@ -995,13 +1172,46 @@ export async function generateAndSaveTrip(params: {
       interests: input.interests,
       prefLower: prefCombined,
       usedAttractionIds,
-      budgetConstrained,
-      allocatedPerMealCost: budgetConstrained ? allocatedPerMealCost : null,
+      budgetConstrained: initialCostPlan.budgetConstrained,
+      allocatedPerMealCost: initialCostPlan.budgetConstrained
+        ? initialCostPlan.allocatedPerMealCost
+        : null,
     });
     plannedDays.push(res.day);
     verifiedCount += res.curatedStopsCount;
     unverifiedCount += res.unverifiedStopsCount;
   }
+
+  // Pass 2: refine travel & attractions using actual planned inter-stop distances + entry fees
+  const totalStopDistanceMeters = plannedDays
+    .flatMap((d) => d.activities)
+    .reduce((sum, a) => sum + (a.travelDistanceMeters ?? 0), 0);
+  const scheduledAttractionCostSum = plannedDays
+    .flatMap((d) => d.activities)
+    .filter((a) => a.category !== "RESTAURANT")
+    .reduce((sum, a) => sum + a.estimatedCost, 0);
+
+  const {
+    expenses,
+    budgetGuidanceTips,
+    budgetConstrained,
+    excludedExpenses: computedExclusions,
+  } = buildExpensesForTrip({
+    curatedDest,
+    destinationId: curatedDest?.id ?? normalizedPlaceId,
+    destinationName: displayDestination,
+    originName: input.originName,
+    originCoords: originGeo ? { lat: originGeo.lat, lng: originGeo.lng } : null,
+    destinationCoords,
+    durationDays,
+    travellersCount: input.travellersCount,
+    totalBudget: input.totalBudget,
+    currency: input.currency,
+    travelStyle: input.travelStyle,
+    prefLower: prefCombined,
+    totalStopDistanceMeters,
+    scheduledAttractionCostSum,
+  });
 
   const warnings: string[] = [];
   if (!curatedDest && publicLandmarks.length === 0) {
@@ -1038,6 +1248,7 @@ export async function generateAndSaveTrip(params: {
     totalBudget: input.totalBudget,
     travellersCount: input.travellersCount,
     currency: input.currency,
+    excludedExpenses: computedExclusions,
     expenses: expenses.map((e) => ({
       category: e.category,
       estimatedAmount: e.estimatedAmount,

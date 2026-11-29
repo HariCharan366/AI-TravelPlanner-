@@ -10,6 +10,7 @@ import {
   getActivityProperties,
   getDestinationLifestyleGuide,
 } from "@/lib/planner/guide-enrichment";
+import { calculateExpectedTravelPlan } from "@/lib/planner/transit-and-costs";
 
 vi.mock("jspdf", () => {
   const saveMock = vi.fn();
@@ -188,5 +189,41 @@ describe("Free Planner Engine — Recommendations, Day Scheduling, Google Maps L
     expect(meters).toBeLessThan(40000);
     expect(formatApproxDistanceLabel(meters)).toMatch(/km straight-line/);
     expect(formatApproxDistanceLabel(450)).toBe("~450 m straight-line");
+  });
+
+  it("calculates expected Train, Bus, and real destination-specific local transit modes", () => {
+    const gunturPlan = calculateExpectedTravelPlan({
+      originName: "Vijayawada",
+      destinationId: "curated:guntur-india",
+      destinationName: "Guntur, Andhra Pradesh, India",
+      durationDays: 3,
+      travellersCount: 2,
+      currency: "INR",
+      travelStyle: "BUDGET",
+      totalStopDistanceMeters: 38000,
+      budgetConstrained: true,
+    });
+
+    expect(gunturPlan.approxRoadKmOneWay).toBeGreaterThan(20);
+    expect(gunturPlan.approxRoadKmOneWay).toBeLessThan(65);
+    expect(gunturPlan.trainEstimate.available).toBe(true);
+    expect(gunturPlan.trainEstimate.label).toContain("Guntur Junction");
+    expect(gunturPlan.busEstimate.available).toBe(true);
+    expect(gunturPlan.busEstimate.label).toContain("NTR Bus Station");
+    expect(gunturPlan.existingLocalModes.some((m) => /APSRTC/i.test(m.mode))).toBe(true);
+    expect(gunturPlan.unavailableModesNote).toMatch(/no metro rail/i);
+    expect(gunturPlan.intercityAllocatedCost).toBeGreaterThan(0);
+    expect(gunturPlan.localTransitAllocatedCost).toBeGreaterThan(0);
+
+    const hydPlan = calculateExpectedTravelPlan({
+      originName: "Guntur",
+      destinationId: "curated:hyderabad-india",
+      destinationName: "Hyderabad, Telangana, India",
+      durationDays: 2,
+      travellersCount: 2,
+      currency: "INR",
+      travelStyle: "MODERATE",
+    });
+    expect(hydPlan.existingLocalModes.some((m) => /Hyderabad Metro/i.test(m.mode))).toBe(true);
   });
 });

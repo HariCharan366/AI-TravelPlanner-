@@ -132,5 +132,41 @@ describe.skipIf(!hasDatabase)("Free Trip Generation PostgreSQL persistence & ide
       (a) => typeof a.travelDistanceMeters === "number" && a.travelDistanceMeters > 0
     );
     expect(hasStopDistance).toBe(true);
+
+    const transportExp = gunturTrip!.expenses.find((e) => e.category === "LOCAL_TRANSPORT");
+    expect(transportExp?.notes).toMatch(/Bus\/Train|APSRTC|MEMU|local/i);
+  });
+
+  it("assigns zero overnight hotel nights for same-day 1-day trip while keeping transit & food estimates", async () => {
+    const oneDayInput = {
+      destinationName: "Guntur",
+      destinationPlaceId: "curated:guntur-india",
+      originName: "Vijayawada",
+      originPlaceId: "",
+      departureDate: "2026-12-05",
+      returnDate: "2026-12-05",
+      travellersCount: 2,
+      totalBudget: 2500,
+      currency: "INR" as const,
+      travelStyle: "BUDGET" as const,
+      interests: ["Religious or heritage sites" as const, "Food" as const],
+      additionalPreferences: "",
+      idempotencyKey: `idem-guntur-1day-${Date.now()}`,
+    };
+
+    const res = await generateAndSaveTrip({ userId, input: oneDayInput });
+    const trip1d = await prisma.trip.findUnique({
+      where: { id: res.tripId },
+      include: { expenses: true, days: true },
+    });
+
+    expect(trip1d?.days).toHaveLength(1);
+    const accom = trip1d?.expenses.find((e) => e.category === "ACCOMMODATION");
+    expect(Number(accom?.estimatedAmount)).toBe(0);
+    expect(accom?.notes).toMatch(/0 .*night/i);
+
+    const transport = trip1d?.expenses.find((e) => e.category === "LOCAL_TRANSPORT");
+    expect(Number(transport?.estimatedAmount)).toBeGreaterThan(0);
+    expect(transport?.notes).toMatch(/Train|Bus|Vijayawada/i);
   });
 });
