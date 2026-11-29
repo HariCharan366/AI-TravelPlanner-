@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, ExternalLink, Landmark, MapPin, Navigation, Route, Utensils } from "lucide-react";
+import { ExternalLink, Landmark, Navigation, Utensils } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -47,76 +47,39 @@ export function PlacesDirectory({
 
     return (
       <Card key={item.id} className="bg-card">
-        <CardHeader className="pb-3">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="outline">Day {item.dayNumber}</Badge>
-                <Badge variant="secondary">{stopProps.subCategory}</Badge>
-                <Badge variant={item.isVerifiedPlace ? "verified" : "unverified"}>
-                  {item.sourceType === "USER_CUSTOM"
-                    ? "Custom Stop"
-                    : item.isVerifiedPlace
-                      ? "Curated Static Guide"
-                      : "General Suggestion"}
-                </Badge>
-              </div>
-              <CardTitle className="mt-2 text-base">{item.title}</CardTitle>
-              <CardDescription className="mt-0.5">
-                {item.cuisineType || item.category}
-              </CardDescription>
-            </div>
+        <CardHeader className="pb-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Badge variant="outline">Day {item.dayNumber}</Badge>
+            <Badge variant="secondary" className="font-normal">
+              {stopProps.subCategory}
+            </Badge>
+            <span className="ml-auto font-medium text-foreground">
+              Est. {formatCurrency(item.estimatedCost, currency)}
+            </span>
           </div>
+          <CardTitle className="mt-1.5 text-base">{item.title}</CardTitle>
+          <CardDescription className="text-xs">
+            {item.startTime}–{item.endTime} · {stopProps.walkingLevel}
+            {distLabel ? ` · ${distLabel.replace(" straight-line", "")} from prev stop` : ""}
+          </CardDescription>
         </CardHeader>
 
-        <CardContent className="space-y-3 text-xs">
+        <CardContent className="space-y-2.5 text-xs">
           {item.description ? <p className="text-muted-foreground">{item.description}</p> : null}
 
-          <div className="space-y-1.5 rounded-lg border border-border bg-secondary/30 p-3">
-            <p className="flex items-start gap-1.5 text-foreground">
-              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-              <span>Area guide for {destinationName} — verify exact pin in Google Maps.</span>
-            </p>
-            <p className="flex items-center gap-1.5 text-muted-foreground">
-              <Clock className="h-3.5 w-3.5 shrink-0" />
-              <span>
-                Scheduled {item.startTime}–{item.endTime} · Estimated spend:{" "}
-                <strong className="text-foreground">
-                  {formatCurrency(item.estimatedCost, currency)}
-                </strong>
-                {item.costBasis ? ` (${item.costBasis})` : ""}
-              </span>
-            </p>
-            {distLabel ? (
-              <p className="flex items-center gap-1.5 text-muted-foreground">
-                <Route className="h-3.5 w-3.5 shrink-0 text-primary" />
-                <span>
-                  Approx. from previous stop:{" "}
-                  <strong className="text-foreground">{distLabel}</strong>
-                </span>
-              </p>
-            ) : null}
-            <p className="text-[11px] text-muted-foreground">
-              <strong className="text-foreground">Best Time:</strong> {stopProps.bestTime} ·{" "}
-              <strong className="text-foreground">Pace:</strong> {stopProps.walkingLevel}
-            </p>
-            <p className="text-[11px] text-muted-foreground">
-              <strong className="text-foreground">Traveler Note:</strong> {stopProps.etiquetteOrTip}
-            </p>
-            <p className="text-[11px] text-muted-foreground">
-              Live hours, menus, and counter prices are never fabricated—verify in Google Maps
-              before visiting.
-            </p>
-          </div>
+          <p className="text-[11px] text-muted-foreground">
+            <strong className="text-foreground">Best Time:</strong> {stopProps.bestTime} ·{" "}
+            <strong className="text-foreground">Note:</strong> {stopProps.etiquetteOrTip}
+          </p>
 
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" asChild>
+          <div className="flex flex-wrap gap-2 pt-0.5">
+            <Button size="sm" variant="outline" className="h-8 text-xs" asChild>
               <a href={searchUrl} target="_blank" rel="noopener noreferrer">
                 Search in Google Maps
                 <ExternalLink className="h-3 w-3" />
               </a>
             </Button>
-            <Button size="sm" variant="outline" asChild>
+            <Button size="sm" variant="ghost" className="h-8 text-xs" asChild>
               <a href={directionsUrl} target="_blank" rel="noopener noreferrer">
                 <Navigation className="h-3 w-3" />
                 Directions

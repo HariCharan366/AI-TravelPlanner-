@@ -1,16 +1,8 @@
 "use client";
 
 import { useMemo } from "react";
-import {
-  Compass,
-  ExternalLink,
-  Info,
-  MapPin,
-  Navigation,
-  Search,
-} from "lucide-react";
+import { Compass, ExternalLink, MapPin, Navigation, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import {
   buildGoogleMapsDirectionsUrl,
   buildGoogleMapsSearchUrl,
@@ -62,20 +54,15 @@ export function TripNavigationPanel({
   });
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* Free Google Maps Destination Quick Actions */}
-      <div className="space-y-3 rounded-xl border border-border bg-secondary/40 p-4">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-              <Compass className="h-4 w-4 text-primary" />
-              {destinationName}
-            </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Free standard Google Maps links — no API keys or billing required.
-            </p>
-          </div>
-          <Badge variant="verified">Free Links</Badge>
+      <div className="space-y-2.5 rounded-xl border border-border bg-secondary/35 p-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+            <Compass className="h-4 w-4 text-primary" />
+            {destinationName}
+          </p>
+          <span className="text-[11px] font-medium text-emerald-700">Free Maps Links</span>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -95,36 +82,20 @@ export function TripNavigationPanel({
           </Button>
         </div>
 
-        <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
-          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-          <span>
-            Live traffic, real-time transit arrivals, and exact travel times open externally in
-            Google Maps rather than being fabricated here.
-          </span>
+        <p className="text-[11px] text-muted-foreground">
+          Live traffic and transit timings open externally in Google Maps.
         </p>
       </div>
 
       {/* Day Filter Tabs */}
       <div className="flex flex-wrap items-center gap-1.5">
-        <button
-          type="button"
-          onClick={() => onSelectDayNumber("ALL")}
-          className={cn(
-            "cursor-pointer rounded-md border px-3 py-1.5 text-xs font-medium transition-colors",
-            selectedDayNumber === "ALL"
-              ? "border-primary bg-primary text-primary-foreground"
-              : "border-border bg-card text-foreground hover:bg-secondary"
-          )}
-        >
-          All Days
-        </button>
         {dayNumbers.map((dayNum) => (
           <button
             key={dayNum}
             type="button"
             onClick={() => onSelectDayNumber(dayNum)}
             className={cn(
-              "cursor-pointer rounded-md border px-3 py-1.5 text-xs font-medium transition-colors",
+              "cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
               selectedDayNumber === dayNum
                 ? "border-primary bg-primary text-primary-foreground"
                 : "border-border bg-card text-foreground hover:bg-secondary"
@@ -133,12 +104,24 @@ export function TripNavigationPanel({
             Day {dayNum}
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => onSelectDayNumber("ALL")}
+          className={cn(
+            "cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+            selectedDayNumber === "ALL"
+              ? "border-primary bg-primary text-primary-foreground"
+              : "border-border bg-card text-foreground hover:bg-secondary"
+          )}
+        >
+          All Days
+        </button>
       </div>
 
-      {/* Ordered Stops List with Search & Directions */}
+      {/* Compact Stops List */}
       <div className="divide-y divide-border rounded-xl border border-border bg-card">
         {filteredStops.length === 0 ? (
-          <p className="p-4 text-sm text-muted-foreground">
+          <p className="p-3 text-xs text-muted-foreground">
             No locations scheduled for this selection.
           </p>
         ) : (
@@ -148,7 +131,7 @@ export function TripNavigationPanel({
             const searchHref = buildGoogleMapsSearchUrl(searchQuery);
             const directionsHref = buildGoogleMapsDirectionsUrl({
               origin: previousStop
-                ? `${previousStop.title} ${destinationName}`
+                ? `${previousStop.title.replace(/^(Midday Lunch|Evening Dinner):\s*/i, "")} ${destinationName}`
                 : originName || destinationName,
               destination: searchQuery,
             });
@@ -157,51 +140,40 @@ export function TripNavigationPanel({
               <div
                 key={stop.id}
                 className={cn(
-                  "flex flex-col justify-between gap-3 p-3.5 transition-colors",
+                  "flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 transition-colors",
                   selectedActivityId === stop.id ? "bg-accent/40" : ""
                 )}
               >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">
-                      {idx + 1}
-                    </span>
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">
+                    {idx + 1}
+                  </span>
+                  <div className="min-w-0">
                     <button
                       type="button"
                       onClick={() => onSelectActivity(stop.id)}
-                      className="cursor-pointer text-left text-sm font-semibold text-foreground hover:text-primary"
+                      className="block truncate cursor-pointer text-left text-xs font-semibold text-foreground hover:text-primary"
                     >
                       {stop.title}
                     </button>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 pl-7 text-xs text-muted-foreground">
-                    <Badge variant="outline">Day {stop.dayNumber}</Badge>
-                    <span>
+                    <p className="text-[11px] text-muted-foreground">
+                      {selectedDayNumber === "ALL" ? `Day ${stop.dayNumber} · ` : ""}
                       {stop.startTime}–{stop.endTime}
-                    </span>
-                    <Badge variant={stop.isVerifiedPlace ? "verified" : "unverified"}>
-                      {stop.sourceType === "USER_CUSTOM"
-                        ? "Custom Stop"
-                        : stop.isVerifiedPlace
-                          ? "Curated Guide"
-                          : "Verify Venue"}
-                    </Badge>
+                    </p>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-2 pl-7">
-                  <Button size="sm" variant="outline" asChild>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button size="sm" variant="outline" className="h-7 px-2 text-xs" asChild>
                     <a href={searchHref} target="_blank" rel="noopener noreferrer">
-                      <Search className="h-3.5 w-3.5" />
+                      <Search className="h-3 w-3" />
                       Search in Maps
-                      <ExternalLink className="h-3 w-3" />
                     </a>
                   </Button>
-                  <Button size="sm" variant="outline" asChild>
+                  <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" asChild>
                     <a href={directionsHref} target="_blank" rel="noopener noreferrer">
-                      <Navigation className="h-3.5 w-3.5" />
+                      <Navigation className="h-3 w-3" />
                       Directions
-                      <ExternalLink className="h-3 w-3" />
                     </a>
                   </Button>
                 </div>

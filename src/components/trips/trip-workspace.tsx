@@ -90,7 +90,9 @@ export function TripWorkspace({
   const [selectedDayNum, setSelectedDayNum] = useState<number>(
     initialTrip.days[0]?.dayNumber ?? 1
   );
-  const [mapDayFilter, setMapDayFilter] = useState<number | "ALL">("ALL");
+  const [mapDayFilter, setMapDayFilter] = useState<number | "ALL">(
+    initialTrip.days[0]?.dayNumber ?? 1
+  );
   const [selectedActivityId, setSelectedActivityId] = useState<string | null>(null);
 
   // Edit trip metadata modal
@@ -581,13 +583,13 @@ export function TripWorkspace({
                       <CardDescription>{selectedDay.summary}</CardDescription>
                     ) : null}
                     {selectedDay.practicalTip ? (
-                      <p className="mt-2 rounded-md border border-border bg-secondary/50 px-3 py-2 text-xs text-muted-foreground">
-                        <strong>Day tip:</strong> {selectedDay.practicalTip}
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        <strong>Tip:</strong> {selectedDay.practicalTip}
                       </p>
                     ) : null}
                   </CardHeader>
 
-                  <CardContent className="space-y-3">
+                  <CardContent className="space-y-2.5">
                     {selectedDay.activities.length === 0 ? (
                       <p className="py-6 text-center text-sm text-muted-foreground">
                         No activities scheduled for Day {selectedDay.dayNumber}. Click &ldquo;Add
@@ -605,9 +607,9 @@ export function TripWorkspace({
                         );
                         const prevDirectionsUrl = prevAct
                           ? buildGoogleMapsDirectionsUrl({
-                              origin: `${prevAct.title.replace(/^(Midday Lunch|Evening Dinner):\s*/i, "")} ${trip.destinationName}`,
-                              destination: `${cleanActTitle} ${trip.destinationName}`,
-                            })
+                            origin: `${prevAct.title.replace(/^(Midday Lunch|Evening Dinner):\s*/i, "")} ${trip.destinationName}`,
+                            destination: `${cleanActTitle} ${trip.destinationName}`,
+                          })
                           : null;
                         const distLabel = formatApproxDistanceLabel(act.travelDistanceMeters);
                         const stopProps = getActivityProperties({
@@ -616,172 +618,154 @@ export function TripWorkspace({
                           title: act.title,
                         });
                         return (
-                          <div
-                            key={act.id}
-                            className={cn(
-                              "rounded-xl border p-4 transition-colors",
-                              selectedActivityId === act.id
-                                ? "border-primary bg-accent/35"
-                                : "border-border bg-card hover:bg-secondary/30"
-                            )}
-                          >
-                            <div className="flex flex-wrap items-start justify-between gap-3">
-                              <div className="space-y-2">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <Badge variant="secondary">{act.period}</Badge>
-                                  <Badge variant="outline">{stopProps.subCategory}</Badge>
-                                  <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground">
-                                    <Clock className="h-3.5 w-3.5 text-primary" />
+                          <div key={act.id} className="space-y-1.5">
+                            {idx > 0 && distLabel ? (
+                              <div className="flex flex-wrap items-center gap-2 px-2 text-[11px] text-muted-foreground">
+                                <Route className="h-3 w-3 text-primary" />
+                                <span>
+                                  {distLabel.replace(" straight-line", "")} from previous stop
+                                </span>
+                                {prevDirectionsUrl ? (
+                                  <a
+                                    href={prevDirectionsUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline"
+                                  >
+                                    Route
+                                    <ExternalLink className="h-2.5 w-2.5" />
+                                  </a>
+                                ) : null}
+                              </div>
+                            ) : null}
+
+                            <div
+                              className={cn(
+                                "rounded-xl border p-3.5 transition-colors",
+                                selectedActivityId === act.id
+                                  ? "border-primary bg-accent/35"
+                                  : "border-border bg-card hover:bg-secondary/25"
+                              )}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2 text-xs">
+                                  <span className="inline-flex items-center gap-1 font-medium text-primary">
+                                    <Clock className="h-3.5 w-3.5" />
                                     {act.startTime}–{act.endTime} (
                                     {formatDurationMinutes(act.durationMinutes)})
                                   </span>
-                                  <Badge
-                                    variant={act.isVerifiedPlace ? "verified" : "unverified"}
-                                  >
-                                    {act.sourceType === "USER_CUSTOM"
-                                      ? "Custom Stop"
-                                      : act.isVerifiedPlace
-                                        ? "Curated Guide"
-                                        : "Verify Locally"}
+                                  <Badge variant="secondary" className="font-normal">
+                                    {stopProps.subCategory}
                                   </Badge>
+                                  <span className="font-medium text-slate-700">
+                                    Est. {formatCurrency(act.estimatedCost, budgetSummary.currency)}
+                                  </span>
                                 </div>
 
-                                <h4 className="text-base font-semibold text-foreground">
-                                  <button
+                                <div className="flex shrink-0 items-center gap-0.5">
+                                  <Button
                                     type="button"
-                                    onClick={() => setSelectedActivityId(act.id)}
-                                    className="cursor-pointer rounded text-left hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    size="icon"
+                                    variant="ghost"
+                                    className="h-7 w-7"
+                                    aria-label={`Move ${act.title} up`}
+                                    disabled={idx === 0}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      void handleMoveActivity(selectedDay, idx, -1);
+                                    }}
                                   >
-                                    {idx + 1}. {act.title}
-                                  </button>
-                                </h4>
-
-                                {distLabel ? (
-                                  <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/80 bg-secondary/40 px-2.5 py-1 text-[11px] text-slate-700">
-                                    <Route className="h-3.5 w-3.5 shrink-0 text-primary" />
-                                    <span>
-                                      Approx. distance from previous stop:{" "}
-                                      <strong className="text-foreground">{distLabel}</strong>
-                                      {" · "}verify live road distance &amp; transit time in Maps
-                                    </span>
-                                    {prevDirectionsUrl ? (
-                                      <a
-                                        href={prevDirectionsUrl}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-0.5 font-semibold text-primary hover:underline"
-                                      >
-                                        Route
-                                        <ExternalLink className="h-2.5 w-2.5" />
-                                      </a>
-                                    ) : null}
-                                  </div>
-                                ) : null}
-
-                                {act.description ? (
-                                  <p className="text-xs leading-relaxed text-muted-foreground">
-                                    {act.description}
-                                  </p>
-                                ) : null}
-
-                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-secondary/35 px-2.5 py-1.5 text-[11px] text-muted-foreground">
-                                  <span>
-                                    <strong className="text-foreground">Best Time:</strong>{" "}
-                                    {stopProps.bestTime}
-                                  </span>
-                                  <span>
-                                    <strong className="text-foreground">Pace:</strong>{" "}
-                                    {stopProps.walkingLevel}
-                                  </span>
-                                  <span>
-                                    <strong className="text-foreground">Tip:</strong>{" "}
-                                    {stopProps.etiquetteOrTip}
-                                  </span>
-                                </div>
-
-                                {act.userNotes ? (
-                                  <p className="text-xs italic text-primary">
-                                    Note: {act.userNotes}
-                                  </p>
-                                ) : null}
-
-                                <div className="flex flex-wrap items-center gap-3 pt-1">
-                                  <p className="text-xs font-medium text-slate-700">
-                                    Est. spend:{" "}
-                                    {formatCurrency(act.estimatedCost, budgetSummary.currency)}
-                                    {act.costBasis ? ` · ${act.costBasis}` : ""}
-                                  </p>
-                                  <a
-                                    href={searchUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                                    <ArrowUp className="h-3.5 w-3.5" />
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="icon"
+                                    variant="ghost"
+                                    className="h-7 w-7"
+                                    aria-label={`Move ${act.title} down`}
+                                    disabled={idx === selectedDay.activities.length - 1}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      void handleMoveActivity(selectedDay, idx, 1);
+                                    }}
                                   >
-                                    Open in Google Maps
-                                    <ExternalLink className="h-3 w-3" />
-                                  </a>
+                                    <ArrowDown className="h-3.5 w-3.5" />
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="icon"
+                                    variant="ghost"
+                                    className="h-7 w-7"
+                                    aria-label={`Edit ${act.title}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setEditingActivity(act);
+                                      setActivityModalOpen(true);
+                                    }}
+                                  >
+                                    <Edit3 className="h-3.5 w-3.5" />
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="icon"
+                                    variant="ghost"
+                                    className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                                    aria-label={`Remove ${act.title}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      void handleDeleteActivity(selectedDay.id, act.id);
+                                    }}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </Button>
                                 </div>
                               </div>
 
-                              <div className="flex items-center gap-1">
-                                <Button
+                              <h4 className="mt-1 text-base font-semibold text-foreground">
+                                <button
                                   type="button"
-                                  size="icon"
-                                  variant="ghost"
-                                  aria-label={`Move ${act.title} up`}
-                                  disabled={idx === 0}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    void handleMoveActivity(selectedDay, idx, -1);
-                                  }}
+                                  onClick={() => setSelectedActivityId(act.id)}
+                                  className="cursor-pointer rounded text-left hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 >
-                                  <ArrowUp className="h-3.5 w-3.5" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="icon"
-                                  variant="ghost"
-                                  aria-label={`Move ${act.title} down`}
-                                  disabled={idx === selectedDay.activities.length - 1}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    void handleMoveActivity(selectedDay, idx, 1);
-                                  }}
+                                  {idx + 1}. {act.title}
+                                </button>
+                              </h4>
+
+                              {act.description ? (
+                                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                                  {act.description}
+                                </p>
+                              ) : null}
+
+                              {act.userNotes ? (
+                                <p className="mt-1 text-xs italic text-primary">
+                                  Note: {act.userNotes}
+                                </p>
+                              ) : null}
+
+                              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                                <span>
+                                  Best: {stopProps.bestTime} · {stopProps.walkingLevel}
+                                </span>
+                                <a
+                                  href={searchUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
                                 >
-                                  <ArrowDown className="h-3.5 w-3.5" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="icon"
-                                  variant="ghost"
-                                  aria-label={`Edit ${act.title}`}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setEditingActivity(act);
-                                    setActivityModalOpen(true);
-                                  }}
-                                >
-                                  <Edit3 className="h-3.5 w-3.5" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="icon"
-                                  variant="ghost"
-                                  aria-label={`Remove ${act.title}`}
-                                  className="text-muted-foreground hover:text-destructive"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    void handleDeleteActivity(selectedDay.id, act.id);
-                                  }}
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
+                                  Open in Google Maps
+                                  <ExternalLink className="h-3 w-3" />
+                                </a>
                               </div>
                             </div>
                           </div>
                         );
                       })
                     )}
+                    <p className="pt-1 text-[11px] text-muted-foreground">
+                      Estimates &amp; distances are planning guides—open Google Maps on any stop to
+                      verify live hours and exact travel times.
+                    </p>
                   </CardContent>
                 </Card>
               ) : null}
