@@ -10,13 +10,17 @@ describe("UI Components — CreateTripForm, BudgetManager, GoogleTripMap", () =>
     render(
       <CreateTripForm
         defaults={{
-          currency: "USD",
+          currency: "INR",
           travelStyle: "MODERATE",
           interests: ["Culture"],
           additionalNotes: "",
+          loginDateIso: "2026-11-29T09:00:00.000Z",
         }}
       />
     );
+
+    expect(screen.getByLabelText(/Departure Date/i)).toHaveValue("2026-11-29");
+    expect(screen.getByText(/₹50,000\.00/)).toBeInTheDocument();
 
     const submitBtn = screen.getByRole("button", { name: /Generate Trip Itinerary/i });
     fireEvent.click(submitBtn);

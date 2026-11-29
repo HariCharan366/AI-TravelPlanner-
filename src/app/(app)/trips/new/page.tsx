@@ -45,6 +45,7 @@ export default async function CreateTripPage() {
           travelStyle: defaultStyle,
           interests: pref?.activityInterests ?? [],
           additionalNotes: pref?.additionalNotes ?? "",
+          loginDateIso: user.sessionCreatedAt?.toISOString(),
         }}
         integrationNotice={integrationNotice}
       />

@@ -63,10 +63,13 @@ const STYLE_DETAILS: Record<TravelStyle, { label: string; description: string }>
   },
 };
 
-function defaultDateOffset(daysAhead: number): string {
-  const d = new Date();
+function formatDateOffset(baseIso: string | undefined, daysAhead: number): string {
+  const d = baseIso ? new Date(baseIso) : new Date();
   d.setDate(d.getDate() + daysAhead);
-  return d.toISOString().slice(0, 10);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 export function CreateTripForm({
@@ -78,6 +81,7 @@ export function CreateTripForm({
     travelStyle: TravelStyle;
     interests: string[];
     additionalNotes: string;
+    loginDateIso?: string;
   };
   integrationNotice?: string | null;
 }) {
@@ -86,8 +90,12 @@ export function CreateTripForm({
   const [destinationPlaceId, setDestinationPlaceId] = useState("");
   const [originName, setOriginName] = useState("");
   const [originPlaceId, setOriginPlaceId] = useState("");
-  const [departureDate, setDepartureDate] = useState(() => defaultDateOffset(14));
-  const [returnDate, setReturnDate] = useState(() => defaultDateOffset(17));
+  const [departureDate, setDepartureDate] = useState(() =>
+    formatDateOffset(defaults.loginDateIso, 0)
+  );
+  const [returnDate, setReturnDate] = useState(() =>
+    formatDateOffset(defaults.loginDateIso, 2)
+  );
   const [travellersCount, setTravellersCount] = useState(2);
   const [totalBudget, setTotalBudget] = useState(() =>
     (defaults.currency || "INR") === "INR" ? "50000" : "1800"

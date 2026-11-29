@@ -18,6 +18,7 @@ export interface AuthenticatedUser {
   email: string;
   emailVerifiedAt: Date | null;
   createdAt: Date;
+  sessionCreatedAt?: Date;
 }
 
 function shouldUseSecureCookie(): boolean {
@@ -78,6 +79,7 @@ export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
       where: { tokenHash },
       select: {
         id: true,
+        createdAt: true,
         expiresAt: true,
         lastUsedAt: true,
         user: {
@@ -111,7 +113,10 @@ export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
         .catch(() => {});
     }
 
-    return session.user;
+    return {
+      ...session.user,
+      sessionCreatedAt: session.createdAt,
+    };
   } catch {
     return null;
   }

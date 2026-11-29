@@ -46,7 +46,7 @@ async function main() {
       update: {},
       create: {
         userId: user.id,
-        defaultCurrency: "USD",
+        defaultCurrency: "INR",
         favouriteStyles: ["MODERATE"],
         preferredCuisines: ["Japanese", "Mediterranean", "Vegetarian-friendly"],
         activityInterests: ["Culture", "Food", "History", "Architecture"],
