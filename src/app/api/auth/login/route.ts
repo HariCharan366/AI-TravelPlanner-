@@ -68,16 +68,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!user.emailVerifiedAt) {
-      return NextResponse.json(
-        {
-          error: "Please verify your email address before signing in.",
-          code: "EMAIL_NOT_VERIFIED",
-        },
-        { status: 403 }
-      );
-    }
-
     await createSession({
       userId: user.id,
       rememberMe,

@@ -41,7 +41,7 @@ export default async function CreateTripPage() {
 
       <CreateTripForm
         defaults={{
-          currency: pref?.defaultCurrency ?? "USD",
+          currency: pref?.defaultCurrency ?? "INR",
           travelStyle: defaultStyle,
           interests: pref?.activityInterests ?? [],
           additionalNotes: pref?.additionalNotes ?? "",

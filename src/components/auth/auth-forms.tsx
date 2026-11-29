@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Eye, EyeOff, CheckCircle2, MailCheck, AlertCircle, Loader2 } from "lucide-react";
+import { Eye, EyeOff, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -69,6 +69,7 @@ function PasswordInput({
 }
 
 export function RegisterForm() {
+  const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -76,7 +77,6 @@ export function RegisterForm() {
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [completed, setCompleted] = useState<{ email: string; warning?: string } | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -102,52 +102,22 @@ export function RegisterForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(parsed.data),
       });
-      const json = (await res.json()) as { ok?: boolean; error?: string; warning?: string };
+      const json = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+      };
       if (!res.ok) {
         setError(json.error ?? "Unable to create your account.");
         return;
       }
-      setCompleted({ email: parsed.data.email, warning: json.warning });
-      toast.success("Account created. Please verify your email.");
+      toast.success("Account created! Sign in with your email and password.");
+      router.push(`/login?registered=1&email=${encodeURIComponent(parsed.data.email)}`);
+      router.refresh();
     } catch {
       setError("Network error while creating account. Please try again.");
     } finally {
       setSubmitting(false);
     }
-  }
-
-  if (completed) {
-    return (
-      <div className="space-y-4">
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
-          <div className="flex items-start gap-2.5">
-            <MailCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
-            <div className="space-y-1">
-              <p className="font-semibold">Check your email to verify your account</p>
-              <p className="text-emerald-800">
-                We prepared a verification link for <strong>{completed.email}</strong>. Open the
-                verification link to activate your account before signing in.
-              </p>
-              {completed.warning ? (
-                <p className="mt-2 rounded bg-amber-50 p-2 text-xs text-amber-900 border border-amber-200">
-                  {completed.warning}
-                </p>
-              ) : null}
-            </div>
-          </div>
-        </div>
-        <div className="flex flex-col gap-2">
-          <Button asChild>
-            <Link href="/login">Go to Sign In</Link>
-          </Button>
-          <Button variant="outline" asChild>
-            <Link href={`/verify-email?email=${encodeURIComponent(completed.email)}`}>
-              Resend or Enter Verification Token
-            </Link>
-          </Button>
-        </div>
-      </div>
-    );
   }
 
   return (
@@ -248,18 +218,17 @@ export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = getSafeNextPath(searchParams.get("next"));
+  const justRegistered = searchParams.get("registered") === "1";
 
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(searchParams.get("email") ?? "");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [needsVerification, setNeedsVerification] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    setNeedsVerification(false);
 
     const parsed = loginSchema.safeParse({ email, password, rememberMe });
     if (!parsed.success) {
@@ -277,13 +246,9 @@ export function LoginForm() {
       const json = (await res.json()) as {
         ok?: boolean;
         error?: string;
-        code?: string;
       };
       if (!res.ok) {
         setError(json.error ?? "Invalid email or password.");
-        if (json.code === "EMAIL_NOT_VERIFIED") {
-          setNeedsVerification(true);
-        }
         return;
       }
       toast.success("Welcome back to TravelMate AI.");
@@ -298,25 +263,20 @@ export function LoginForm() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+      {justRegistered && !error ? (
+        <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+          <span>Account created! Sign in with your email and password to open your dashboard.</span>
+        </div>
+      ) : null}
+
       {error ? (
         <div
           role="alert"
-          className="space-y-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-800"
+          className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-800"
         >
-          <div className="flex items-start gap-2">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-          {needsVerification ? (
-            <div>
-              <Link
-                href={`/verify-email?email=${encodeURIComponent(email)}`}
-                className="text-xs font-semibold underline hover:text-red-950"
-              >
-                Resend or complete email verification →
-              </Link>
-            </div>
-          ) : null}
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{error}</span>
         </div>
       ) : null}
 
@@ -544,7 +504,7 @@ export function ForgotPasswordForm() {
     return (
       <div className="space-y-4">
         <div className="flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
-          <MailCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
           <p>{submittedMessage}</p>
         </div>
         <Button variant="outline" className="w-full" asChild>

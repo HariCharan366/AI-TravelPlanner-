@@ -25,7 +25,7 @@ export default async function SettingsPage() {
         initialName={user.name}
         email={user.email}
         initialPreferences={{
-          defaultCurrency: pref?.defaultCurrency ?? "USD",
+          defaultCurrency: pref?.defaultCurrency ?? "INR",
           favouriteStyles: pref?.favouriteStyles ?? [],
           preferredCuisines: pref?.preferredCuisines ?? [],
           activityInterests: pref?.activityInterests ?? [],

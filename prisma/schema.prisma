@@ -131,7 +131,7 @@ model PasswordResetToken {
 model UserPreference {
   id                 String        @id @default(cuid())
   userId             String        @unique
-  defaultCurrency    String        @default("USD")
+  defaultCurrency    String        @default("INR")
   favouriteStyles    TravelStyle[]
   preferredCuisines  String[]
   activityInterests  String[]
@@ -157,7 +157,7 @@ model Trip {
   durationDays          Int
   travellersCount       Int
   totalBudget           Decimal                  @db.Decimal(12, 2)
-  currency              String                   @default("USD")
+  currency              String                   @default("INR")
   travelStyle           TravelStyle              @default(MODERATE)
   interests             String[]
   additionalPreferences String?

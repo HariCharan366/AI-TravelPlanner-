@@ -61,7 +61,7 @@ export const createTripSchema = z
       .number()
       .positive("Budget must be greater than zero.")
       .max(10_000_000, "Budget exceeds supported limit."),
-    currency: z.enum(currencyCodes).default("USD"),
+    currency: z.enum(currencyCodes).default("INR"),
     travelStyle: z.enum(TRAVEL_STYLES).default("MODERATE"),
     interests: z
       .array(z.enum(TRAVEL_INTERESTS))
@@ -187,7 +187,7 @@ export const regenerateDaySchema = z.object({
 });
 
 export const userPreferencesSchema = z.object({
-  defaultCurrency: z.enum(currencyCodes).default("USD"),
+  defaultCurrency: z.enum(currencyCodes).default("INR"),
   favouriteStyles: z.array(z.enum(TRAVEL_STYLES)).max(3).default([]),
   preferredCuisines: z.array(z.string().trim().min(1).max(60)).max(15).default([]),
   activityInterests: z.array(z.enum(TRAVEL_INTERESTS)).max(12).default([]),

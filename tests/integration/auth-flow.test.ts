@@ -27,7 +27,6 @@ import { clearRateLimits } from "@/lib/auth/rate-limit";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { signSessionCookieValue, verifySignedSessionCookieValue } from "@/lib/auth/tokens";
 import { POST as registerPost } from "@/app/api/auth/register/route";
-import { POST as verifyPost } from "@/app/api/auth/verify-email/route";
 import { POST as loginPost } from "@/app/api/auth/login/route";
 import { GET as sessionGet } from "@/app/api/auth/session/route";
 import { POST as logoutPost } from "@/app/api/auth/logout/route";
@@ -81,7 +80,7 @@ describe.skipIf(!hasDatabase)("Auth integration against PostgreSQL", () => {
     await closePrismaForTests();
   });
 
-  it("enforces registration -> email verification -> login -> session -> reset password -> session revocation", async () => {
+  it("enforces registration -> immediate login -> session -> reset password -> session revocation -> logout", async () => {
     // 1. Register
     const regRes = await registerPost(
       makeJsonRequest("http://localhost:3000/api/auth/register", {
@@ -94,39 +93,7 @@ describe.skipIf(!hasDatabase)("Auth integration against PostgreSQL", () => {
     );
     expect(regRes.status).toBe(201);
 
-    // 2. Unverified login is blocked
-    const unverifiedLogin = await loginPost(
-      makeJsonRequest("http://localhost:3000/api/auth/login", {
-        email: testEmail,
-        password: "StrongPassword123",
-      })
-    );
-    expect(unverifiedLogin.status).toBe(403);
-
-    // 3. Read real verification token URL from outbox and verify
-    const outboxRaw = await fs.readFile(TEST_OUTBOX, "utf8");
-    const outbox = JSON.parse(outboxRaw) as Array<{ actionUrl: string; kind: string }>;
-    const verifyMsg = outbox.find((m) => m.kind === "verification");
-    expect(verifyMsg).toBeDefined();
-    const verifyToken = new URL(verifyMsg!.actionUrl).searchParams.get("token");
-    expect(verifyToken).toBeTruthy();
-
-    const verifyRes = await verifyPost(
-      makeJsonRequest("http://localhost:3000/api/auth/verify-email", {
-        token: verifyToken,
-      })
-    );
-    expect(verifyRes.status).toBe(200);
-
-    // Single-use check: reusing token must fail
-    const verifyReuse = await verifyPost(
-      makeJsonRequest("http://localhost:3000/api/auth/verify-email", {
-        token: verifyToken,
-      })
-    );
-    expect(verifyReuse.status).toBe(400);
-
-    // 4. Verified login succeeds and establishes session
+    // 2. Newly registered user can sign in immediately with email & password
     const loginRes = await loginPost(
       makeJsonRequest("http://localhost:3000/api/auth/login", {
         email: testEmail,
@@ -138,8 +105,11 @@ describe.skipIf(!hasDatabase)("Auth integration against PostgreSQL", () => {
     expect(cookieJar.has("tm_session")).toBe(true);
 
     const sessionRes = await sessionGet();
-    const sessionJson = (await sessionRes.json()) as { user: { email: string } | null };
+    const sessionJson = (await sessionRes.json()) as {
+      user: { email: string; emailVerifiedAt: string | null } | null;
+    };
     expect(sessionJson.user?.email).toBe(testEmail);
+    expect(sessionJson.user?.emailVerifiedAt).not.toBeNull();
 
     // 5. Forgot password returns non-enumerating 200 for unknown & known emails
     const unknownForgot = await forgotPost(

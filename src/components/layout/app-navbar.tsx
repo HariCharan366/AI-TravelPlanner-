@@ -120,7 +120,7 @@ export function AppNavbar({
                 <p className="truncate text-xs text-muted-foreground">{user.email}</p>
                 <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
                   <UserCheck className="h-3 w-3" />
-                  {user.emailVerifiedAt ? "Verified Account" : "Pending Email Verification"}
+                  Signed In
                 </p>
               </div>
               <DropdownMenuSeparator />

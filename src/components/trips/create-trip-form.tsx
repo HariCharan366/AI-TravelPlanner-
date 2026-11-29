@@ -89,8 +89,10 @@ export function CreateTripForm({
   const [departureDate, setDepartureDate] = useState(() => defaultDateOffset(14));
   const [returnDate, setReturnDate] = useState(() => defaultDateOffset(17));
   const [travellersCount, setTravellersCount] = useState(2);
-  const [totalBudget, setTotalBudget] = useState("1800");
-  const [currency, setCurrency] = useState(defaults.currency || "USD");
+  const [totalBudget, setTotalBudget] = useState(() =>
+    (defaults.currency || "INR") === "INR" ? "50000" : "1800"
+  );
+  const [currency, setCurrency] = useState(defaults.currency || "INR");
   const [travelStyle, setTravelStyle] = useState<TravelStyle>(defaults.travelStyle || "MODERATE");
   const [interests, setInterests] = useState<string[]>(
     defaults.interests.length > 0 ? defaults.interests : ["Culture", "Food", "History"]

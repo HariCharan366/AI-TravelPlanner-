@@ -63,7 +63,7 @@ test.describe("TravelMate AI — Complete End-to-End User Journey", () => {
     await expect(page.getByRole("link", { name: /Start Planning Free/i })).toBeVisible();
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    // 2. Register Account A
+    // 2. Register Account A -> redirects cleanly to /login without email verification blocker
     await page.goto("/register");
     await page.getByLabel("Full name").fill(userA.name);
     await page.getByLabel("Email address").fill(userA.email);
@@ -72,16 +72,12 @@ test.describe("TravelMate AI — Complete End-to-End User Journey", () => {
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: /Create Account/i }).click();
 
-    await expect(page.getByText(/Check your email to verify your account/i)).toBeVisible();
+    await expect(page).toHaveURL(/\/login\?registered=1/);
+    await expect(
+      page.getByText(/Account created! Sign in with your email and password to open your dashboard\./i)
+    ).toBeVisible();
 
-    // 3. Complete email verification using real token link from test outbox
-    const verifyUrlA = await waitForOutboxLink(userA.email, "verification");
-    await page.goto(verifyUrlA);
-    await expect(page.getByText(/Email verified/i)).toBeVisible();
-
-    // 4. Log in as Account A & open Dashboard empty state
-    await page.getByRole("link", { name: /Continue to Sign In/i }).click();
-    await expect(page).toHaveURL(/\/login/);
+    // 3. Log in immediately as Account A & open Dashboard empty state
     await page.getByLabel("Email address").fill(userA.email);
     await page.locator("#login-password").fill(userA.password);
     await page.getByRole("button", { name: /^Sign In$/i }).click();
@@ -92,9 +88,10 @@ test.describe("TravelMate AI — Complete End-to-End User Journey", () => {
     ).toBeVisible();
     await expect(page.getByText(/You have not created any trips yet/i)).toBeVisible();
 
-    // 5. Open Create Trip page, check invalid submission error handling first
+    // 5. Open Create Trip page, check INR default currency + invalid submission error handling first
     await page.getByRole("link", { name: /Create Your First Trip/i }).click();
     await expect(page).toHaveURL(/\/trips\/new/);
+    await expect(page.locator("#trip-currency")).toContainText(/INR/i);
     await page.getByRole("button", { name: /Generate Trip Itinerary/i }).click();
     await expect(page.getByText(/Please select a valid destination/i)).toBeVisible();
 
@@ -196,11 +193,8 @@ test.describe("TravelMate AI — Complete End-to-End User Journey", () => {
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: /Create Account/i }).click();
 
-    const verifyUrlB = await waitForOutboxLink(userB.email, "verification");
-    await page.goto(verifyUrlB);
-    await expect(page.getByText(/Email verified/i)).toBeVisible();
-
-    await page.goto("/login");
+    // Account B registers and signs in immediately with email & password
+    await expect(page).toHaveURL(/\/login\?registered=1/);
     await page.getByLabel("Email address").fill(userB.email);
     await page.locator("#login-password").fill(userB.password);
     await page.getByRole("button", { name: /^Sign In$/i }).click();
@@ -241,11 +235,7 @@ test.describe("TravelMate AI — Complete End-to-End User Journey", () => {
     await page.locator("#register-confirm-password").fill(initialPw);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: /Create Account/i }).click();
-    await expect(page.getByText(/Check your email to verify your account/i)).toBeVisible();
-
-    const verifyUrl = await waitForOutboxLink(email, "verification");
-    await page.goto(verifyUrl);
-    await expect(page.getByText(/Email verified/i)).toBeVisible();
+    await expect(page).toHaveURL(/\/login\?registered=1/);
 
     // Forgot password flow
     await page.goto("/forgot-password");
@@ -270,8 +260,11 @@ test.describe("TravelMate AI — Complete End-to-End User Journey", () => {
     await page.getByRole("button", { name: /^Sign In$/i }).click();
     await expect(page).toHaveURL(/\/dashboard/);
 
-    // Save preferences & confirm they prefill Create Trip
+    // Save preferences (switch default currency from INR to USD) & confirm they prefill Create Trip
     await page.goto("/settings");
+    await expect(page.locator("#default-currency")).toContainText(/INR/i);
+    await page.locator("#default-currency").click();
+    await page.getByRole("option", { name: /USD/i }).click();
     await page.getByRole("button", { name: /^Luxury$/i }).click();
     await page.getByRole("button", { name: /Save Travel Preferences/i }).click();
     await expect(page.getByText(/Travel preferences saved/i)).toBeVisible();
@@ -285,6 +278,7 @@ test.describe("TravelMate AI — Complete End-to-End User Journey", () => {
       })
     );
     await page.goto("/trips/new");
+    await expect(page.locator("#trip-currency")).toContainText(/USD/i);
     await page.locator("#trip-destination").fill("Paris");
     await expect(page.getByText(/Google Places API is not configured/i)).toBeVisible();
   });

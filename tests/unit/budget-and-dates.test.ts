@@ -18,7 +18,9 @@ describe("Date and currency utilities", () => {
     expect(() => parseIsoDateOnly("2026-02-30")).toThrow(/Invalid calendar date/i);
   });
 
-  it("formats currencies cleanly", () => {
+  it("formats currencies cleanly and defaults to INR", () => {
+    expect(formatCurrency(50000)).toContain("₹");
+    expect(formatCurrency(50000)).toContain("50,000");
     expect(formatCurrency(1250, "USD")).toContain("1,250");
     expect(formatCurrency(15000, "JPY")).toContain("15,000");
   });

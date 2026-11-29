@@ -6,10 +6,10 @@ export function cn(...inputs: ClassValue[]): string {
 }
 
 export const SUPPORTED_CURRENCIES = [
+  { code: "INR", label: "INR (₹) — Indian Rupee", symbol: "₹" },
   { code: "USD", label: "USD ($) — US Dollar", symbol: "$" },
   { code: "EUR", label: "EUR (€) — Euro", symbol: "€" },
   { code: "GBP", label: "GBP (£) — British Pound", symbol: "£" },
-  { code: "INR", label: "INR (₹) — Indian Rupee", symbol: "₹" },
   { code: "JPY", label: "JPY (¥) — Japanese Yen", symbol: "¥" },
   { code: "CAD", label: "CAD (C$) — Canadian Dollar", symbol: "C$" },
   { code: "AUD", label: "AUD (A$) — Australian Dollar", symbol: "A$" },
@@ -20,16 +20,18 @@ export const SUPPORTED_CURRENCIES = [
 
 export type SupportedCurrency = (typeof SUPPORTED_CURRENCIES)[number]["code"];
 
-export function formatCurrency(amount: number, currency: string = "USD"): string {
+export function formatCurrency(amount: number, currency: string = "INR"): string {
   const safeAmount = Number.isFinite(amount) ? amount : 0;
+  const upper = currency.toUpperCase();
+  const locale = upper === "INR" ? "en-IN" : "en-US";
   try {
-    return new Intl.NumberFormat("en-US", {
+    return new Intl.NumberFormat(locale, {
       style: "currency",
-      currency: currency.toUpperCase(),
-      maximumFractionDigits: currency.toUpperCase() === "JPY" ? 0 : 2,
+      currency: upper,
+      maximumFractionDigits: upper === "JPY" ? 0 : 2,
     }).format(safeAmount);
   } catch {
-    return `${currency.toUpperCase()} ${safeAmount.toFixed(2)}`;
+    return `${upper} ${safeAmount.toFixed(2)}`;
   }
 }
 

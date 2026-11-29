@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { assertTripOwnership, requireApiUser, requireVerifiedApiUser } from "@/lib/auth/guards";
+import { assertTripOwnership, requireApiUser } from "@/lib/auth/guards";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { assistantQuestionSchema } from "@/lib/validation/trip";
 import { answerTripAssistantQuestion } from "@/lib/ai/assistant";
@@ -38,7 +38,7 @@ export async function POST(
   request: NextRequest,
   context: { params: Promise<{ tripId: string }> }
 ) {
-  const auth = await requireVerifiedApiUser();
+  const auth = await requireApiUser();
   if (auth.errorResponse) return auth.errorResponse;
 
   const { tripId } = await context.params;

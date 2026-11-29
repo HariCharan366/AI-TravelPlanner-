@@ -13,7 +13,7 @@ export async function GET() {
 
   return NextResponse.json({
     preferences: preferences ?? {
-      defaultCurrency: "USD",
+      defaultCurrency: "INR",
       favouriteStyles: [],
       preferredCuisines: [],
       activityInterests: [],

@@ -138,7 +138,7 @@ export function PreferencesForm({
   }
 
   function clearPreferences() {
-    setDefaultCurrency("USD");
+    setDefaultCurrency("INR");
     setFavouriteStyles([]);
     setPreferredCuisines([]);
     setActivityInterests([]);

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireApiUser, requireVerifiedApiUser } from "@/lib/auth/guards";
+import { requireApiUser } from "@/lib/auth/guards";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { createTripSchema } from "@/lib/validation/trip";
 import { generateAndSaveTrip } from "@/lib/ai/trip-generator";
@@ -39,7 +39,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requireVerifiedApiUser();
+  const auth = await requireApiUser();
   if (auth.errorResponse) return auth.errorResponse;
 
   const rate = checkRateLimit({

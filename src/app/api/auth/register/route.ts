@@ -2,11 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { registerSchema } from "@/lib/validation/auth";
 import { hashPassword } from "@/lib/auth/password";
-import { generateOpaqueToken, hashToken } from "@/lib/auth/tokens";
 import { checkRateLimit, getClientIpFromHeaders } from "@/lib/auth/rate-limit";
-import { sendVerificationEmail } from "@/lib/email/mailer";
-
-const VERIFICATION_TTL_MS = 1000 * 60 * 60 * 24; // 24 hours
 
 export async function POST(request: NextRequest) {
   try {
@@ -49,66 +45,34 @@ export async function POST(request: NextRequest) {
     }
 
     const passwordHash = await hashPassword(password);
-    const rawToken = generateOpaqueToken(32);
-    const tokenHash = hashToken(rawToken);
-    const expiresAt = new Date(Date.now() + VERIFICATION_TTL_MS);
 
-    const createdUser = await prisma.$transaction(async (tx) => {
+    await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
           name,
           email,
           passwordHash,
+          emailVerifiedAt: new Date(),
         },
-        select: { id: true, name: true, email: true },
+        select: { id: true },
       });
 
       await tx.userPreference.create({
         data: {
           userId: user.id,
-          defaultCurrency: "USD",
+          defaultCurrency: "INR",
           favouriteStyles: [],
           preferredCuisines: [],
           activityInterests: [],
           accessibilityNeeds: [],
         },
       });
-
-      await tx.emailVerificationToken.create({
-        data: {
-          userId: user.id,
-          tokenHash,
-          expiresAt,
-        },
-      });
-
-      return user;
     });
-
-    try {
-      await sendVerificationEmail({
-        to: createdUser.email,
-        name: createdUser.name,
-        token: rawToken,
-      });
-    } catch (emailErr) {
-      console.error("Failed sending verification email after registration:", emailErr);
-      return NextResponse.json(
-        {
-          ok: true,
-          requiresVerification: true,
-          warning:
-            "Account created, but we could not dispatch the verification email right now. Please use Resend Verification on the verify-email page.",
-        },
-        { status: 201 }
-      );
-    }
 
     return NextResponse.json(
       {
         ok: true,
-        requiresVerification: true,
-        message: "Account created. Please check your email to verify your address before signing in.",
+        message: "Account created successfully. You can now sign in with your email and password.",
       },
       { status: 201 }
     );
