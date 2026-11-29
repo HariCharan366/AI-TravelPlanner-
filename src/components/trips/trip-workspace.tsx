@@ -9,15 +9,18 @@ import {
   ArrowUp,
   CalendarDays,
   Clock,
+  Copy,
+  Download,
   Edit3,
+  ExternalLink,
   Loader2,
   MapPin,
   MessageSquareText,
   NotebookPen,
   Plus,
   RefreshCw,
-  Route,
   Save,
+  Share2,
   Trash2,
   Users,
   Wallet,
@@ -49,7 +52,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { GoogleTripMap, type MapStopItem } from "@/components/trips/google-trip-map";
+import {
+  TripNavigationPanel,
+  type NavigationStopItem,
+} from "@/components/trips/trip-navigation-panel";
 import { BudgetManager } from "@/components/trips/budget-manager";
 import { ActivityEditorDialog, RegenerateDayDialog } from "@/components/trips/activity-modals";
 import { PlacesDirectory } from "@/components/trips/places-directory";
@@ -58,17 +64,14 @@ import type {
   TripDayItem,
   TripWorkspaceInitialProps,
 } from "@/components/trips/types";
-import type { VerifiedPlaceRecord } from "@/lib/google/places";
-import { formatDistanceLabel } from "@/lib/google/routes";
+import { calculateDailyBudgetBreakdown } from "@/lib/budget/calculator";
+import { buildTripShareText, exportTripItineraryPdf } from "@/lib/export/pdf";
+import { buildGoogleMapsSearchUrl } from "@/lib/maps/links";
 import { cn, formatCurrency, formatDateRange, formatDurationMinutes } from "@/lib/utils";
 
 export function TripWorkspace({
   initialTrip,
   initialBudget,
-  initialPlacesById,
-  placesMessage,
-  browserApiKey,
-  mapId,
   assistantPanelSlot,
 }: TripWorkspaceInitialProps & {
   assistantPanelSlot?: React.ReactNode;
@@ -76,7 +79,6 @@ export function TripWorkspace({
   const router = useRouter();
   const [trip, setTrip] = useState(initialTrip);
   const [budgetSummary, setBudgetSummary] = useState(initialBudget);
-  const [placesById, setPlacesById] = useState(initialPlacesById);
   const [activeTab, setActiveTab] = useState("itinerary");
 
   const [selectedDayNum, setSelectedDayNum] = useState<number>(
@@ -93,6 +95,10 @@ export function TripWorkspace({
   const [savingMeta, setSavingMeta] = useState(false);
   const [deletingTrip, setDeletingTrip] = useState(false);
 
+  // Export & Share modals/states
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+
   // Activity modal state
   const [activityModalOpen, setActivityModalOpen] = useState(false);
   const [editingActivity, setEditingActivity] = useState<TripActivityItem | null>(null);
@@ -106,28 +112,83 @@ export function TripWorkspace({
   const selectedDay =
     trip.days.find((d) => d.dayNumber === selectedDayNum) ?? trip.days[0] ?? null;
 
-  const mapStops = useMemo<MapStopItem[]>(() => {
+  const dailyBreakdown = useMemo(
+    () =>
+      calculateDailyBudgetBreakdown({
+        budgetSummary,
+        days: trip.days,
+      }),
+    [budgetSummary, trip.days]
+  );
+
+  const selectedDayBudget = selectedDay
+    ? dailyBreakdown.find((d) => d.dayNumber === selectedDay.dayNumber) ?? null
+    : null;
+
+  const navigationStops = useMemo<NavigationStopItem[]>(() => {
     return trip.days.flatMap((d) =>
-      d.activities.map((a) => {
-        const live = a.googlePlaceId ? placesById[a.googlePlaceId] : undefined;
-        return {
-          id: a.id,
-          dayNumber: d.dayNumber,
-          title: a.title,
-          category: a.category,
-          startTime: a.startTime,
-          endTime: a.endTime,
-          googlePlaceId: a.googlePlaceId,
-          isVerifiedPlace: a.isVerifiedPlace,
-          address: live?.formattedAddress ?? null,
-          lat: live?.lat ?? null,
-          lng: live?.lng ?? null,
-          rating: live?.rating ?? null,
-          googleMapsUri: live?.googleMapsUri ?? null,
-        };
-      })
+      d.activities.map((a) => ({
+        id: a.id,
+        dayNumber: d.dayNumber,
+        title: a.title,
+        category: a.category,
+        startTime: a.startTime,
+        endTime: a.endTime,
+        sourceType: a.sourceType,
+        isVerifiedPlace: a.isVerifiedPlace,
+      }))
     );
-  }, [trip.days, placesById]);
+  }, [trip.days]);
+
+  const shareText = useMemo(
+    () => buildTripShareText({ trip, budgetSummary }),
+    [trip, budgetSummary]
+  );
+
+  function handleExportPdf() {
+    setExportingPdf(true);
+    try {
+      const { filename } = exportTripItineraryPdf({ trip, budgetSummary });
+      toast.success(`Downloaded PDF itinerary: ${filename}`);
+    } catch {
+      toast.error("Unable to generate PDF in this browser. Try using the Print dialog.");
+    } finally {
+      setExportingPdf(false);
+    }
+  }
+
+  async function handleShareTrip() {
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: `${trip.title} — TravelMate AI`,
+          text: shareText,
+          url: window.location.href,
+        });
+        toast.success("Trip shared successfully.");
+        return;
+      } catch (err) {
+        if ((err as Error).name === "AbortError") {
+          return;
+        }
+        // Fall through to clean share fallback dialog on unsupported browsers/contexts
+      }
+    }
+    setShareModalOpen(true);
+  }
+
+  async function handleCopyShareText() {
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareText);
+        toast.success("Full itinerary summary copied to clipboard.");
+        return;
+      }
+    } catch {
+      // Fallback prompt inside modal handles manual selection
+    }
+    toast.info("Select the summary text above and press Ctrl+C / Cmd+C to copy.");
+  }
 
   async function handleSaveTripMetadata(e: React.FormEvent) {
     e.preventDefault();
@@ -188,10 +249,7 @@ export function TripWorkspace({
     }
   }
 
-  function handleActivitySaved(saved: TripActivityItem, place?: VerifiedPlaceRecord | null) {
-    if (place) {
-      setPlacesById((prev) => ({ ...prev, [place.placeId]: place }));
-    }
+  function handleActivitySaved(saved: TripActivityItem) {
     setTrip((prev) => ({
       ...prev,
       days: prev.days.map((d) => {
@@ -265,13 +323,7 @@ export function TripWorkspace({
     }
   }
 
-  function handleDayApplied(
-    updatedDay: TripDayItem,
-    newPlaces?: Record<string, VerifiedPlaceRecord>
-  ) {
-    if (newPlaces) {
-      setPlacesById((prev) => ({ ...prev, ...newPlaces }));
-    }
+  function handleDayApplied(updatedDay: TripDayItem) {
     setTrip((prev) => ({
       ...prev,
       days: prev.days.map((d) => (d.id === updatedDay.id ? updatedDay : d)),
@@ -332,6 +384,25 @@ export function TripWorkspace({
         </Button>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleExportPdf}
+            disabled={exportingPdf}
+          >
+            {exportingPdf ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Download className="h-3.5 w-3.5" />
+            )}
+            Export PDF
+          </Button>
+
+          <Button variant="outline" size="sm" onClick={() => void handleShareTrip()}>
+            <Share2 className="h-3.5 w-3.5" />
+            Share
+          </Button>
+
           <Button variant="outline" size="sm" onClick={() => setEditMetaOpen(true)}>
             <Edit3 className="h-3.5 w-3.5" />
             Edit Trip Details
@@ -365,15 +436,15 @@ export function TripWorkspace({
       <Card>
         <CardHeader className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               <MapPin className="h-4 w-4 text-primary" />
               <span className="font-medium text-foreground">{trip.destinationName}</span>
               {trip.originName ? <span>· Origin: {trip.originName}</span> : null}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Badge variant="outline">{trip.travelStyle}</Badge>
               <Badge variant={budgetSummary.isOverBudget ? "unverified" : "verified"}>
-                {budgetSummary.isOverBudget ? "Over Budget Est." : "Within Budget Est."}
+                {budgetSummary.budgetStatusLabel}
               </Badge>
             </div>
           </div>
@@ -422,20 +493,20 @@ export function TripWorkspace({
         </CardContent>
       </Card>
 
-      {/* Main Desktop-First Tabbed Workspace */}
+      {/* Main Responsive Tabbed Workspace */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
-          <TabsTrigger value="itinerary">Itinerary &amp; Map</TabsTrigger>
-          <TabsTrigger value="budget">Budget &amp; Expenses</TabsTrigger>
-          <TabsTrigger value="places">Attractions &amp; Restaurants</TabsTrigger>
+          <TabsTrigger value="itinerary">Itinerary &amp; Maps</TabsTrigger>
+          <TabsTrigger value="budget">Budget &amp; Expenses (7 Categories)</TabsTrigger>
+          <TabsTrigger value="places">Sights &amp; Dining Guides</TabsTrigger>
           <TabsTrigger value="notes">Tips &amp; Notes ({trip.notes.length})</TabsTrigger>
           <TabsTrigger value="assistant">
             <MessageSquareText className="h-3.5 w-3.5" />
-            AI Assistant
+            Trip Advisor Q&amp;A
           </TabsTrigger>
         </TabsList>
 
-        {/* TAB 1: Split-View Desktop Itinerary + Interactive Google Map */}
+        {/* TAB 1: Split-View Desktop Itinerary + Free Google Maps Navigation */}
         <TabsContent value="itinerary" className="space-y-4">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Left: Day Selector & Timeline */}
@@ -486,13 +557,19 @@ export function TripWorkspace({
               {selectedDay ? (
                 <Card>
                   <CardHeader>
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <p className="text-xs font-semibold uppercase tracking-wider text-primary">
                           Day {selectedDay.dayNumber} · {selectedDay.date}
                         </p>
                         <CardTitle className="mt-1 text-xl">{selectedDay.title}</CardTitle>
                       </div>
+                      {selectedDayBudget ? (
+                        <Badge variant="outline">
+                          Est. Day Total:{" "}
+                          {formatCurrency(selectedDayBudget.estimatedDayTotal, budgetSummary.currency)}
+                        </Badge>
+                      ) : null}
                     </div>
                     {selectedDay.summary ? (
                       <CardDescription>{selectedDay.summary}</CardDescription>
@@ -512,9 +589,9 @@ export function TripWorkspace({
                       </p>
                     ) : (
                       selectedDay.activities.map((act, idx) => {
-                        const live = act.googlePlaceId ? placesById[act.googlePlaceId] : undefined;
-                        const distLabel = formatDistanceLabel(act.travelDistanceMeters);
-
+                        const searchUrl = buildGoogleMapsSearchUrl(
+                          `${act.title.replace(/^(Midday Lunch|Evening Dinner):\s*/i, "")} ${trip.destinationName}`
+                        );
                         return (
                           <div
                             key={act.id}
@@ -525,18 +602,8 @@ export function TripWorkspace({
                                 : "border-border bg-card hover:bg-secondary/30"
                             )}
                           >
-                            {act.travelMinutesFromPrev ? (
-                              <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-                                <Route className="h-3 w-3 text-primary" />
-                                <span>
-                                  Est. {act.travelMinutesFromPrev} min travel from previous stop
-                                  {distLabel ? ` (${distLabel})` : ""}
-                                </span>
-                              </div>
-                            ) : null}
-
                             <div className="flex flex-wrap items-start justify-between gap-3">
-                              <div className="space-y-1">
+                              <div className="space-y-1.5">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <Badge variant="secondary">{act.period}</Badge>
                                   <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground">
@@ -547,11 +614,11 @@ export function TripWorkspace({
                                   <Badge
                                     variant={act.isVerifiedPlace ? "verified" : "unverified"}
                                   >
-                                    {act.isVerifiedPlace
-                                      ? "Verified Place"
-                                      : act.sourceType === "USER_CUSTOM"
-                                        ? "Custom Stop"
-                                        : "Unverified Suggestion"}
+                                    {act.sourceType === "USER_CUSTOM"
+                                      ? "Custom Stop"
+                                      : act.isVerifiedPlace
+                                        ? "Curated Guide"
+                                        : "Verify Locally"}
                                   </Badge>
                                 </div>
 
@@ -565,13 +632,6 @@ export function TripWorkspace({
                                   </button>
                                 </h4>
 
-                                {live?.formattedAddress ? (
-                                  <p className="flex items-center gap-1 text-xs text-muted-foreground">
-                                    <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
-                                    {live.formattedAddress}
-                                  </p>
-                                ) : null}
-
                                 {act.description ? (
                                   <p className="text-xs leading-relaxed text-muted-foreground">
                                     {act.description}
@@ -584,11 +644,22 @@ export function TripWorkspace({
                                   </p>
                                 ) : null}
 
-                                <p className="text-xs font-medium text-slate-700">
-                                  Est. spend:{" "}
-                                  {formatCurrency(act.estimatedCost, budgetSummary.currency)}
-                                  {act.costBasis ? ` · ${act.costBasis}` : ""}
-                                </p>
+                                <div className="flex flex-wrap items-center gap-3 pt-1">
+                                  <p className="text-xs font-medium text-slate-700">
+                                    Est. spend:{" "}
+                                    {formatCurrency(act.estimatedCost, budgetSummary.currency)}
+                                    {act.costBasis ? ` · ${act.costBasis}` : ""}
+                                  </p>
+                                  <a
+                                    href={searchUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                                  >
+                                    Open in Google Maps
+                                    <ExternalLink className="h-3 w-3" />
+                                  </a>
+                                </div>
                               </div>
 
                               <div className="flex items-center gap-1">
@@ -655,25 +726,26 @@ export function TripWorkspace({
               ) : null}
             </div>
 
-            {/* Right: Sticky Google Map */}
+            {/* Right: Free Google Maps Navigation & Directions Panel */}
             <div className="lg:col-span-5">
               <Card className="sticky top-24">
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-lg">Interactive Trip Map</CardTitle>
+                  <CardTitle className="text-lg">Google Maps Navigation</CardTitle>
                   <CardDescription>
-                    Click any marker or select a day to inspect locations and open directions.
+                    Open destinations, attractions, and turn-by-turn directions in Google Maps
+                    without any API key.
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <GoogleTripMap
-                    stops={mapStops}
+                  <TripNavigationPanel
+                    destinationName={trip.destinationName}
+                    originName={trip.originName}
+                    stops={navigationStops}
                     selectedDayNumber={mapDayFilter}
                     onSelectDayNumber={setMapDayFilter}
                     selectedActivityId={selectedActivityId}
                     onSelectActivity={setSelectedActivityId}
                     dayNumbers={trip.days.map((d) => d.dayNumber)}
-                    browserApiKey={browserApiKey}
-                    mapId={mapId}
                   />
                 </CardContent>
               </Card>
@@ -687,18 +759,18 @@ export function TripWorkspace({
             tripId={trip.id}
             travellersCount={trip.travellersCount}
             budgetSummary={budgetSummary}
+            days={trip.days}
             onBudgetUpdated={setBudgetSummary}
             onJumpToItinerary={() => setActiveTab("itinerary")}
           />
         </TabsContent>
 
-        {/* TAB 3: Verified Attractions & Restaurants */}
+        {/* TAB 3: Sights & Dining Guides */}
         <TabsContent value="places">
           <PlacesDirectory
+            destinationName={trip.destinationName}
             days={trip.days}
-            placesById={placesById}
             currency={trip.currency}
-            placesMessage={placesMessage}
           />
         </TabsContent>
 
@@ -808,17 +880,50 @@ export function TripWorkspace({
           </div>
         </TabsContent>
 
-        {/* TAB 5: Contextual AI Travel Assistant */}
+        {/* TAB 5: Rule-Based Contextual Trip Advisor */}
         <TabsContent value="assistant">
           {assistantPanelSlot ?? (
             <Card>
               <CardContent className="p-6 text-sm text-muted-foreground">
-                AI Travel Assistant loading...
+                Trip Advisor Q&amp;A loading...
               </CardContent>
             </Card>
           )}
         </TabsContent>
       </Tabs>
+
+      {/* Fallback Share Modal when browser native Web Share API is unavailable */}
+      <Dialog open={shareModalOpen} onOpenChange={setShareModalOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Share Your Itinerary</DialogTitle>
+            <DialogDescription>
+              Direct browser Web Share is unavailable in this environment—copy the formatted summary
+              below or download the PDF copy to share freely.
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea
+            readOnly
+            value={shareText}
+            rows={10}
+            className="font-mono text-xs"
+            aria-label="Shareable itinerary summary"
+          />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setShareModalOpen(false)}>
+              Close
+            </Button>
+            <Button type="button" variant="outline" onClick={handleExportPdf}>
+              <Download className="h-3.5 w-3.5" />
+              Download PDF
+            </Button>
+            <Button type="button" onClick={() => void handleCopyShareText()}>
+              <Copy className="h-3.5 w-3.5" />
+              Copy Summary
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Edit Trip Metadata Modal */}
       <Dialog open={editMetaOpen} onOpenChange={setEditMetaOpen}>

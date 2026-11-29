@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { MapPin, Clock, Utensils, Landmark, Compass, Route } from "lucide-react";
+import { MapPin, Clock, Utensils, Landmark, Compass, ExternalLink, Navigation } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { buildGoogleMapsSearchUrl } from "@/lib/maps/links";
 import { cn } from "@/lib/utils";
 
 const PREVIEW_DAYS = [
@@ -17,30 +18,30 @@ const PREVIEW_DAYS = [
         time: "08:30 – 10:15",
         title: "Kiyomizu-dera District Walk",
         category: "Attraction",
-        address: "1-294 Kiyomizu, Higashiyama Ward, Kyoto",
+        address: "Higashiyama Ward, Kyoto, Japan",
         x: 72,
         y: 66,
-        note: "Illustrative morning heritage stop",
+        note: "Historic hillside temple & merchant lanes",
       },
       {
         id: "p2",
         time: "12:15 – 13:30",
-        title: "Higashiyama Seasonal Lunch",
-        category: "Restaurant",
-        address: "Ninenzaka Lane, Higashiyama Ward, Kyoto",
+        title: "Higashiyama Regional Tofu & Noodle Dining Category",
+        category: "Food Guide",
+        address: "Kawaramachi / Higashiyama, Kyoto",
         x: 64,
         y: 52,
-        note: "14 min walk from morning stop",
+        note: "Verify specific open cafes in Google Maps",
       },
       {
         id: "p3",
         time: "17:15 – 19:00",
-        title: "Gion & Shirakawa Canal Walk",
+        title: "Gion & Shirakawa Canal Evening Walk",
         category: "Attraction",
         address: "Gionmachi Minamigawa, Higashiyama Ward",
         x: 54,
         y: 38,
-        note: "12 min walk along historic canal",
+        note: "Pedestrian canal promenade walk",
       },
     ],
   },
@@ -51,9 +52,9 @@ const PREVIEW_DAYS = [
       {
         id: "p4",
         time: "08:00 – 10:15",
-        title: "Arashiyama Bamboo Grove",
+        title: "Arashiyama Bamboo Grove & Katsura Riverfront",
         category: "Attraction",
-        address: "Sagaogurayama Tabuchiyamacho, Ukyo Ward",
+        address: "Ukyo Ward, Arashiyama, Kyoto",
         x: 18,
         y: 34,
         note: "Early slot avoids peak midday foot traffic",
@@ -61,12 +62,12 @@ const PREVIEW_DAYS = [
       {
         id: "p5",
         time: "12:30 – 13:45",
-        title: "Riverside Soba & Matcha Stop",
-        category: "Restaurant",
-        address: "Sagatenryuji Susukinobabacho, Ukyo Ward",
+        title: "Riverside Soba & Matcha Sweets Dining Category",
+        category: "Food Guide",
+        address: "Arashiyama Station Area, Kyoto",
         x: 24,
         y: 48,
-        note: "9 min walk near Togetsukyo Bridge",
+        note: "Regional meal guidance — compare options externally",
       },
       {
         id: "p6",
@@ -76,7 +77,7 @@ const PREVIEW_DAYS = [
         address: "Nakagyo Ward, Central Kyoto",
         x: 47,
         y: 44,
-        note: "22 min direct transit ride from Saga-Arashiyama",
+        note: "Covered craft and food arcade stroll",
       },
     ],
   },
@@ -146,7 +147,7 @@ export function InteractiveLandingPreview() {
                     </div>
                   </div>
                   <Badge variant="secondary" className="shrink-0">
-                    {stop.category === "Restaurant" ? (
+                    {stop.category === "Food Guide" ? (
                       <Utensils className="mr-1 h-3 w-3" />
                     ) : (
                       <Landmark className="mr-1 h-3 w-3" />
@@ -159,10 +160,7 @@ export function InteractiveLandingPreview() {
                     <Clock className="h-3.5 w-3.5 text-primary" />
                     {stop.time}
                   </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Route className="h-3.5 w-3.5" />
-                    {stop.note}
-                  </span>
+                  <span>{stop.note}</span>
                 </div>
               </button>
             );
@@ -172,7 +170,6 @@ export function InteractiveLandingPreview() {
 
       <div className="lg:col-span-6">
         <div className="relative h-full min-h-[340px] overflow-hidden rounded-xl border border-border bg-slate-900 p-5 text-white shadow-sm">
-          {/* Illustrative schematic map preview — real trips load interactive Google Maps */}
           <div
             className="absolute inset-0 opacity-20"
             style={{
@@ -184,7 +181,7 @@ export function InteractiveLandingPreview() {
           <svg
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
-            className="absolute inset-0 h-full w-full pointer-events-none"
+            className="pointer-events-none absolute inset-0 h-full w-full"
             aria-hidden="true"
           >
             <polyline
@@ -218,9 +215,9 @@ export function InteractiveLandingPreview() {
           })}
 
           <div className="relative z-10 flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-800/90 px-2.5 py-1 text-xs font-medium text-teal-300 border border-slate-700">
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800/90 px-2.5 py-1 text-xs font-medium text-teal-300">
               <Compass className="h-3.5 w-3.5" />
-              Illustrative Map Preview — Live trips use Google Maps
+              Schematic Preview — Workspace opens free Google Maps links
             </span>
           </div>
 
@@ -231,9 +228,22 @@ export function InteractiveLandingPreview() {
                 <p className="text-sm font-semibold text-white">{activeStop.title}</p>
                 <p className="text-xs text-slate-300">{activeStop.address}</p>
               </div>
-              <Button size="sm" asChild>
-                <Link href="/register">Plan Your Real Trip</Link>
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" className="border-slate-600 text-white hover:bg-slate-700" asChild>
+                  <a
+                    href={buildGoogleMapsSearchUrl(`${activeStop.title} Kyoto`)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <Navigation className="h-3.5 w-3.5" />
+                    Maps Search
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </Button>
+                <Button size="sm" asChild>
+                  <Link href="/register">Plan Your Trip Free</Link>
+                </Button>
+              </div>
             </div>
           </div>
         </div>

@@ -13,7 +13,7 @@ export function BrandLogo({
     <Link
       href={href}
       className={cn(
-        "inline-flex items-center gap-2.5 font-semibold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md",
+        "inline-flex items-center gap-2.5 rounded-md font-semibold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         className
       )}
     >
@@ -23,7 +23,7 @@ export function BrandLogo({
       <span className="flex flex-col leading-none">
         <span className="text-base font-bold tracking-tight text-slate-900">TravelMate AI</span>
         <span className="text-[11px] font-medium text-muted-foreground">
-          Verified Trip Architecture
+          Free Smart Trip Planner
         </span>
       </span>
     </Link>

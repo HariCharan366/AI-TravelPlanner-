@@ -1,9 +1,8 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requirePageUser } from "@/lib/auth/guards";
-import { getBrowserMapsConfig } from "@/lib/env";
 import { calculateBudgetSummary } from "@/lib/budget/calculator";
-import { hydratePlacesByIds } from "@/lib/google/places";
+import { findCuratedDestination } from "@/lib/planner/destinations";
 import { TripWorkspace } from "@/components/trips/trip-workspace";
 import { TravelAssistantPanel } from "@/components/trips/travel-assistant-panel";
 
@@ -42,11 +41,9 @@ export default async function TripDetailsPage({
     notFound();
   }
 
-  const placeIds = trip.days.flatMap((d) =>
-    d.activities.map((a) => a.googlePlaceId).filter((id): id is string => Boolean(id))
-  );
-  const hydration = await hydratePlacesByIds(placeIds);
-  const browserMaps = getBrowserMapsConfig();
+  const curatedDest =
+    findCuratedDestination(trip.destinationPlaceId) ??
+    findCuratedDestination(trip.destinationName);
 
   const budgetSummary = calculateBudgetSummary({
     totalBudget: Number(trip.totalBudget),
@@ -83,6 +80,7 @@ export default async function TripDetailsPage({
         status: trip.status,
         practicalTips: trip.practicalTips,
         excludedExpenses: trip.excludedExpenses,
+        bestSeason: curatedDest?.bestSeason ?? null,
         days: trip.days.map((d) => ({
           id: d.id,
           dayNumber: d.dayNumber,
@@ -103,8 +101,6 @@ export default async function TripDetailsPage({
             durationMinutes: a.durationMinutes,
             estimatedCost: Number(a.estimatedCost),
             costBasis: a.costBasis,
-            travelMinutesFromPrev: a.travelMinutesFromPrev,
-            travelDistanceMeters: a.travelDistanceMeters,
             googlePlaceId: a.googlePlaceId,
             sourceType: a.sourceType,
             isVerifiedPlace: a.isVerifiedPlace,
@@ -126,11 +122,6 @@ export default async function TripDetailsPage({
         })),
       }}
       initialBudget={budgetSummary}
-      initialPlacesById={hydration.placesById}
-      placesStatus={hydration.status}
-      placesMessage={hydration.message ?? null}
-      browserApiKey={browserMaps.apiKey}
-      mapId={browserMaps.mapId}
       assistantPanelSlot={
         <TravelAssistantPanel
           tripId={trip.id}

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { assertTripOwnership, requireApiUser } from "@/lib/auth/guards";
 import { calculateBudgetSummary } from "@/lib/budget/calculator";
-import { hydratePlacesByIds } from "@/lib/google/places";
+import { findCuratedDestination } from "@/lib/planner/destinations";
 import { updateTripMetadataSchema } from "@/lib/validation/trip";
 
 export async function GET(
@@ -33,10 +33,9 @@ export async function GET(
     return NextResponse.json({ error: "Trip not found." }, { status: 404 });
   }
 
-  const placeIds = trip.days.flatMap((d) =>
-    d.activities.map((a) => a.googlePlaceId).filter((id): id is string => Boolean(id))
-  );
-  const hydration = await hydratePlacesByIds([trip.destinationPlaceId, ...placeIds]);
+  const curatedDest =
+    findCuratedDestination(trip.destinationPlaceId) ??
+    findCuratedDestination(trip.destinationName);
 
   const budgetSummary = calculateBudgetSummary({
     totalBudget: Number(trip.totalBudget),
@@ -72,6 +71,7 @@ export async function GET(
       status: trip.status,
       practicalTips: trip.practicalTips,
       excludedExpenses: trip.excludedExpenses,
+      bestSeason: curatedDest?.bestSeason ?? null,
       days: trip.days.map((d) => ({
         id: d.id,
         dayNumber: d.dayNumber,
@@ -92,8 +92,6 @@ export async function GET(
           durationMinutes: a.durationMinutes,
           estimatedCost: Number(a.estimatedCost),
           costBasis: a.costBasis,
-          travelMinutesFromPrev: a.travelMinutesFromPrev,
-          travelDistanceMeters: a.travelDistanceMeters,
           googlePlaceId: a.googlePlaceId,
           sourceType: a.sourceType,
           isVerifiedPlace: a.isVerifiedPlace,
@@ -105,9 +103,6 @@ export async function GET(
       assistantMessages: trip.assistantMessages,
     },
     budgetSummary,
-    placesById: hydration.placesById,
-    placesStatus: hydration.status,
-    placesMessage: hydration.message ?? null,
   });
 }
 

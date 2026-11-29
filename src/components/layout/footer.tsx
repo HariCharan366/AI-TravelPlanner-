@@ -9,12 +9,13 @@ export function Footer() {
           <div className="space-y-3 md:col-span-2">
             <BrandLogo />
             <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
-              TravelMate AI pairs AI itinerary design with Google Places location data and
-              transparent budget estimates to help you build realistic, editable travel plans.
+              TravelMate AI pairs curated static destination guides with a 7-category budget
+              calculator, standard Google Maps links, and instant PDF exports—completely free to all
+              users.
             </p>
             <p className="text-xs text-muted-foreground">
-              Costs shown in itineraries are estimates unless confirmed directly with providers.
-              Location details and maps rely on Google Maps Platform services when configured.
+              Costs shown in itineraries are planning estimates rather than guaranteed live prices.
+              Verify opening hours, live transit routes, and booking fares externally before travel.
             </p>
           </div>
 
@@ -76,8 +77,8 @@ export function Footer() {
         </div>
 
         <div className="mt-10 flex flex-col items-start justify-between gap-4 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center">
-          <p>&copy; {new Date().getFullYear()} TravelMate AI. Desktop-first travel planning web application.</p>
-          <p>Powered by OpenAI &amp; Google Maps Platform</p>
+          <p>&copy; {new Date().getFullYear()} TravelMate AI. Completely free responsive travel planning website.</p>
+          <p>Free Curated Guides &amp; Standard Google Maps Links</p>
         </div>
       </div>
     </footer>

@@ -6,7 +6,9 @@ import {
   AlertCircle,
   CalendarDays,
   Check,
+  Compass,
   Loader2,
+  MapPin,
   Sparkles,
   Users,
   Wallet,
@@ -25,7 +27,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { PlaceAutocompleteInput } from "@/components/trips/place-autocomplete-input";
+import { DestinationSelectorInput } from "@/components/trips/destination-selector-input";
+import type { DestinationRecommendation } from "@/lib/planner/recommendations";
 import {
   calculateDurationDays,
   cn,
@@ -51,15 +54,15 @@ const QUICK_PREFERENCE_HINTS = [
 const STYLE_DETAILS: Record<TravelStyle, { label: string; description: string }> = {
   BUDGET: {
     label: "Budget",
-    description: "Free/low-cost sights, casual dining, and public transit.",
+    description: "Public/low-cost sights, casual local food categories, and value stays.",
   },
   MODERATE: {
     label: "Moderate",
-    description: "Balanced mix of popular landmarks, mid-range dining, and comfort.",
+    description: "Balanced mix of iconic landmarks, mid-range dining, and comfort.",
   },
   LUXURY: {
     label: "Luxury",
-    description: "Curated experiences, fine dining, and private or taxi transfers.",
+    description: "Upscale stays, private local transport allowances, and curated leisure.",
   },
 };
 
@@ -74,7 +77,6 @@ function formatDateOffset(baseIso: string | undefined, daysAhead: number): strin
 
 export function CreateTripForm({
   defaults,
-  integrationNotice,
 }: {
   defaults: {
     currency: string;
@@ -83,13 +85,11 @@ export function CreateTripForm({
     additionalNotes: string;
     loginDateIso?: string;
   };
-  integrationNotice?: string | null;
 }) {
   const router = useRouter();
   const [destinationName, setDestinationName] = useState("");
   const [destinationPlaceId, setDestinationPlaceId] = useState("");
   const [originName, setOriginName] = useState("");
-  const [originPlaceId, setOriginPlaceId] = useState("");
   const [departureDate, setDepartureDate] = useState(() =>
     formatDateOffset(defaults.loginDateIso, 0)
   );
@@ -106,6 +106,9 @@ export function CreateTripForm({
     defaults.interests.length > 0 ? defaults.interests : ["Culture", "Food", "History"]
   );
   const [additionalPreferences, setAdditionalPreferences] = useState(defaults.additionalNotes || "");
+
+  const [recommendations, setRecommendations] = useState<DestinationRecommendation[]>([]);
+  const [loadingRecs, setLoadingRecs] = useState(false);
 
   const [idempotencyKey, setIdempotencyKey] = useState(() =>
     typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -140,6 +143,50 @@ export function CreateTripForm({
     });
   }
 
+  async function handleSuggestDestinations() {
+    setError(null);
+    const budgetNum = Number(totalBudget);
+    if (!Number.isFinite(budgetNum) || budgetNum <= 0) {
+      setError("Enter a positive budget first to get matched destination recommendations.");
+      return;
+    }
+    if (!durationResult.valid) {
+      setError(durationResult.error);
+      return;
+    }
+
+    setLoadingRecs(true);
+    try {
+      const res = await fetch("/api/destinations/recommend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          totalBudget: budgetNum,
+          currency,
+          durationDays: durationResult.days,
+          travellersCount,
+          travelStyle,
+          interests,
+          additionalPreferences,
+        }),
+      });
+      const json = (await res.json()) as {
+        recommendations?: DestinationRecommendation[];
+        error?: string;
+      };
+      if (!res.ok || !json.recommendations) {
+        toast.error(json.error ?? "Unable to compute recommendations right now.");
+        return;
+      }
+      setRecommendations(json.recommendations);
+      toast.success("Loaded destination recommendations tailored to your budget & interests.");
+    } catch {
+      toast.error("Network error while loading recommendations.");
+    } finally {
+      setLoadingRecs(false);
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (submitting) return;
@@ -149,7 +196,7 @@ export function CreateTripForm({
       destinationName,
       destinationPlaceId,
       originName,
-      originPlaceId,
+      originPlaceId: "",
       departureDate,
       returnDate,
       travellersCount,
@@ -190,10 +237,9 @@ export function CreateTripForm({
       if (json.warnings && json.warnings.length > 0) {
         toast.warning(json.warnings[0]);
       } else {
-        toast.success("Your verified itinerary has been generated and saved.");
+        toast.success("Your itinerary and 7-category budget plan have been saved.");
       }
 
-      // Generate a fresh key for any subsequent new submission
       setIdempotencyKey(
         typeof crypto !== "undefined" && "randomUUID" in crypto
           ? crypto.randomUUID()
@@ -210,16 +256,6 @@ export function CreateTripForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6" noValidate>
-      {integrationNotice ? (
-        <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
-          <div>
-            <p className="font-semibold">External service configuration notice</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-amber-800">{integrationNotice}</p>
-          </div>
-        </div>
-      ) : null}
-
       {error ? (
         <div
           role="alert"
@@ -235,45 +271,55 @@ export function CreateTripForm({
         <div className="space-y-6 lg:col-span-8">
           <Card>
             <CardHeader>
-              <CardTitle>1. Destination &amp; Route Origin</CardTitle>
+              <CardTitle>1. Destination &amp; Starting Location</CardTitle>
               <CardDescription>
-                Select a verified city, region, or country from Google Places search results.
+                Choose a curated destination guide below, type any city worldwide, or request free
+                budget-matched destination recommendations further down.
               </CardDescription>
             </CardHeader>
             <CardContent className="grid grid-cols-1 gap-5 md:grid-cols-2">
-              <PlaceAutocompleteInput
+              <DestinationSelectorInput
                 id="trip-destination"
                 label="Destination"
-                placeholder="Search e.g. Lisbon, Kyoto, Banff..."
+                placeholder="Type e.g. Jaipur, Goa, Kyoto, Lisbon, or any city..."
                 valueName={destinationName}
                 valuePlaceId={destinationPlaceId}
                 required
-                helperText="Choose a destination from the dropdown so real places and map coordinates match."
-                onSelectPlace={(place) => {
-                  setDestinationName(place.name);
-                  setDestinationPlaceId(place.placeId);
+                helperText="Select a curated guide or enter any custom destination name freely."
+                onChangeName={(val) => {
+                  setDestinationName(val);
+                  if (destinationPlaceId) setDestinationPlaceId("");
                 }}
-                onClearPlace={() => {
+                onSelectCurated={(dest) => {
+                  setDestinationName(dest.name);
+                  setDestinationPlaceId(dest.placeId);
+                }}
+                onClear={() => {
+                  setDestinationName("");
                   setDestinationPlaceId("");
                 }}
               />
 
-              <PlaceAutocompleteInput
-                id="trip-origin"
-                label="Starting Location (Optional)"
-                placeholder="Where are you travelling from?"
-                valueName={originName}
-                valuePlaceId={originPlaceId}
-                helperText="Helps tailor arrival pacing and transportation guidance."
-                onSelectPlace={(place) => {
-                  setOriginName(place.name);
-                  setOriginPlaceId(place.placeId);
-                }}
-                onClearPlace={() => {
-                  setOriginName("");
-                  setOriginPlaceId("");
-                }}
-              />
+              <div className="space-y-1.5">
+                <Label htmlFor="trip-origin">Starting Location (Optional)</Label>
+                <div className="relative">
+                  <MapPin
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <Input
+                    id="trip-origin"
+                    type="text"
+                    value={originName}
+                    onChange={(e) => setOriginName(e.target.value)}
+                    placeholder="e.g. Hyderabad, Bengaluru, Delhi..."
+                    className="pl-9"
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Used to generate free Google Maps directions links from your origin city.
+                </p>
+              </div>
             </CardContent>
           </Card>
 
@@ -391,7 +437,7 @@ export function CreateTripForm({
             <CardHeader>
               <CardTitle>3. Travel Style, Interests &amp; Preferences</CardTitle>
               <CardDescription>
-                Customize pacing, spending comfort, and activities for your itinerary.
+                Personalize daily pacing, activity recommendations, and estimated budget allocation.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
@@ -460,7 +506,7 @@ export function CreateTripForm({
                   id="trip-notes"
                   value={additionalPreferences}
                   onChange={(e) => setAdditionalPreferences(e.target.value)}
-                  placeholder="Add dietary needs, accessibility considerations, pacing notes, or specific priorities..."
+                  placeholder="Add dietary needs, accessibility considerations, pacing notes, or priorities..."
                   maxLength={1000}
                 />
                 <div className="flex flex-wrap gap-1.5 pt-1">
@@ -478,6 +524,112 @@ export function CreateTripForm({
               </div>
             </CardContent>
           </Card>
+
+          {/* 4. Free Destination Recommendation Panel */}
+          <Card>
+            <CardHeader className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <div>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <Compass className="h-5 w-5 text-primary" />
+                  Need Destination Ideas? Get Free Recommendations
+                </CardTitle>
+                <CardDescription>
+                  Ranks curated destinations by your budget, days, style, and interests using transparent
+                  internal scoring.
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void handleSuggestDestinations()}
+                disabled={loadingRecs}
+              >
+                {loadingRecs ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Scoring...
+                  </>
+                ) : (
+                  <>
+                    <Compass className="h-4 w-4" />
+                    Suggest Destinations
+                  </>
+                )}
+              </Button>
+            </CardHeader>
+            {recommendations.length > 0 ? (
+              <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {recommendations.map((rec) => (
+                  <div
+                    key={rec.destinationId}
+                    className={cn(
+                      "flex flex-col justify-between rounded-xl border p-4 transition-colors",
+                      destinationPlaceId === `curated:${rec.destinationId}`
+                        ? "border-primary bg-primary/5"
+                        : "border-border bg-background/60"
+                    )}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-base font-bold text-foreground">{rec.fullName}</p>
+                          <p className="text-xs text-muted-foreground">{rec.bestSeason}</p>
+                        </div>
+                        <Badge
+                          variant={rec.budgetFit === "OVER_BUDGET" ? "unverified" : "verified"}
+                        >
+                          {rec.matchScore}% Match
+                        </Badge>
+                      </div>
+
+                      <div className="rounded-lg border border-border bg-card p-2.5 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="text-muted-foreground">Est. local cost:</span>
+                          <span className="font-semibold text-foreground">
+                            {formatCurrency(rec.estimatedTotalCost, rec.currency)} (
+                            {rec.budgetFitLabel})
+                          </span>
+                        </div>
+                        <p className="mt-1 text-muted-foreground">
+                          ~{formatCurrency(rec.estimatedPerPersonCost, rec.currency)} per person (excl.
+                          long-haul travel)
+                        </p>
+                      </div>
+
+                      <ul className="list-disc space-y-1 pl-4 text-xs text-muted-foreground">
+                        {rec.reasons.map((r) => (
+                          <li key={r}>{r}</li>
+                        ))}
+                      </ul>
+                      {rec.budgetTip ? (
+                        <p className="text-[11px] font-medium text-amber-800">{rec.budgetTip}</p>
+                      ) : null}
+                    </div>
+
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={
+                        destinationPlaceId === `curated:${rec.destinationId}`
+                          ? "default"
+                          : "outline"
+                      }
+                      className="mt-3 w-full"
+                      onClick={() => {
+                        setDestinationName(rec.fullName);
+                        setDestinationPlaceId(`curated:${rec.destinationId}`);
+                        toast.success(`Selected ${rec.fullName}.`);
+                      }}
+                    >
+                      {destinationPlaceId === `curated:${rec.destinationId}`
+                        ? "Selected Destination"
+                        : `Choose ${rec.name}`}
+                    </Button>
+                  </div>
+                ))}
+              </CardContent>
+            ) : null}
+          </Card>
         </div>
 
         {/* Right Sticky Summary Column */}
@@ -485,10 +637,10 @@ export function CreateTripForm({
           <Card className="sticky top-24">
             <CardHeader>
               <Badge variant="outline" className="w-fit">
-                Trip Summary
+                100% Free Trip Planner
               </Badge>
               <CardTitle className="mt-2">
-                {destinationName || "Select a destination"}
+                {destinationName || "Select or enter a destination"}
               </CardTitle>
               <CardDescription>
                 {originName ? `Departing from ${originName}` : "Origin optional"}
@@ -525,16 +677,16 @@ export function CreateTripForm({
               </div>
 
               <div className="rounded-lg border border-border bg-background p-3 text-xs leading-relaxed text-muted-foreground">
-                TravelMate AI searches Google Places for real attractions and restaurants, checks
-                opening hours and route distances when available, and uses OpenAI structured outputs
-                to build your schedule.
+                Builds a structured day-wise itinerary using curated static destination guides and
+                rule-based budget estimates across all 7 categories—no paid APIs, subscriptions, or
+                fabricated restaurant listings.
               </div>
 
               <Button type="submit" size="lg" className="w-full" disabled={submitting}>
                 {submitting ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Generating Verified Trip...
+                    Building Free Trip Plan...
                   </>
                 ) : (
                   <>

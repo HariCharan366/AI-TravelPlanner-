@@ -1,26 +1,33 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, Info, Loader2, Save } from "lucide-react";
+import { AlertTriangle, CalendarDays, CheckCircle2, Info, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { calculateBudgetSummary, type BudgetSummary } from "@/lib/budget/calculator";
+import {
+  calculateBudgetSummary,
+  calculateDailyBudgetBreakdown,
+  type BudgetSummary,
+} from "@/lib/budget/calculator";
 import { formatCurrency, cn } from "@/lib/utils";
 import type { ExpenseCategory } from "@/lib/validation/trip";
+import type { TripDayItem } from "@/components/trips/types";
 
 export function BudgetManager({
   tripId,
   travellersCount,
   budgetSummary,
+  days = [],
   onBudgetUpdated,
   onJumpToItinerary,
 }: {
   tripId: string;
   travellersCount: number;
   budgetSummary: BudgetSummary;
+  days?: TripDayItem[];
   onBudgetUpdated: (next: BudgetSummary) => void;
   onJumpToItinerary: () => void;
 }) {
@@ -42,7 +49,6 @@ export function BudgetManager({
 
   const [saving, setSaving] = useState(false);
 
-  // Instant client recalculation preview as the user edits category numbers
   const livePreview = useMemo(() => {
     return calculateBudgetSummary({
       totalBudget: budgetSummary.totalBudget,
@@ -62,6 +68,14 @@ export function BudgetManager({
       }),
     });
   }, [budgetSummary, travellersCount, draftValues, draftNotes]);
+
+  const dailyBreakdown = useMemo(() => {
+    if (days.length === 0) return [];
+    return calculateDailyBudgetBreakdown({
+      budgetSummary: livePreview,
+      days,
+    });
+  }, [livePreview, days]);
 
   const hasUnsavedChanges = budgetSummary.categories.some((cat) => {
     const val = Number(draftValues[cat.category]);
@@ -126,13 +140,14 @@ export function BudgetManager({
 
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Estimated Total Cost</CardDescription>
+            <CardDescription>Estimated Total Expenses</CardDescription>
             <CardTitle className="text-2xl">
               {formatCurrency(livePreview.estimatedTotalCost, livePreview.currency)}
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
-            {livePreview.utilizationPercent}% of planned budget (estimate)
+            {livePreview.utilizationPercent}% of target budget ·{" "}
+            <strong>{livePreview.budgetStatusLabel}</strong>
           </CardContent>
         </Card>
 
@@ -153,13 +168,13 @@ export function BudgetManager({
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
-            {livePreview.isOverBudget ? "Above user budget" : "Buffer remaining"}
+            {livePreview.isOverBudget ? "Above target cap (estimate)" : "Buffer remaining (estimate)"}
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Estimated Per-Person Cost</CardDescription>
+            <CardDescription>Estimated Cost Per Traveller</CardDescription>
             <CardTitle className="text-2xl">
               {formatCurrency(livePreview.perPersonEstimatedCost, livePreview.currency)}
             </CardTitle>
@@ -170,7 +185,7 @@ export function BudgetManager({
         </Card>
       </div>
 
-      {/* Over-Budget Warning or Under-Budget Guidance */}
+      {/* Budget Status Banner */}
       {livePreview.isOverBudget ? (
         <div
           role="alert"
@@ -185,10 +200,13 @@ export function BudgetManager({
             <p className="text-sm text-amber-900">
               Largest cost drivers:{" "}
               {livePreview.highestCostDrivers
-                .map((d) => `${d.label} (${formatCurrency(d.amount, livePreview.currency)}, ${d.sharePercent}%)`)
+                .map(
+                  (d) =>
+                    `${d.label} (${formatCurrency(d.amount, livePreview.currency)}, ${d.sharePercent}%)`
+                )
                 .join(" · ")}
-              . Consider adjusting accommodation or dining estimates, or regenerating a day with a
-              lower-cost focus.
+              . Consider adjusting accommodation, shopping, or optional activities below, or
+              refreshing a day for budget-friendly public sights.
             </p>
           </div>
           <Button type="button" variant="outline" onClick={onJumpToItinerary} className="shrink-0">
@@ -199,21 +217,21 @@ export function BudgetManager({
         <div className="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-sm text-emerald-900">
           <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" />
           <span>
-            Current category estimates sit within your stated budget with{" "}
+            Status: <strong>{livePreview.budgetStatusLabel}</strong> — current 7-category estimates sit
+            within your stated budget with{" "}
             <strong>{formatCurrency(livePreview.remainingBudget, livePreview.currency)}</strong>{" "}
             estimated headroom.
           </span>
         </div>
       )}
 
-      {/* Editable Category Table + Visual Distribution */}
+      {/* Editable 7-Category Table + Visual Distribution */}
       <Card>
         <CardHeader className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
-            <CardTitle>Category Expense Breakdown (Estimates)</CardTitle>
+            <CardTitle>7-Category Expense Breakdown (Planning Estimates Only)</CardTitle>
             <CardDescription>
-              Edit any category estimate below to immediately preview updated totals, then save to
-              PostgreSQL.
+              Edit any category amount below to recalculate totals live, then save to PostgreSQL.
             </CardDescription>
           </div>
           <Badge variant="outline">Currency: {livePreview.currency}</Badge>
@@ -238,7 +256,7 @@ export function BudgetManager({
                         {cat.isUserOverride ? (
                           <Badge variant="secondary">User Adjusted</Badge>
                         ) : (
-                          <Badge variant="outline">AI Estimate</Badge>
+                          <Badge variant="outline">Est. Baseline</Badge>
                         )}
                       </div>
                       <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
@@ -321,6 +339,59 @@ export function BudgetManager({
           </form>
         </CardContent>
       </Card>
+
+      {/* Daily Budget Breakdown */}
+      {dailyBreakdown.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <CalendarDays className="h-4 w-4 text-primary" />
+              Estimated Daily Budget Breakdown
+            </CardTitle>
+            <CardDescription>
+              Indicative per-day allocation combining lodging/transport/meals with scheduled stops.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="overflow-x-auto">
+            <table className="w-full min-w-[600px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-border text-muted-foreground">
+                  <th className="py-2 pr-3 font-semibold">Day</th>
+                  <th className="py-2 pr-3 font-semibold">Accommodation (Share)</th>
+                  <th className="py-2 pr-3 font-semibold">Food (Share)</th>
+                  <th className="py-2 pr-3 font-semibold">Transport (Share)</th>
+                  <th className="py-2 pr-3 font-semibold">Scheduled Stops</th>
+                  <th className="py-2 text-right font-semibold">Est. Day Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {dailyBreakdown.map((item) => (
+                  <tr key={item.dayNumber}>
+                    <td className="py-2.5 pr-3 font-medium text-foreground">
+                      Day {item.dayNumber} ({item.date})
+                    </td>
+                    <td className="py-2.5 pr-3 text-muted-foreground">
+                      {formatCurrency(item.dailyAccommodationShare, livePreview.currency)}
+                    </td>
+                    <td className="py-2.5 pr-3 text-muted-foreground">
+                      {formatCurrency(item.dailyFoodShare, livePreview.currency)}
+                    </td>
+                    <td className="py-2.5 pr-3 text-muted-foreground">
+                      {formatCurrency(item.dailyTransportShare, livePreview.currency)}
+                    </td>
+                    <td className="py-2.5 pr-3 text-muted-foreground">
+                      {formatCurrency(item.scheduledActivitiesCost, livePreview.currency)}
+                    </td>
+                    <td className="py-2.5 text-right font-semibold text-foreground">
+                      {formatCurrency(item.estimatedDayTotal, livePreview.currency)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* Transparency & Exclusions */}
       <Card>

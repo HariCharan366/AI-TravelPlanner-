@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { assertTripOwnership, requireApiUser } from "@/lib/auth/guards";
-import { activityInputSchema } from "@/lib/validation/trip";
-import { getPlaceDetails } from "@/lib/google/places";
+import { activityInputSchema, type ActivitySourceType } from "@/lib/validation/trip";
 
 export async function POST(
   request: NextRequest,
@@ -35,25 +34,8 @@ export async function POST(
     return NextResponse.json({ error: "Selected day not found on this trip." }, { status: 404 });
   }
 
-  let verifiedPlaceId: string | null = null;
-  let isVerifiedPlace = false;
-  let resolvedTitle = data.title;
-  let sourceType: "GOOGLE_PLACE" | "USER_CUSTOM" = "USER_CUSTOM";
-  let placeRecord = null;
-
-  if (data.googlePlaceId) {
-    try {
-      placeRecord = await getPlaceDetails(data.googlePlaceId);
-      verifiedPlaceId = placeRecord.placeId;
-      isVerifiedPlace = true;
-      sourceType = "GOOGLE_PLACE";
-      resolvedTitle = data.title || placeRecord.name;
-    } catch {
-      verifiedPlaceId = data.googlePlaceId;
-      isVerifiedPlace = false;
-      sourceType = "USER_CUSTOM";
-    }
-  }
+  const isCuratedRef = Boolean(data.googlePlaceId?.startsWith("curated"));
+  const sourceType: ActivitySourceType = isCuratedRef ? "CURATED_GUIDE" : "USER_CUSTOM";
 
   const nextOrder =
     day.activities.reduce((max, act) => Math.max(max, act.orderIndex), -1) + 1;
@@ -64,16 +46,16 @@ export async function POST(
       orderIndex: nextOrder,
       period: data.period,
       category: data.category,
-      title: resolvedTitle,
+      title: data.title,
       description: data.description || null,
       startTime: data.startTime,
       endTime: data.endTime,
       durationMinutes: data.durationMinutes,
       estimatedCost: data.estimatedCost,
       costBasis: data.costBasis || "User-added estimate",
-      googlePlaceId: verifiedPlaceId,
+      googlePlaceId: data.googlePlaceId ?? null,
       sourceType,
-      isVerifiedPlace,
+      isVerifiedPlace: isCuratedRef,
       cuisineType: data.cuisineType || null,
       userNotes: data.userNotes || null,
     },
@@ -86,7 +68,6 @@ export async function POST(
         ...created,
         estimatedCost: Number(created.estimatedCost),
       },
-      place: placeRecord,
     },
     { status: 201 }
   );

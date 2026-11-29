@@ -17,14 +17,17 @@ export const TRAVEL_INTERESTS = [
 ] as const;
 
 export const TRAVEL_STYLES = ["BUDGET", "MODERATE", "LUXURY"] as const;
+
 export const EXPENSE_CATEGORIES = [
   "ACCOMMODATION",
-  "FOOD",
   "LOCAL_TRANSPORT",
+  "FOOD",
+  "ATTRACTIONS",
   "ACTIVITIES",
   "SHOPPING",
   "MISCELLANEOUS",
 ] as const;
+
 export const ACTIVITY_PERIODS = ["MORNING", "AFTERNOON", "EVENING"] as const;
 export const ACTIVITY_CATEGORIES = [
   "ATTRACTION",
@@ -34,6 +37,13 @@ export const ACTIVITY_CATEGORIES = [
   "OTHER",
 ] as const;
 
+export const ACTIVITY_SOURCE_TYPES = [
+  "CURATED_GUIDE",
+  "GOOGLE_PLACE",
+  "UNVERIFIED_SUGGESTION",
+  "USER_CUSTOM",
+] as const;
+
 const currencyCodes = SUPPORTED_CURRENCIES.map((c) => c.code) as [string, ...string[]];
 
 export const createTripSchema = z
@@ -41,13 +51,14 @@ export const createTripSchema = z
     destinationName: z
       .string()
       .trim()
-      .min(2, "Please select a valid destination.")
+      .min(2, "Please enter or select a valid destination (at least 2 characters).")
       .max(200, "Destination name is too long."),
     destinationPlaceId: z
       .string()
       .trim()
-      .min(5, "Please choose a verified destination from the autocomplete list.")
-      .max(255),
+      .max(255)
+      .optional()
+      .default(""),
     originName: z.string().trim().max(200).optional().or(z.literal("")),
     originPlaceId: z.string().trim().max(255).optional().or(z.literal("")),
     departureDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Select a valid departure date."),
@@ -60,7 +71,7 @@ export const createTripSchema = z
     totalBudget: z.coerce
       .number()
       .positive("Budget must be greater than zero.")
-      .max(10_000_000, "Budget exceeds supported limit."),
+      .max(50_000_000, "Budget exceeds supported limit."),
     currency: z.enum(currencyCodes).default("INR"),
     travelStyle: z.enum(TRAVEL_STYLES).default("MODERATE"),
     interests: z
@@ -96,11 +107,21 @@ export const createTripSchema = z
     }
   });
 
+export const destinationRecommendSchema = z.object({
+  totalBudget: z.coerce.number().positive("Enter a budget greater than zero.").max(50_000_000),
+  currency: z.enum(currencyCodes).default("INR"),
+  durationDays: z.coerce.number().int().min(1).max(21).default(3),
+  travellersCount: z.coerce.number().int().min(1).max(20).default(2),
+  travelStyle: z.enum(TRAVEL_STYLES).default("MODERATE"),
+  interests: z.array(z.enum(TRAVEL_INTERESTS)).max(12).default(["Culture"]),
+  additionalPreferences: z.string().trim().max(500).optional().default(""),
+});
+
 export const updateTripMetadataSchema = z
   .object({
     title: z.string().trim().min(2).max(160).optional(),
     travellersCount: z.coerce.number().int().min(1).max(20).optional(),
-    totalBudget: z.coerce.number().positive().max(10_000_000).optional(),
+    totalBudget: z.coerce.number().positive().max(50_000_000).optional(),
     travelStyle: z.enum(TRAVEL_STYLES).optional(),
     additionalPreferences: z.string().trim().max(1000).optional(),
     status: z.enum(["DRAFT", "GENERATED", "SAVED", "ARCHIVED"]).optional(),
@@ -122,7 +143,7 @@ export const activityInputSchema = z.object({
     .string()
     .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use 24-hour HH:MM format (e.g., 11:30)."),
   durationMinutes: z.coerce.number().int().min(10).max(720),
-  estimatedCost: z.coerce.number().min(0).max(1_000_000).default(0),
+  estimatedCost: z.coerce.number().min(0).max(5_000_000).default(0),
   costBasis: z.string().trim().max(240).optional().default(""),
   googlePlaceId: z.string().trim().max(255).optional().nullable(),
   cuisineType: z.string().trim().max(80).optional().nullable(),
@@ -144,12 +165,12 @@ export const updateExpensesSchema = z.object({
     .array(
       z.object({
         category: z.enum(EXPENSE_CATEGORIES),
-        userEditedAmount: z.coerce.number().min(0).max(10_000_000),
+        userEditedAmount: z.coerce.number().min(0).max(50_000_000),
         notes: z.string().trim().max(300).optional().nullable(),
       })
     )
     .min(1)
-    .max(6),
+    .max(7),
 });
 
 export const regenerateDaySchema = z.object({
@@ -170,12 +191,12 @@ export const regenerateDaySchema = z.object({
             startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
             endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
             durationMinutes: z.number().int().min(10).max(720),
-            estimatedCost: z.number().min(0).max(1_000_000),
+            estimatedCost: z.number().min(0).max(5_000_000),
             costBasis: z.string().trim().max(240).optional().default(""),
             travelMinutesFromPrev: z.number().int().min(0).max(600).nullable().optional(),
             travelDistanceMeters: z.number().int().min(0).max(500_000).nullable().optional(),
             googlePlaceId: z.string().trim().max(255).nullable().optional(),
-            sourceType: z.enum(["GOOGLE_PLACE", "UNVERIFIED_SUGGESTION", "USER_CUSTOM"]),
+            sourceType: z.enum(ACTIVITY_SOURCE_TYPES),
             isVerifiedPlace: z.boolean(),
             cuisineType: z.string().trim().max(80).nullable().optional(),
           })
@@ -204,7 +225,9 @@ export const assistantQuestionSchema = z.object({
 });
 
 export type CreateTripInput = z.infer<typeof createTripSchema>;
+export type DestinationRecommendInput = z.infer<typeof destinationRecommendSchema>;
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
 export type TravelStyle = (typeof TRAVEL_STYLES)[number];
 export type ActivityPeriod = (typeof ACTIVITY_PERIODS)[number];
 export type ActivityCategory = (typeof ACTIVITY_CATEGORIES)[number];
+export type ActivitySourceType = (typeof ACTIVITY_SOURCE_TYPES)[number];

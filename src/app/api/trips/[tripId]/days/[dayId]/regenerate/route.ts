@@ -3,13 +3,10 @@ import { prisma } from "@/lib/prisma";
 import { assertTripOwnership, requireApiUser } from "@/lib/auth/guards";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { regenerateDaySchema } from "@/lib/validation/trip";
-import { gatherDestinationCandidates } from "@/lib/ai/trip-generator";
-import { buildDayRegenerationPrompts, TRIP_GENERATION_PROMPT_VERSION } from "@/lib/ai/prompts";
-import { parseStructuredWithOpenAI, OpenAiIntegrationError } from "@/lib/ai/openai";
-import { aiRegeneratedDaySchema, groundAndValidateDay } from "@/lib/ai/schemas";
-import { GoogleIntegrationError } from "@/lib/google/places";
-import { computeRouteBetweenCoords } from "@/lib/google/routes";
-import { calculateBudgetSummary } from "@/lib/budget/calculator";
+import {
+  generateSingleDayPreview,
+  INTERNAL_PLANNER_VERSION,
+} from "@/lib/planner/generator";
 
 export async function POST(
   request: NextRequest,
@@ -26,12 +23,12 @@ export async function POST(
 
   const rate = checkRateLimit({
     key: `day-regen:${auth.user.id}`,
-    limit: 20,
+    limit: 30,
     windowMs: 15 * 60 * 1000,
   });
   if (!rate.allowed) {
     return NextResponse.json(
-      { error: "Day regeneration rate limit exceeded. Please wait briefly." },
+      { error: "Too many day refreshes briefly. Please pause a moment." },
       { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } }
     );
   }
@@ -52,7 +49,6 @@ export async function POST(
         orderBy: { dayNumber: "asc" },
         include: { activities: { orderBy: { orderIndex: "asc" } } },
       },
-      expenses: true,
     },
   });
   if (!trip) {
@@ -64,7 +60,7 @@ export async function POST(
     return NextResponse.json({ error: "Selected day not found." }, { status: 404 });
   }
 
-  // Apply pre-reviewed proposed day directly without calling OpenAI again
+  // Apply pre-reviewed proposed day directly
   if (parsed.data.mode === "apply" && parsed.data.proposedDay) {
     const proposed = parsed.data.proposedDay;
     const updatedDay = await prisma.$transaction(async (tx) => {
@@ -90,8 +86,8 @@ export async function POST(
           durationMinutes: act.durationMinutes,
           estimatedCost: act.estimatedCost,
           costBasis: act.costBasis || null,
-          travelMinutesFromPrev: act.travelMinutesFromPrev ?? null,
-          travelDistanceMeters: act.travelDistanceMeters ?? null,
+          travelMinutesFromPrev: null,
+          travelDistanceMeters: null,
           googlePlaceId: act.googlePlaceId ?? null,
           sourceType: act.sourceType,
           isVerifiedPlace: act.isVerifiedPlace,
@@ -122,116 +118,38 @@ export async function POST(
 
   const startedAt = Date.now();
   try {
-    const existingUsedPlaceIds = trip.days
+    const existingUsedRefs = trip.days
       .filter((d) => d.id !== targetDay.id)
       .flatMap((d) =>
         d.activities.map((a) => a.googlePlaceId).filter((id): id is string => Boolean(id))
       );
 
-    const budgetSummary = calculateBudgetSummary({
-      totalBudget: Number(trip.totalBudget),
-      travellersCount: trip.travellersCount,
-      currency: trip.currency,
-      expenses: trip.expenses.map((e) => ({
-        category: e.category,
-        estimatedAmount: Number(e.estimatedAmount),
-        userEditedAmount: e.userEditedAmount !== null ? Number(e.userEditedAmount) : null,
-        isUserOverride: e.isUserOverride,
-      })),
-    });
-
-    const candidates = await gatherDestinationCandidates({
+    const regenerated = generateSingleDayPreview({
       destinationName: trip.destinationName,
       destinationPlaceId: trip.destinationPlaceId,
-      interests: trip.interests,
-      travelStyle: trip.travelStyle,
-      additionalPreferences: `${trip.additionalPreferences ?? ""} ${parsed.data.focusNote ?? ""}`.trim(),
-    });
-
-    const usedSet = new Set(existingUsedPlaceIds);
-    const freshCandidates = [
-      ...candidates.attractions,
-      ...candidates.restaurants,
-      ...candidates.lodging,
-    ].filter((c) => !usedSet.has(c.placeId));
-
-    const promptCandidates =
-      freshCandidates.length >= 4
-        ? freshCandidates
-        : [...candidates.attractions, ...candidates.restaurants, ...candidates.lodging];
-
-    const { systemPrompt, userPrompt } = buildDayRegenerationPrompts({
-      destinationName: candidates.destinationPlace.name,
       dayNumber: targetDay.dayNumber,
-      date: targetDay.date.toISOString().slice(0, 10),
+      date: targetDay.date,
       travellersCount: trip.travellersCount,
-      remainingBudget: Math.max(0, budgetSummary.remainingBudget),
       currency: trip.currency,
       travelStyle: trip.travelStyle,
       interests: trip.interests,
-      existingUsedPlaceIds,
+      existingUsedRefs,
       focusNote: parsed.data.focusNote || "",
-      candidates: promptCandidates,
     });
-
-    const { data: regenerated, model } = await parseStructuredWithOpenAI({
-      schema: aiRegeneratedDaySchema,
-      schemaName: "travelmate_day_regeneration",
-      systemPrompt,
-      userPrompt,
-    });
-
-    const grounded = groundAndValidateDay({
-      aiDay: regenerated.day,
-      expectedDayNumber: targetDay.dayNumber,
-      date: targetDay.date,
-      placesById: candidates.placesById,
-    });
-
-    let routesCount = 0;
-    for (let i = 1; i < grounded.day.activities.length; i++) {
-      const prev = grounded.day.activities[i - 1]!;
-      const curr = grounded.day.activities[i]!;
-      const prevPlace = prev.googlePlaceId ? candidates.placesById[prev.googlePlaceId] : undefined;
-      const currPlace = curr.googlePlaceId ? candidates.placesById[curr.googlePlaceId] : undefined;
-      if (
-        prevPlace?.lat !== null &&
-        prevPlace?.lat !== undefined &&
-        prevPlace?.lng !== null &&
-        prevPlace?.lng !== undefined &&
-        currPlace?.lat !== null &&
-        currPlace?.lat !== undefined &&
-        currPlace?.lng !== null &&
-        currPlace?.lng !== undefined
-      ) {
-        const route = await computeRouteBetweenCoords({
-          origin: { lat: prevPlace.lat, lng: prevPlace.lng },
-          destination: { lat: currPlace.lat, lng: currPlace.lng },
-          travelMode: trip.travelStyle === "LUXURY" ? "DRIVE" : "TRANSIT",
-        });
-        if (route) {
-          curr.travelMinutesFromPrev = route.durationMinutes;
-          curr.travelDistanceMeters = route.distanceMeters;
-          routesCount += 1;
-        }
-      }
-    }
-
-    const warnings = [...candidates.warnings, ...grounded.warnings, ...regenerated.warnings];
 
     await prisma.tripGenerationMetadata.create({
       data: {
         tripId: trip.id,
         generationType: "DAY_REGENERATION",
-        model,
-        promptVersion: TRIP_GENERATION_PROMPT_VERSION,
-        placesRetrievedCount: Object.keys(candidates.placesById).length,
-        verifiedActivitiesCount: grounded.verifiedCount,
-        unverifiedActivitiesCount: grounded.unverifiedCount,
-        routesComputedCount: routesCount,
-        warnings,
+        model: INTERNAL_PLANNER_VERSION,
+        promptVersion: "static-rule-v2",
+        placesRetrievedCount: regenerated.verifiedCount,
+        verifiedActivitiesCount: regenerated.verifiedCount,
+        unverifiedActivitiesCount: regenerated.unverifiedCount,
+        routesComputedCount: 0,
+        warnings: regenerated.warnings,
         latencyMs: Date.now() - startedAt,
-        status: warnings.length > 0 ? "PARTIAL" : "SUCCESS",
+        status: regenerated.warnings.length > 0 ? "PARTIAL" : "SUCCESS",
       },
     });
 
@@ -239,10 +157,17 @@ export async function POST(
       id: targetDay.id,
       dayNumber: targetDay.dayNumber,
       date: targetDay.date.toISOString().slice(0, 10),
-      title: grounded.day.title,
-      summary: grounded.day.summary,
-      practicalTip: grounded.day.practicalTip,
-      activities: grounded.day.activities,
+      title: regenerated.day.title,
+      summary: regenerated.day.summary,
+      practicalTip: regenerated.day.practicalTip,
+      activities: regenerated.day.activities.map((a, idx) => ({
+        ...a,
+        id: `preview-${idx}`,
+        dayId: targetDay.id,
+        travelMinutesFromPrev: null,
+        travelDistanceMeters: null,
+        userNotes: null,
+      })),
     };
 
     if (parsed.data.mode === "apply") {
@@ -257,7 +182,7 @@ export async function POST(
           },
         });
         await tx.itineraryActivity.createMany({
-          data: previewDay.activities.map((act, idx) => ({
+          data: regenerated.day.activities.map((act, idx) => ({
             dayId: targetDay.id,
             orderIndex: idx,
             period: act.period,
@@ -269,8 +194,8 @@ export async function POST(
             durationMinutes: act.durationMinutes,
             estimatedCost: act.estimatedCost,
             costBasis: act.costBasis,
-            travelMinutesFromPrev: act.travelMinutesFromPrev,
-            travelDistanceMeters: act.travelDistanceMeters,
+            travelMinutesFromPrev: null,
+            travelDistanceMeters: null,
             googlePlaceId: act.googlePlaceId,
             sourceType: act.sourceType,
             isVerifiedPlace: act.isVerifiedPlace,
@@ -296,7 +221,7 @@ export async function POST(
               })),
             }
           : null,
-        warnings,
+        warnings: regenerated.warnings,
       });
     }
 
@@ -304,16 +229,12 @@ export async function POST(
       ok: true,
       applied: false,
       previewDay,
-      warnings,
-      placesById: candidates.placesById,
+      warnings: regenerated.warnings,
     });
   } catch (err) {
-    if (err instanceof GoogleIntegrationError || err instanceof OpenAiIntegrationError) {
-      return NextResponse.json({ error: err.message, code: err.code }, { status: err.statusCode });
-    }
     console.error("Day regeneration error:", err);
     return NextResponse.json(
-      { error: "Unable to regenerate this day right now. Your saved day remains unchanged." },
+      { error: "Unable to refresh this day right now. Your saved day remains unchanged." },
       { status: 500 }
     );
   }

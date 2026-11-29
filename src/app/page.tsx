@@ -5,11 +5,11 @@ import {
   CalendarDays,
   CheckCircle2,
   Compass,
+  Download,
   DollarSign,
-  Map as MapIcon,
+  Navigation,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/session";
 import { PublicNavbar } from "@/components/layout/public-navbar";
@@ -24,60 +24,60 @@ export const dynamic = "force-dynamic";
 const HOW_IT_WORKS = [
   {
     step: "01",
-    title: "Define your trip parameters",
+    title: "Choose or discover your destination",
     description:
-      "Search a verified destination, choose departure and return dates, enter your traveller count, set your total budget and currency, and pick your interests.",
+      "Search curated destination guides, type any city worldwide, or request instant free destination recommendations ranked by your budget, days, travellers, and interests.",
   },
   {
     step: "02",
-    title: "Ground in real-world places",
+    title: "Generate transparent day-wise plans",
     description:
-      "Before AI schedules anything, our backend queries Google Places API for real attractions, restaurants, addresses, opening hours, and route travel times.",
+      "Our internal planning engine organizes non-overlapping morning, afternoon, and evening activities, regional food categories, and a 7-category budget breakdown without fabricating venues.",
   },
   {
     step: "03",
-    title: "Review, edit, map, and save",
+    title: "Navigate, edit, export PDF, and save",
     description:
-      "Inspect your itinerary alongside interactive Google Maps, adjust category expense estimates, regenerate individual days, and save permanently to your account.",
+      "Open stops directly in standard Google Maps for live directions, customize expenses, export a full PDF itinerary, share plans, and keep trips saved permanently.",
   },
 ];
 
 const FEATURE_HIGHLIGHTS = [
   {
     icon: ShieldCheck,
-    title: "Verified Place Grounding",
+    title: "100% Free & Honest Data",
     description:
-      "Attractions and restaurants are tied to retrieved Google Place IDs. Any unverified suggestion is explicitly labeled rather than disguised as fact.",
+      "No paid APIs, subscriptions, or paywalls. Curated landmarks are separated clearly from general suggestions, and live hours or menus are verified directly in Google Maps.",
   },
   {
     icon: CalendarDays,
-    title: "Realistic Day Pacing",
+    title: "Balanced Day-Wise Schedules",
     description:
-      "Schedules organize morning, afternoon, and evening blocks with non-overlapping times, meal breaks, and route-aware transitions.",
+      "Every day includes structured morning, afternoon, and evening blocks with non-overlapping times, meal category guidance, and zero duplicate attractions.",
   },
   {
     icon: DollarSign,
-    title: "Transparent Budget Breakdown",
+    title: "7-Category Budget Calculator",
     description:
-      "View category estimates across lodging, food, transit, activities, shopping, and buffer—edit any estimate and catch over-budget plans immediately.",
+      "Calculates Accommodation, Transportation, Food, Attractions, Activities, Shopping, and Miscellaneous estimates—plus daily budgets, per-person totals, and overrun alerts.",
   },
   {
-    icon: MapIcon,
-    title: "Interactive Google Maps",
+    icon: Navigation,
+    title: "Free Google Maps Links",
     description:
-      "Filter markers by day, inspect verified place details, open directions in Google Maps, and fall back cleanly to list mode if maps cannot load.",
+      "Launch standard Google Maps search and turn-by-turn directions from your starting location or previous stop with zero API key requirements.",
   },
   {
     icon: RefreshCw,
-    title: "Single-Day Regeneration",
+    title: "Single-Day Refresh & Full Editing",
     description:
-      "Preview and apply an alternative plan for a single day without losing edits you made on the rest of your itinerary.",
+      "Add custom stops, reorder activities, save personal notes, or preview an alternative single day while keeping all other days intact.",
   },
   {
-    icon: Sparkles,
-    title: "Read-Only AI Travel Assistant",
+    icon: Download,
+    title: "Free PDF Export & Sharing",
     description:
-      "Ask questions about pacing, restaurant alternatives, or packing using your saved trip as context without unsolicited edits.",
+      "Download a clean multi-section PDF itinerary—including daily schedules and budget breakdowns—or share via browser Share / copy summary.",
   },
 ];
 
@@ -95,17 +95,17 @@ export default async function HomePage() {
             <div className="space-y-6 lg:col-span-6">
               <Badge variant="outline" className="px-3 py-1 text-xs font-medium">
                 <Compass className="mr-1 h-3.5 w-3.5 text-primary" />
-                Built for Real-World Trip Planning
+                100% Free Forever · No Subscriptions or Paid API Keys
               </Badge>
 
               <h1 className="text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl lg:leading-[1.12]">
-                Plan realistic trips backed by real places, transparent budgets, and interactive maps.
+                Plan realistic trips with free smart recommendations, transparent budgets, and Maps links.
               </h1>
 
               <p className="max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-                TravelMate AI combines structured AI itinerary planning with Google Places location
-                data so you can build day-by-day travel schedules, track category spending, edit
-                every stop, and keep your trips saved across sessions.
+                TravelMate AI combines curated static destination guides, a complete 7-category
+                budget calculator, standard Google Maps directions links, and free PDF exports—so
+                every traveller gets every feature with zero paywalls.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -128,15 +128,15 @@ export default async function HomePage() {
               <div className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-3">
                 <div className="flex items-center gap-2 text-xs font-medium text-slate-700">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
-                  Real Google Place IDs
+                  All features free to everyone
                 </div>
                 <div className="flex items-center gap-2 text-xs font-medium text-slate-700">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
-                  Editable budget estimates
+                  7-category budget calculator
                 </div>
                 <div className="flex items-center gap-2 text-xs font-medium text-slate-700">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
-                  Saved in PostgreSQL
+                  Instant PDF export &amp; DB save
                 </div>
               </div>
             </div>
@@ -156,10 +156,10 @@ export default async function HomePage() {
                 <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border bg-card px-5 py-4">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-                      Structured Workspace
+                      Complete Free Workspace
                     </p>
                     <p className="text-sm font-medium text-foreground">
-                      Day-by-day schedule + Map Pins + Budget Controls
+                      Day-by-day schedule + Google Maps Links + PDF Export
                     </p>
                   </div>
                   <Button size="sm" variant="outline" asChild>
@@ -178,11 +178,12 @@ export default async function HomePage() {
               Workflow
             </p>
             <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
-              How TravelMate AI builds trustworthy itineraries
+              How TravelMate AI builds transparent, free itineraries
             </h2>
             <p className="mt-3 text-base text-muted-foreground">
-              Instead of asking an AI model to invent restaurant names or coordinates from memory,
-              TravelMate AI retrieves real place candidates first and validates every scheduled output.
+              Instead of guessing prices or fabricating restaurant names from an opaque external API,
+              TravelMate AI pairs curated public landmark data with clear planning estimates and
+              direct Google Maps navigation links.
             </p>
           </div>
 
@@ -213,7 +214,7 @@ export default async function HomePage() {
                 Capabilities
               </p>
               <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
-                Built for desktop planning depth without sacrificing clarity
+                Built for desktop planning depth and responsive mobile browsing
               </h2>
             </div>
 
@@ -247,9 +248,8 @@ export default async function HomePage() {
                 Sample generated itinerary: Kyoto, Japan (2-Day Preview)
               </h2>
               <p className="text-base text-muted-foreground">
-                Explore how TravelMate AI structures daily periods, walking transitions, and map
-                locations. Live trips generated inside your account fetch real-time Google Places
-                details, opening hours, and route estimates.
+                Explore how TravelMate AI structures daily periods, non-overlapping times, and
+                external Google Maps search and directions links without requiring paid APIs.
               </p>
             </div>
             <div className="lg:col-span-5">
@@ -277,11 +277,11 @@ export default async function HomePage() {
           <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-8 px-6 py-16 lg:flex-row lg:items-center lg:px-8">
             <div className="max-w-2xl space-y-3">
               <h2 className="text-3xl font-bold tracking-tight">
-                Ready to structure your next trip with verified clarity?
+                Ready to plan your next trip completely free?
               </h2>
               <p className="text-base text-slate-300">
-                Create a free account to generate, edit, map, and save personalized itineraries
-                across your devices.
+                Create a free account to discover matching destinations, customize schedules and
+                7-category budgets, export PDFs, and save trips across sessions.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">

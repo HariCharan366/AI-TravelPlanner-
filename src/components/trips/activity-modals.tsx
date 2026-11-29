@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, MapPin, RefreshCw, Search, Sparkles, Check } from "lucide-react";
+import { Check, Loader2, RefreshCw, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,7 +23,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import type { VerifiedPlaceRecord } from "@/lib/google/places";
 import {
   ACTIVITY_CATEGORIES,
   ACTIVITY_PERIODS,
@@ -47,7 +46,7 @@ export function ActivityEditorDialog({
   dayId: string;
   destinationName: string;
   initialActivity: TripActivityItem | null;
-  onSaved: (activity: TripActivityItem, place?: VerifiedPlaceRecord | null) => void;
+  onSaved: (activity: TripActivityItem) => void;
 }) {
   const isEditing = Boolean(initialActivity);
 
@@ -67,38 +66,7 @@ export function ActivityEditorDialog({
   const [costBasis, setCostBasis] = useState(initialActivity?.costBasis ?? "");
   const [description, setDescription] = useState(initialActivity?.description ?? "");
   const [userNotes, setUserNotes] = useState(initialActivity?.userNotes ?? "");
-  const [googlePlaceId, setGooglePlaceId] = useState<string | null>(
-    initialActivity?.googlePlaceId ?? null
-  );
-
-  // Optional Google Place search when adding a new activity
-  const [placeSearchQuery, setPlaceSearchQuery] = useState("");
-  const [placeResults, setPlaceResults] = useState<VerifiedPlaceRecord[]>([]);
-  const [searchingPlaces, setSearchingPlaces] = useState(false);
   const [saving, setSaving] = useState(false);
-
-  async function handleSearchPlaces() {
-    const q = placeSearchQuery.trim();
-    if (q.length < 2) return;
-    setSearchingPlaces(true);
-    try {
-      const res = await fetch("/api/places/search", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: `${q} in ${destinationName}` }),
-      });
-      const json = (await res.json()) as { places?: VerifiedPlaceRecord[]; error?: string };
-      if (!res.ok) {
-        toast.error(json.error ?? "Google Places search is unavailable.");
-        return;
-      }
-      setPlaceResults(json.places ?? []);
-    } catch {
-      toast.error("Network error while searching places.");
-    } finally {
-      setSearchingPlaces(false);
-    }
-  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -115,7 +83,7 @@ export function ActivityEditorDialog({
         durationMinutes: Number(durationMinutes) || 60,
         estimatedCost: Number(estimatedCost) || 0,
         costBasis,
-        googlePlaceId,
+        googlePlaceId: initialActivity?.googlePlaceId ?? null,
         userNotes,
       };
 
@@ -132,7 +100,6 @@ export function ActivityEditorDialog({
       const json = (await res.json()) as {
         ok?: boolean;
         activity?: TripActivityItem;
-        place?: VerifiedPlaceRecord | null;
         error?: string;
       };
 
@@ -142,7 +109,7 @@ export function ActivityEditorDialog({
       }
 
       toast.success(isEditing ? "Activity updated." : "Activity added to itinerary.");
-      onSaved(json.activity, json.place);
+      onSaved(json.activity);
       onOpenChange(false);
     } catch {
       toast.error("Network error while saving activity.");
@@ -155,70 +122,13 @@ export function ActivityEditorDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{isEditing ? "Edit Activity" : "Add Place or Activity"}</DialogTitle>
+          <DialogTitle>{isEditing ? "Edit Activity" : "Add Custom Stop or Activity"}</DialogTitle>
           <DialogDescription>
             {isEditing
               ? "Adjust activity timing, cost estimate, or personal notes."
-              : "Search Google Places to add a verified venue, or enter a custom stop."}
+              : `Add an attraction, meal category, or transit step for your ${destinationName} trip.`}
           </DialogDescription>
         </DialogHeader>
-
-        {!isEditing ? (
-          <div className="space-y-2 rounded-lg border border-border bg-secondary/40 p-3">
-            <Label htmlFor="place-search-add">Find Verified Place in {destinationName}</Label>
-            <div className="flex gap-2">
-              <Input
-                id="place-search-add"
-                value={placeSearchQuery}
-                onChange={(e) => setPlaceSearchQuery(e.target.value)}
-                placeholder="Search museum, cafe, park..."
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleSearchPlaces}
-                disabled={searchingPlaces}
-              >
-                {searchingPlaces ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Search className="h-4 w-4" />
-                )}
-                Search
-              </Button>
-            </div>
-            {placeResults.length > 0 ? (
-              <div className="max-h-40 space-y-1 overflow-y-auto pt-1">
-                {placeResults.map((place) => (
-                  <button
-                    key={place.placeId}
-                    type="button"
-                    onClick={() => {
-                      setTitle(place.name);
-                      setGooglePlaceId(place.placeId);
-                      setCategory(
-                        place.primaryType?.includes("restaurant") ||
-                          place.primaryType?.includes("cafe")
-                          ? "RESTAURANT"
-                          : "ATTRACTION"
-                      );
-                      setPlaceResults([]);
-                    }}
-                    className="flex w-full cursor-pointer items-start gap-2 rounded-md border border-border bg-card p-2 text-left text-xs hover:bg-secondary"
-                  >
-                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-                    <div>
-                      <p className="font-semibold text-foreground">{place.name}</p>
-                      {place.formattedAddress ? (
-                        <p className="text-muted-foreground">{place.formattedAddress}</p>
-                      ) : null}
-                    </div>
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
@@ -227,6 +137,7 @@ export function ActivityEditorDialog({
               id="act-title"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. City Museum Visit or Local Cafe Break"
               required
             />
           </div>
@@ -377,13 +288,12 @@ export function RegenerateDayDialog({
   onOpenChange: (open: boolean) => void;
   tripId: string;
   day: TripDayItem;
-  onApplied: (updatedDay: TripDayItem, newPlaces?: Record<string, VerifiedPlaceRecord>) => void;
+  onApplied: (updatedDay: TripDayItem) => void;
 }) {
   const [focusNote, setFocusNote] = useState("");
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [applying, setApplying] = useState(false);
   const [previewDay, setPreviewDay] = useState<TripDayItem | null>(null);
-  const [previewPlaces, setPreviewPlaces] = useState<Record<string, VerifiedPlaceRecord>>({});
   const [warnings, setWarnings] = useState<string[]>([]);
 
   async function handleGeneratePreview() {
@@ -398,7 +308,6 @@ export function RegenerateDayDialog({
       const json = (await res.json()) as {
         previewDay?: TripDayItem;
         warnings?: string[];
-        placesById?: Record<string, VerifiedPlaceRecord>;
         error?: string;
       };
       if (!res.ok || !json.previewDay) {
@@ -407,7 +316,6 @@ export function RegenerateDayDialog({
       }
       setPreviewDay(json.previewDay);
       setWarnings(json.warnings ?? []);
-      setPreviewPlaces(json.placesById ?? {});
     } catch {
       toast.error("Network error while regenerating day.");
     } finally {
@@ -439,8 +347,6 @@ export function RegenerateDayDialog({
               durationMinutes: a.durationMinutes,
               estimatedCost: a.estimatedCost,
               costBasis: a.costBasis ?? "",
-              travelMinutesFromPrev: a.travelMinutesFromPrev,
-              travelDistanceMeters: a.travelDistanceMeters,
               googlePlaceId: a.googlePlaceId,
               sourceType: a.sourceType,
               isVerifiedPlace: a.isVerifiedPlace,
@@ -458,7 +364,7 @@ export function RegenerateDayDialog({
         return;
       }
       toast.success(`Day ${day.dayNumber} updated. All other days were preserved.`);
-      onApplied(json.day, previewPlaces);
+      onApplied(json.day);
       onOpenChange(false);
     } catch {
       toast.error("Network error while saving replacement day.");
@@ -473,19 +379,19 @@ export function RegenerateDayDialog({
         <DialogHeader>
           <DialogTitle>Regenerate Day {day.dayNumber}</DialogTitle>
           <DialogDescription>
-            Preview a fresh schedule for Day {day.dayNumber} ({day.date}) before applying. All
-            other days in your trip remain completely preserved.
+            Preview an alternative non-duplicated schedule for Day {day.dayNumber} ({day.date}) using
+            TravelMate&apos;s rule-based planner. Other days remain completely preserved.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="regen-focus">What should we adjust for Day {day.dayNumber}?</Label>
+            <Label htmlFor="regen-focus">What focus should Day {day.dayNumber} prioritize?</Label>
             <Textarea
               id="regen-focus"
               value={focusNote}
               onChange={(e) => setFocusNote(e.target.value)}
-              placeholder="e.g. Focus more on waterfront parks and lower-cost food options, less walking..."
+              placeholder="e.g. Avoid expensive entries, relaxed nature walk, vegetarian dining..."
               rows={2}
             />
           </div>
@@ -494,12 +400,12 @@ export function RegenerateDayDialog({
             {loadingPreview ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Generating Preview...
+                Building Alternative...
               </>
             ) : (
               <>
                 <RefreshCw className="h-4 w-4" />
-                {previewDay ? "Generate Another Option" : "Preview Replacement Day"}
+                {previewDay ? "Try Another Combination" : "Preview Replacement Day"}
               </>
             )}
           </Button>
@@ -538,7 +444,7 @@ export function RegenerateDayDialog({
                       <p className="text-muted-foreground">{act.description}</p>
                     </div>
                     <Badge variant={act.isVerifiedPlace ? "verified" : "unverified"}>
-                      {act.isVerifiedPlace ? "Verified Place" : "Unverified"}
+                      {act.isVerifiedPlace ? "Curated Guide" : "Suggestion"}
                     </Badge>
                   </div>
                 ))}

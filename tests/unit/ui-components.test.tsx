@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { CreateTripForm } from "@/components/trips/create-trip-form";
 import { BudgetManager } from "@/components/trips/budget-manager";
-import { GoogleTripMap } from "@/components/trips/google-trip-map";
+import { TripNavigationPanel } from "@/components/trips/trip-navigation-panel";
 import { calculateBudgetSummary } from "@/lib/budget/calculator";
 
-describe("UI Components — CreateTripForm, BudgetManager, GoogleTripMap", () => {
-  it("shows validation error in CreateTripForm when destination is not selected", async () => {
+describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel", () => {
+  it("shows validation error in CreateTripForm when destination is empty and defaults currency to INR", async () => {
     render(
       <CreateTripForm
         defaults={{
@@ -26,20 +26,21 @@ describe("UI Components — CreateTripForm, BudgetManager, GoogleTripMap", () =>
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
-      expect(screen.getByRole("alert")).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent(/enter or select a valid destination/i);
     });
   });
 
-  it("live-recalculates BudgetManager overrun warnings when user edits amounts", () => {
+  it("renders all 7 categories and live-recalculates BudgetManager overrun warnings", () => {
     const summary = calculateBudgetSummary({
       totalBudget: 1000,
       travellersCount: 2,
       currency: "USD",
       expenses: [
-        { category: "ACCOMMODATION", estimatedAmount: 400 },
-        { category: "FOOD", estimatedAmount: 200 },
+        { category: "ACCOMMODATION", estimatedAmount: 350 },
         { category: "LOCAL_TRANSPORT", estimatedAmount: 100 },
-        { category: "ACTIVITIES", estimatedAmount: 100 },
+        { category: "FOOD", estimatedAmount: 200 },
+        { category: "ATTRACTIONS", estimatedAmount: 100 },
+        { category: "ACTIVITIES", estimatedAmount: 50 },
         { category: "SHOPPING", estimatedAmount: 50 },
         { category: "MISCELLANEOUS", estimatedAmount: 50 },
       ],
@@ -50,12 +51,26 @@ describe("UI Components — CreateTripForm, BudgetManager, GoogleTripMap", () =>
         tripId="trip-1"
         travellersCount={2}
         budgetSummary={summary}
+        days={[
+          {
+            dayNumber: 1,
+            id: "d1",
+            date: "2026-12-01",
+            title: "Heritage Day",
+            summary: null,
+            practicalTip: null,
+            activities: [],
+          },
+        ]}
         onBudgetUpdated={vi.fn()}
         onJumpToItinerary={vi.fn()}
       />
     );
 
     expect(screen.getByText(/sit within your stated budget/i)).toBeInTheDocument();
+    expect(screen.getByText("Attractions")).toBeInTheDocument();
+    expect(screen.getByText("Activities")).toBeInTheDocument();
+    expect(screen.getByText(/Estimated Daily Budget Breakdown/i)).toBeInTheDocument();
 
     const accomInput = screen.getByLabelText(/Estimated Amount \(USD\)/i, {
       selector: "#exp-amount-ACCOMMODATION",
@@ -65,24 +80,21 @@ describe("UI Components — CreateTripForm, BudgetManager, GoogleTripMap", () =>
     expect(screen.getByRole("alert")).toHaveTextContent(/exceed your target budget/i);
   });
 
-  it("renders OpenStreetMap fallback when Google browser key is missing and list fallback when coordinates are missing", () => {
-    const { rerender } = render(
-      <GoogleTripMap
+  it("renders free Google Maps search and directions links without API keys", () => {
+    render(
+      <TripNavigationPanel
+        destinationName="Jaipur, Rajasthan, India"
+        originName="Bengaluru, India"
         stops={[
           {
             id: "s1",
             dayNumber: 1,
-            title: "British Museum",
+            title: "Amber Fort",
             category: "ATTRACTION",
-            startTime: "10:00",
-            endTime: "12:00",
-            googlePlaceId: "place-bm",
+            startTime: "09:00",
+            endTime: "11:30",
+            sourceType: "CURATED_GUIDE",
             isVerifiedPlace: true,
-            address: "Great Russell St, London",
-            lat: 51.5194,
-            lng: -0.127,
-            rating: 4.7,
-            googleMapsUri: "https://maps.google.com/?cid=99",
           },
         ]}
         selectedDayNumber="ALL"
@@ -90,49 +102,21 @@ describe("UI Components — CreateTripForm, BudgetManager, GoogleTripMap", () =>
         selectedActivityId={null}
         onSelectActivity={vi.fn()}
         dayNumbers={[1]}
-        browserApiKey={null}
-        mapId={null}
       />
     );
 
-    expect(screen.getByTitle(/OpenStreetMap trip location preview/i)).toBeInTheDocument();
-    expect(screen.getByText("British Museum")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Directions/i })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Open Destination in Google Maps/i })).toHaveAttribute(
+      "href",
+      expect.stringContaining("https://www.google.com/maps/search/")
+    );
+    expect(screen.getByRole("link", { name: /Directions from Bengaluru, India/i })).toHaveAttribute(
       "href",
       expect.stringContaining("https://www.google.com/maps/dir/")
     );
-
-    rerender(
-      <GoogleTripMap
-        stops={[
-          {
-            id: "s2",
-            dayNumber: 1,
-            title: "Custom Unmapped Stop",
-            category: "OTHER",
-            startTime: "14:00",
-            endTime: "15:00",
-            googlePlaceId: null,
-            isVerifiedPlace: false,
-            address: null,
-            lat: null,
-            lng: null,
-            rating: null,
-            googleMapsUri: null,
-          },
-        ]}
-        selectedDayNumber="ALL"
-        onSelectDayNumber={vi.fn()}
-        selectedActivityId={null}
-        onSelectActivity={vi.fn()}
-        dayNumbers={[1]}
-        browserApiKey={null}
-        mapId={null}
-      />
+    expect(screen.getByText("Amber Fort")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Search in Maps/i })).toHaveAttribute(
+      "href",
+      expect.stringContaining("https://www.google.com/maps/search/")
     );
-
-    expect(
-      screen.getByText(/Interactive map unavailable — showing list fallback/i)
-    ).toBeInTheDocument();
   });
 });

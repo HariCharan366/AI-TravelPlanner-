@@ -191,7 +191,8 @@ export function PreferencesForm({
         <CardHeader>
           <CardTitle>Personalization &amp; Travel Preferences</CardTitle>
           <CardDescription>
-            Saved preferences pre-fill new trip forms and guide AI itinerary generation.
+            Saved preferences pre-fill new trip forms and guide destination recommendations and
+            itinerary planning.
           </CardDescription>
         </CardHeader>
         <CardContent>

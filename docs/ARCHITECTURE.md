@@ -1,100 +1,30 @@
-# TravelMate AI — Phase 1 Architecture & Technical Specification
+# TravelMate AI — Free Full-Stack Architecture Specification
 
-## 1. Workspace Assessment
-- Workspace path: `c:\Users\chara\Desktop\2-1\projects\AI Travel Planner`
-- Initial state: Empty directory (greenfield project) targeting `https://github.com/HariCharan366/AI-TravelPlanner-.git`
-- Runtime available locally: Node.js `v24.18.0`, npm `11.16.0`, Git `2.55.0`
-
----
-
-## 2. Technology Stack & Versions
+## 1. Technology Stack
 | Layer | Choice | Notes |
 | --- | --- | --- |
-| Framework | Next.js 16 (App Router), React 19, TypeScript (strict) | Server Components for data-fetching shells; interactive Client Components for trip builder, map, budget editor, and itinerary controls |
-| Styling & UI | Tailwind CSS v4, shadcn/ui conventions, Lucide Icons | Desktop-first SaaS layout, responsive tablet/mobile web breakpoints, no PWA/mobile app artifacts |
-| Validation | Zod v4 | Shared client/server schemas and strict OpenAI Structured Outputs validation |
-| Database & ORM | PostgreSQL + Prisma 7 (`@prisma/adapter-pg` + `pg`) | `prisma.config.ts` datasource setup; normalized relational schema + migrations |
-| Authentication | Custom DB-backed session auth + Argon2id (`@node-rs/argon2`) | HTTP-only `SameSite=Lax` cookies, SHA-256 hashed DB session/verification/reset tokens, rate limiting |
-| AI Integration | OpenAI SDK (`chat.completions.parse` + `zodResponseFormat`) | Server-side only, prompt-injection boundaries, verified Place ID binding |
-| Maps & Location | Google Places API (New), Google Routes API v2, Google Maps JS API (`@googlemaps/js-api-loader`) | Separate server/browser keys, Field Masks, Google Maps Platform ToS compliance |
-| Email | Resend SDK (production) / local console outbox (dev & E2E only) | Transactional verification & password reset emails |
-| Testing | Vitest, React Testing Library, Playwright, ESLint, `tsc --noEmit` | Unit, integration (mocked external APIs + real DB), and full E2E user journey |
+| Framework | Next.js 16 (App Router), React 19, TypeScript (strict) | Server Components for auth/data loading; Client Components for interactive planning, budget edits, and PDF export |
+| Styling & UI | Tailwind CSS v4, Radix UI primitives, Lucide Icons | Responsive website UI across desktop, tablet, and mobile browsers (never a PWA or mobile app) |
+| Validation | Zod v4 | Shared client/server schemas for auth, trips, expenses, activities, and destination recommendations |
+| Database & ORM | PostgreSQL + Prisma 7 (`@prisma/adapter-pg`) | Persistent user accounts, sessions, preferences, trips, 7-category expenses, days, activities, notes, and advisor history |
+| Planner & Recommendations | Internal TypeScript rule engine (`src/lib/planner/*`) | Uses curated static destination dataset (`destinations.ts`), interest/budget scoring (`recommendations.ts`), and non-overlapping daily scheduler (`generator.ts`) |
+| Navigation Links | Standard Google Maps URLs (`src/lib/maps/links.ts`) | Zero API keys, zero Google Cloud billing, zero fabricated live routes or traffic |
+| PDF Export & Sharing | Client-side `jspdf` + Web Share / clipboard fallback | Generates downloadable `.pdf` schedules and shareable text summaries |
+| Authentication | Argon2id (`@node-rs/argon2`) + DB Sessions | Signed HTTP-only `SameSite=Lax` cookies, SHA-256 reset tokens, `src/proxy.ts` CSRF checks, rate limiting |
 
 ---
 
-## 3. System Architecture & Data Flow
-
-```text
-Browser (Next.js App Router Client & Server Components)
-  ├── Public Pages: /, /login, /register, /verify-email, /forgot-password, /reset-password
-  ├── Protected Pages: /dashboard, /trips, /trips/new, /trips/[tripId], /settings
-  └── Maps JS Client: @googlemaps/js-api-loader (NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_API_KEY)
-        │
-        ▼
-Next.js Route Handlers (/api/*) — Zod Input Validation + Session Guards + Rate Limits
-  ├── /api/auth/*        ──► Argon2id + PostgreSQL Session/Token tables + Resend Mailer
-  ├── /api/places/*      ──► Google Places API (New) [Server Key + Field Masks]
-  ├── /api/routes/*      ──► Google Routes API v2 [Server Key + Field Masks]
-  ├── /api/trips/*       ──► Trip Orchestrator:
-  │                           1. Validate form + idempotency key
-  │                           2. Fetch destination details, attractions & restaurants via Google Places (New)
-  │                           3. Call OpenAI Structured Output referencing ONLY retrieved Place IDs
-  │                           4. Validate dates, schedule order, Place ID grounding, and compute Routes durations
-  │                           5. Calculate transparent category budget estimates
-  │                           6. Persist trip, days, activities (storing place_id + user itinerary fields), expenses, metadata
-  └── /api/trips/[id]/assistant ──► Contextual Read-Only AI Assistant grounded in verified trip state
-```
-
-### Google Maps Platform ToS & Accuracy Architecture
-- **Permanent storage**: Only Google `place_id` values (`destinationPlaceId`, `originPlaceId`, `googlePlaceId`) and user-authored/AI-scheduled trip structure (`title`, `description`, `startTime`, `endTime`, `durationMinutes`, `estimatedCost`, `notes`, `sourceType`, `isVerifiedPlace`) are persisted in PostgreSQL.
-- **Live hydration**: Business details from Google Places (official address, coordinates for markers, rating, opening hours, price level) are fetched on demand via Places API (New) using strict `X-Goog-FieldMask` headers and held only in short-lived memory (TTL <= 15 minutes) during active viewing — never archived permanently as a local business directory.
-- **No fabrication**: Every AI-recommended attraction or restaurant must reference a `place_id` returned in the current generation batch; otherwise it is flagged `UNVERIFIED_SUGGESTION` (`isVerifiedPlace = false`) and surfaced transparently to the user. Ratings, hours, and ticket prices are never synthesized when absent.
-
----
-
-## 4. Database Schema Plan (`prisma/schema.prisma`)
-1. `User` — account identity, email, `passwordHash` (Argon2id), `emailVerifiedAt`
-2. `Session` — hashed opaque token, `userId`, `rememberMe`, `expiresAt`, `lastUsedAt`
-3. `EmailVerificationToken` — hashed single-use token, `expiresAt`, `usedAt`
-4. `PasswordResetToken` — hashed single-use token, `expiresAt`, `usedAt`
-5. `UserPreference` — default currency, favourite styles, cuisines, interests, accessibility needs
-6. `Trip` — ownership, `idempotencyKey`, destination name + Place ID, origin name + Place ID, dates, duration, travellers, budget, currency, travel style, interests, preferences, overview, status, tips, excluded expenses
-7. `ItineraryDay` — `tripId`, `dayNumber`, `date`, `title`, `summary`, `practicalTip`
-8. `ItineraryActivity` — `dayId`, `orderIndex`, `period`, `category`, `title`, `description`, `startTime`, `endTime`, `durationMinutes`, `estimatedCost`, `costBasis`, `travelMinutesFromPrev`, `travelDistanceMeters`, `googlePlaceId`, `sourceType`, `isVerifiedPlace`, `cuisineType`, `userNotes`
-9. `TripExpense` — `tripId`, `category` (`ACCOMMODATION`, `FOOD`, `LOCAL_TRANSPORT`, `ACTIVITIES`, `SHOPPING`, `MISCELLANEOUS`), `estimatedAmount`, `userEditedAmount`, `isUserOverride`, `notes`
-10. `TripNote` — user-authored notes attached to a trip
-11. `TripGenerationMetadata` — model, prompt version, verified/unverified counts, route count, warnings, latency, status
-12. `TravelAssistantMessage` — user/assistant conversation history per trip
-
----
-
-## 5. Planned API Endpoints
-- `GET /api/health` — DB connectivity and integration readiness summary (boolean flags only, never exposes secrets)
-- `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`
-- `POST /api/auth/verify-email`, `POST /api/auth/resend-verification`
-- `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `GET /api/auth/session`
+## 2. API Endpoints
+- `GET /api/health` — Database reachability and free service readiness flags
+- `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/session`
+- `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `POST /api/auth/verify-email`, `POST /api/auth/resend-verification`
 - `GET / PATCH /api/user/profile`, `GET / PUT /api/user/preferences`
-- `POST /api/places/autocomplete`, `GET /api/places/details`, `POST /api/places/search`
-- `POST /api/routes/compute`
-- `GET / POST /api/trips`
-- `GET / PATCH / DELETE /api/trips/[tripId]`
-- `POST /api/trips/[tripId]/days/[dayId]/regenerate`
+- `GET /api/destinations/search` — Searches structured destination guides cleanly
+- `POST /api/destinations/recommend` — Scores curated destinations by budget, duration, travellers, style, and interests
+- `GET / POST /api/trips` — Lists user trips and creates new itineraries via internal planner + PostgreSQL transaction
+- `GET / PATCH / DELETE /api/trips/[tripId]` — Ownership-enforced trip CRUD
+- `POST /api/trips/[tripId]/days/[dayId]/regenerate` — Rule-based single-day preview & apply preserving other days
 - `POST /api/trips/[tripId]/activities`, `PATCH / DELETE /api/trips/[tripId]/activities/[activityId]`, `PUT /api/trips/[tripId]/activities/reorder`
-- `PATCH /api/trips/[tripId]/expenses`
+- `PATCH /api/trips/[tripId]/expenses` — Updates any of the 7 budget categories (`ACCOMMODATION`, `LOCAL_TRANSPORT`, `FOOD`, `ATTRACTIONS`, `ACTIVITIES`, `SHOPPING`, `MISCELLANEOUS`)
 - `POST /api/trips/[tripId]/notes`, `DELETE /api/trips/[tripId]/notes/[noteId]`
-- `GET / POST /api/trips/[tripId]/assistant`
-
----
-
-## 6. Environment Variables Required
-- `DATABASE_URL` — PostgreSQL connection string
-- `APP_URL` — Application base URL
-- `SESSION_SECRET` — 32+ char cryptographic secret
-- `OPENAI_API_KEY` — OpenAI server-side key
-- `OPENAI_MODEL` — Structured output model (e.g., `gpt-4o-mini`)
-- `GOOGLE_MAPS_SERVER_API_KEY` — Server-side Google Cloud key (Places API New + Routes API)
-- `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_API_KEY` — Browser-side Google Cloud key (Maps JavaScript API, HTTP-referrer restricted)
-- `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` — Optional Google Cloud Map ID for Advanced Markers
-- `EMAIL_PROVIDER` — `resend` or `console`
-- `RESEND_API_KEY` — Resend API key when `EMAIL_PROVIDER=resend`
-- `EMAIL_FROM` — Verified sender email address
+- `GET / POST /api/trips/[tripId]/assistant` — Read-only rule-based Trip Advisor Q&A grounded in saved trip facts

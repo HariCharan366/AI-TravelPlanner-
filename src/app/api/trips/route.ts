@@ -3,9 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireApiUser } from "@/lib/auth/guards";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { createTripSchema } from "@/lib/validation/trip";
-import { generateAndSaveTrip } from "@/lib/ai/trip-generator";
-import { GoogleIntegrationError } from "@/lib/google/places";
-import { OpenAiIntegrationError } from "@/lib/ai/openai";
+import { generateAndSaveTrip } from "@/lib/planner/generator";
 
 export async function GET() {
   const auth = await requireApiUser();
@@ -44,12 +42,12 @@ export async function POST(request: NextRequest) {
 
   const rate = checkRateLimit({
     key: `trip-gen:${auth.user.id}`,
-    limit: 10,
+    limit: 20,
     windowMs: 10 * 60 * 1000,
   });
   if (!rate.allowed) {
     return NextResponse.json(
-      { error: "Trip generation limit reached temporarily. Please wait a few minutes." },
+      { error: "Too many trip requests briefly. Please wait a minute and try again." },
       { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } }
     );
   }
@@ -81,12 +79,6 @@ export async function POST(request: NextRequest) {
       { status: result.deduplicated ? 200 : 201 }
     );
   } catch (err) {
-    if (err instanceof GoogleIntegrationError || err instanceof OpenAiIntegrationError) {
-      return NextResponse.json(
-        { error: err.message, code: err.code },
-        { status: err.statusCode }
-      );
-    }
     console.error("Trip generation error:", err);
     return NextResponse.json(
       {

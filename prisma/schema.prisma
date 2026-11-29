@@ -34,6 +34,7 @@ enum ActivityCategory {
 }
 
 enum ActivitySourceType {
+  CURATED_GUIDE
   GOOGLE_PLACE
   UNVERIFIED_SUGGESTION
   USER_CUSTOM
@@ -43,6 +44,7 @@ enum ExpenseCategory {
   ACCOMMODATION
   FOOD
   LOCAL_TRANSPORT
+  ATTRACTIONS
   ACTIVITIES
   SHOPPING
   MISCELLANEOUS

@@ -1,5 +1,4 @@
 import { prisma } from "@/lib/prisma";
-import { getIntegrationStatus } from "@/lib/env";
 import { requirePageUser } from "@/lib/auth/guards";
 import { CreateTripForm } from "@/components/trips/create-trip-form";
 import type { TravelStyle } from "@/lib/validation/trip";
@@ -12,22 +11,6 @@ export default async function CreateTripPage() {
     where: { userId: user.id },
   });
 
-  const integrations = getIntegrationStatus();
-  const missingServices: string[] = [];
-  if (!integrations.googlePlacesConfigured) {
-    missingServices.push("GOOGLE_MAPS_SERVER_API_KEY or LOCATION_PROVIDER=osm");
-  }
-  if (!integrations.openAiConfigured) {
-    missingServices.push(
-      "an AI API key (get a 100% free no-card GEMINI_API_KEY at aistudio.google.com, free GROQ_API_KEY at console.groq.com, or OPENAI_API_KEY)"
-    );
-  }
-
-  const integrationNotice =
-    missingServices.length > 0
-      ? `The server environment is currently missing: ${missingServices.join(" and ")}. Add it to .env and restart npm run dev.`
-      : null;
-
   const defaultStyle: TravelStyle = pref?.favouriteStyles[0] ?? "MODERATE";
 
   return (
@@ -37,7 +20,8 @@ export default async function CreateTripPage() {
           Create a New Trip
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Enter your destination, dates, budget, and interests to generate a grounded itinerary.
+          Enter your destination—or get free tailored destination recommendations based on your
+          budget, dates, and interests—to build an editable day-by-day itinerary.
         </p>
       </div>
 
@@ -49,7 +33,6 @@ export default async function CreateTripPage() {
           additionalNotes: pref?.additionalNotes ?? "",
           loginDateIso: user.sessionCreatedAt?.toISOString(),
         }}
-        integrationNotice={integrationNotice}
       />
     </div>
   );

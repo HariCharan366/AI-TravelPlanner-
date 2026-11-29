@@ -26,32 +26,45 @@ describe("Validation schemas and security controls", () => {
     expect(mismatch.success).toBe(false);
   });
 
-  it("rejects trips without a verified destinationPlaceId or with inverted dates", () => {
-    const missingPlace = createTripSchema.safeParse({
-      destinationName: "Paris",
+  it("validates trip destination names, inverted dates, and accepts custom free-text destinations", () => {
+    const emptyDestination = createTripSchema.safeParse({
+      destinationName: "",
       destinationPlaceId: "",
       departureDate: "2026-07-10",
       returnDate: "2026-07-14",
       travellersCount: 2,
       totalBudget: 1500,
-      currency: "EUR",
+      currency: "INR",
       travelStyle: "MODERATE",
       interests: ["Culture"],
     });
-    expect(missingPlace.success).toBe(false);
+    expect(emptyDestination.success).toBe(false);
 
     const badDates = createTripSchema.safeParse({
-      destinationName: "Paris, France",
-      destinationPlaceId: "ChIJD7fiBh9u5kcRYJSMaMOCCwQ",
+      destinationName: "Jaipur, India",
+      destinationPlaceId: "curated:jaipur-india",
       departureDate: "2026-07-14",
       returnDate: "2026-07-10",
       travellersCount: 2,
-      totalBudget: 1500,
-      currency: "EUR",
+      totalBudget: 15000,
+      currency: "INR",
       travelStyle: "MODERATE",
       interests: ["Culture"],
     });
     expect(badDates.success).toBe(false);
+
+    const customFreeDestination = createTripSchema.safeParse({
+      destinationName: "Ooty, Tamil Nadu",
+      destinationPlaceId: "",
+      departureDate: "2026-07-10",
+      returnDate: "2026-07-12",
+      travellersCount: 2,
+      totalBudget: 15000,
+      currency: "INR",
+      travelStyle: "BUDGET",
+      interests: ["Nature"],
+    });
+    expect(customFreeDestination.success).toBe(true);
   });
 
   it("blocks cross-origin mutating requests in proxy CSRF guard", () => {

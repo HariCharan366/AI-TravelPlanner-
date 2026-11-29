@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Send, ShieldCheck, Sparkles } from "lucide-react";
+import { Compass, Loader2, Send, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,7 +14,7 @@ const STARTER_PROMPTS = [
   "Which places should I visit first?",
   "Is this itinerary too busy?",
   "How can I reduce my expenses?",
-  "Can you suggest a cheaper restaurant approach?",
+  "Can you suggest a cheaper food approach?",
   "What should I carry for this trip?",
 ];
 
@@ -48,14 +48,14 @@ export function TravelAssistantPanel({
         error?: string;
       };
       if (!res.ok || !json.userMessage || !json.assistantMessage) {
-        toast.error(json.error ?? "Unable to reach AI Travel Assistant.");
+        toast.error(json.error ?? "Unable to reach Trip Advisor right now.");
         return;
       }
 
       setMessages((prev) => [...prev, json.userMessage!, json.assistantMessage!]);
       setQuestion("");
     } catch {
-      toast.error("Network error while contacting AI Travel Assistant.");
+      toast.error("Network error while contacting Trip Advisor.");
     } finally {
       setSending(false);
     }
@@ -67,19 +67,20 @@ export function TravelAssistantPanel({
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-primary" />
-              <CardTitle className="text-lg">Contextual Assistant</CardTitle>
+              <Compass className="h-5 w-5 text-primary" />
+              <CardTitle className="text-lg">Rule-Based Trip Advisor</CardTitle>
             </div>
             <CardDescription>
-              Ask questions grounded in your saved {destinationName} trip.
+              Inspects your saved {destinationName} schedule &amp; 7-category budget transparently—free
+              of paid AI subscriptions.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
               <span>
-                Read-only safety: the assistant never modifies your saved itinerary or budget
-                automatically. Apply edits yourself in the Itinerary or Budget tabs.
+                Read-only &amp; factual: never alters your saved itinerary automatically and clearly
+                flags anything needing external verification.
               </span>
             </div>
 
@@ -108,8 +109,8 @@ export function TravelAssistantPanel({
       <Card className="flex flex-col lg:col-span-8">
         <CardHeader className="border-b border-border pb-4">
           <div className="flex items-center justify-between">
-            <CardTitle className="text-lg">Trip Q&amp;A Thread</CardTitle>
-            <Badge variant="outline">Grounded &amp; Read-Only</Badge>
+            <CardTitle className="text-lg">Trip Guidance Q&amp;A</CardTitle>
+            <Badge variant="outline">Internal Logic · Read-Only</Badge>
           </div>
         </CardHeader>
 
@@ -117,7 +118,7 @@ export function TravelAssistantPanel({
           <div className="max-h-[440px] space-y-4 overflow-y-auto pr-1">
             {messages.length === 0 ? (
               <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-                Ask any question about pacing, budget trade-offs, packing, or activity order for{" "}
+                Ask about pacing, cost drivers, starting order, or packing guidance for{" "}
                 <strong>{destinationName}</strong>.
               </div>
             ) : (
@@ -132,7 +133,7 @@ export function TravelAssistantPanel({
                   )}
                 >
                   <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    {msg.role === "USER" ? "You" : "TravelMate AI Assistant"}
+                    {msg.role === "USER" ? "You" : "TravelMate Advisor"}
                   </p>
                   <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
                 </div>
@@ -150,7 +151,7 @@ export function TravelAssistantPanel({
             <Textarea
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Ask about your itinerary, cheaper food options, packing list, or pacing..."
+              placeholder="Ask about your itinerary pacing, expenses, food strategy, or packing checklist..."
               rows={2}
               maxLength={600}
             />
@@ -159,12 +160,12 @@ export function TravelAssistantPanel({
                 {sending ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Thinking...
+                    Analyzing...
                   </>
                 ) : (
                   <>
                     <Send className="h-4 w-4" />
-                    Ask Assistant
+                    Ask Trip Advisor
                   </>
                 )}
               </Button>

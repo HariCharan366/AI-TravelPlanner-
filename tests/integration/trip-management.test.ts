@@ -15,99 +15,6 @@ vi.mock("@/lib/auth/session", async (importOriginal) => {
   };
 });
 
-vi.mock("@/lib/google/places", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/google/places")>();
-  return {
-    ...actual,
-    getPlaceDetails: vi.fn(async (placeId: string) => ({
-      placeId,
-      name: "Rome, Italy",
-      formattedAddress: "Rome, Italy",
-      lat: 41.9028,
-      lng: 12.4964,
-      rating: null,
-      userRatingCount: null,
-      openingHours: [],
-      primaryType: "locality",
-      primaryTypeDisplayName: "City",
-      priceLevel: null,
-      googleMapsUri: null,
-    })),
-    searchPlacesByText: vi.fn(async () => [
-      {
-        placeId: "rome-fresh-place",
-        name: "Borghese Gallery",
-        formattedAddress: "Piazzale Scipione Borghese 5, Roma",
-        lat: 41.9142,
-        lng: 12.4922,
-        rating: 4.7,
-        userRatingCount: 12000,
-        openingHours: ["Tuesday: 09:00–19:00"],
-        primaryType: "museum",
-        primaryTypeDisplayName: "Museum",
-        priceLevel: null,
-        googleMapsUri: "https://maps.google.com/?cid=55",
-      },
-    ]),
-    hydratePlacesByIds: vi.fn(async () => ({ placesById: {}, status: "ok" as const })),
-  };
-});
-
-vi.mock("@/lib/google/routes", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/google/routes")>();
-  return {
-    ...actual,
-    computeRouteBetweenCoords: vi.fn(async () => null),
-  };
-});
-
-vi.mock("@/lib/ai/openai", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/ai/openai")>();
-  return {
-    ...actual,
-    parseStructuredWithOpenAI: vi.fn(async () => ({
-      model: "gpt-4o-mini",
-      data: {
-        day: {
-          dayNumber: 1,
-          title: "Regenerated Art & Park Morning",
-          summary: "Fresh Day 1 alternative focusing on Villa Borghese.",
-          practicalTip: "Book timed gallery tickets ahead.",
-          activities: [
-            {
-              period: "MORNING" as const,
-              category: "ATTRACTION" as const,
-              placeId: "rome-fresh-place",
-              title: "Borghese Gallery",
-              description: "Explore sculptures and paintings.",
-              startTime: "09:00",
-              endTime: "11:00",
-              durationMinutes: 120,
-              estimatedCost: 25,
-              costBasis: "Estimated entry",
-              cuisineType: null,
-            },
-            {
-              period: "AFTERNOON" as const,
-              category: "RESTAURANT" as const,
-              placeId: null,
-              title: "Parkside Cafe Lunch",
-              description: "Casual light lunch nearby.",
-              startTime: "12:15",
-              endTime: "13:15",
-              durationMinutes: 60,
-              estimatedCost: 30,
-              costBasis: "Estimated lunch",
-              cuisineType: "Italian",
-            },
-          ],
-        },
-        warnings: [],
-      },
-    })),
-  };
-});
-
 import { closePrismaForTests, prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/auth/password";
 import { GET as tripGet, PATCH as tripPatch, DELETE as tripDelete } from "@/app/api/trips/[tripId]/route";
@@ -127,7 +34,7 @@ function makeReq(url: string, method: string, body?: unknown): NextRequest {
   });
 }
 
-describe.skipIf(!hasDatabase)("Saved trip management, ownership & day regeneration", () => {
+describe.skipIf(!hasDatabase)("Saved trip management, ownership & rule-based day regeneration", () => {
   let userAId = "";
   let userBId = "";
   let tripId = "";
@@ -162,7 +69,7 @@ describe.skipIf(!hasDatabase)("Saved trip management, ownership & day regenerati
         userId: userAId,
         title: "Rome Two-Day Plan",
         destinationName: "Rome, Italy",
-        destinationPlaceId: "ChIJu46S-ZZhLxMROG5lkwZ3D7k",
+        destinationPlaceId: "curated:rome-italy",
         departureDate: new Date("2026-10-01T00:00:00.000Z"),
         returnDate: new Date("2026-10-02T00:00:00.000Z"),
         durationDays: 2,
@@ -188,8 +95,9 @@ describe.skipIf(!hasDatabase)("Saved trip management, ownership & day regenerati
                     endTime: "11:00",
                     durationMinutes: 120,
                     estimatedCost: 40,
-                    sourceType: "UNVERIFIED_SUGGESTION",
-                    isVerifiedPlace: false,
+                    googlePlaceId: "curated:rome-colosseum-forum",
+                    sourceType: "CURATED_GUIDE",
+                    isVerifiedPlace: true,
                   },
                 ],
               },
@@ -209,8 +117,9 @@ describe.skipIf(!hasDatabase)("Saved trip management, ownership & day regenerati
                     endTime: "11:30",
                     durationMinutes: 120,
                     estimatedCost: 0,
-                    sourceType: "UNVERIFIED_SUGGESTION",
-                    isVerifiedPlace: false,
+                    googlePlaceId: "curated:rome-trastevere",
+                    sourceType: "CURATED_GUIDE",
+                    isVerifiedPlace: true,
                   },
                 ],
               },
@@ -219,10 +128,11 @@ describe.skipIf(!hasDatabase)("Saved trip management, ownership & day regenerati
         },
         expenses: {
           create: [
-            { category: "ACCOMMODATION", estimatedAmount: 400, currency: "EUR" },
-            { category: "FOOD", estimatedAmount: 200, currency: "EUR" },
+            { category: "ACCOMMODATION", estimatedAmount: 350, currency: "EUR" },
             { category: "LOCAL_TRANSPORT", estimatedAmount: 50, currency: "EUR" },
-            { category: "ACTIVITIES", estimatedAmount: 100, currency: "EUR" },
+            { category: "FOOD", estimatedAmount: 200, currency: "EUR" },
+            { category: "ATTRACTIONS", estimatedAmount: 100, currency: "EUR" },
+            { category: "ACTIVITIES", estimatedAmount: 50, currency: "EUR" },
             { category: "SHOPPING", estimatedAmount: 50, currency: "EUR" },
             { category: "MISCELLANEOUS", estimatedAmount: 50, currency: "EUR" },
           ],
@@ -274,13 +184,13 @@ describe.skipIf(!hasDatabase)("Saved trip management, ownership & day regenerati
     expect(delRes.status).toBe(404);
   });
 
-  it("supports adding, editing, reordering, deleting activities and recalculating budget", async () => {
+  it("supports adding, editing, reordering, deleting activities and recalculating 7-category budget", async () => {
     const addRes = await addActivityPost(
       makeReq("http://localhost/api/trips/id/activities", "POST", {
         dayId: day1Id,
         period: "AFTERNOON",
         category: "RESTAURANT",
-        title: "Gelato Break",
+        title: "Regional Pasta Category",
         startTime: "15:00",
         endTime: "15:45",
         durationMinutes: 45,
@@ -294,7 +204,7 @@ describe.skipIf(!hasDatabase)("Saved trip management, ownership & day regenerati
 
     const editRes = await patchActivity(
       makeReq("http://localhost/api/trips/id/activities/aid", "PATCH", {
-        title: "Artisan Gelato Break",
+        title: "Regional Roman Pasta",
         estimatedCost: 15,
       }),
       { params: Promise.resolve({ tripId, activityId: newActId }) }
@@ -323,7 +233,6 @@ describe.skipIf(!hasDatabase)("Saved trip management, ownership & day regenerati
     );
     expect(delActRes.status).toBe(200);
 
-    // Budget update detects overrun
     const expRes = await expensesPatch(
       makeReq("http://localhost/api/trips/id/expenses", "PATCH", {
         expenses: [{ category: "ACCOMMODATION", userEditedAmount: 650, notes: "Upgraded hotel" }],
@@ -334,16 +243,16 @@ describe.skipIf(!hasDatabase)("Saved trip management, ownership & day regenerati
     const expJson = (await expRes.json()) as {
       budgetSummary: { isOverBudget: boolean; estimatedTotalCost: number; overBudgetAmount: number };
     };
-    expect(expJson.budgetSummary.estimatedTotalCost).toBe(1100);
+    expect(expJson.budgetSummary.estimatedTotalCost).toBe(1150);
     expect(expJson.budgetSummary.isOverBudget).toBe(true);
-    expect(expJson.budgetSummary.overBudgetAmount).toBe(200);
+    expect(expJson.budgetSummary.overBudgetAmount).toBe(250);
   });
 
   it("regenerates Day 1 in preview and apply modes while preserving Day 2 untouched", async () => {
     const previewRes = await regenDayPost(
       makeReq("http://localhost/api/trips/id/days/day1/regenerate", "POST", {
         mode: "preview",
-        focusNote: "Prefer art museums",
+        focusNote: "Prefer nature and relaxed parks",
       }),
       { params: Promise.resolve({ tripId, dayId: day1Id }) }
     );
@@ -363,20 +272,19 @@ describe.skipIf(!hasDatabase)("Saved trip management, ownership & day regenerati
           estimatedCost: number;
           costBasis: string;
           googlePlaceId: string | null;
-          sourceType: "GOOGLE_PLACE" | "UNVERIFIED_SUGGESTION";
+          sourceType: "CURATED_GUIDE" | "UNVERIFIED_SUGGESTION";
           isVerifiedPlace: boolean;
           cuisineType: string | null;
         }>;
       };
     };
     expect(previewJson.applied).toBe(false);
-    expect(previewJson.previewDay.title).toBe("Regenerated Art & Park Morning");
+    expect(previewJson.previewDay.title).toContain("Refreshed:");
+    expect(previewJson.previewDay.activities.length).toBeGreaterThanOrEqual(3);
 
-    // Verify Day 1 in DB was NOT changed yet by preview
     const day1BeforeApply = await prisma.itineraryDay.findUnique({ where: { id: day1Id } });
     expect(day1BeforeApply?.title).toBe("Original Day 1");
 
-    // Apply replacement
     const applyRes = await regenDayPost(
       makeReq("http://localhost/api/trips/id/days/day1/regenerate", "POST", {
         mode: "apply",
@@ -395,8 +303,10 @@ describe.skipIf(!hasDatabase)("Saved trip management, ownership & day regenerati
       include: { activities: true },
     });
 
-    expect(day1After?.title).toBe("Regenerated Art & Park Morning");
-    expect(day1After?.activities[0]?.googlePlaceId).toBe("rome-fresh-place");
+    expect(day1After?.title).toBe(previewJson.previewDay.title);
+    expect(day1After?.activities.map((a) => a.googlePlaceId)).not.toContain(
+      "curated:rome-trastevere"
+    );
     expect(day2After?.title).toBe("Preserved Day 2");
     expect(day2After?.activities[0]?.title).toBe("Trastevere Morning Walk");
   });

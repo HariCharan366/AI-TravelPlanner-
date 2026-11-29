@@ -55,7 +55,7 @@ export default async function DashboardPage() {
             Welcome back, {user.name}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Manage saved trips, review transparent budget estimates, or build a new verified
+            Manage saved trips, review 7-category budget estimates, or build a free personalized
             itinerary.
           </p>
         </div>
@@ -133,7 +133,7 @@ export default async function DashboardPage() {
           <EmptyState
             icon={<Compass className="h-6 w-6" />}
             title="You have not created any trips yet"
-            description="Enter a destination, travel dates, budget, and your preferences to generate an itinerary grounded in real-world places."
+            description="Enter a destination or request free recommendations tailored to your dates, budget, and interests to build a saved day-wise itinerary."
             action={
               <Button asChild>
                 <Link href="/trips/new">

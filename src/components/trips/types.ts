@@ -1,8 +1,8 @@
 import type { BudgetSummary } from "@/lib/budget/calculator";
-import type { VerifiedPlaceRecord } from "@/lib/google/places";
 import type {
   ActivityCategory,
   ActivityPeriod,
+  ActivitySourceType,
   TravelStyle,
 } from "@/lib/validation/trip";
 
@@ -19,10 +19,8 @@ export interface TripActivityItem {
   durationMinutes: number;
   estimatedCost: number;
   costBasis: string | null;
-  travelMinutesFromPrev: number | null;
-  travelDistanceMeters: number | null;
   googlePlaceId: string | null;
-  sourceType: "GOOGLE_PLACE" | "UNVERIFIED_SUGGESTION" | "USER_CUSTOM";
+  sourceType: ActivitySourceType;
   isVerifiedPlace: boolean;
   cuisineType: string | null;
   userNotes: string | null;
@@ -71,6 +69,7 @@ export interface TripWorkspaceData {
   status: string;
   practicalTips: string[];
   excludedExpenses: string[];
+  bestSeason?: string | null;
   days: TripDayItem[];
   notes: TripNoteItem[];
   assistantMessages: AssistantMessageItem[];
@@ -79,9 +78,4 @@ export interface TripWorkspaceData {
 export interface TripWorkspaceInitialProps {
   initialTrip: TripWorkspaceData;
   initialBudget: BudgetSummary;
-  initialPlacesById: Record<string, VerifiedPlaceRecord>;
-  placesStatus: "ok" | "missing_config" | "partial_error";
-  placesMessage: string | null;
-  browserApiKey: string | null;
-  mapId: string | null;
 }

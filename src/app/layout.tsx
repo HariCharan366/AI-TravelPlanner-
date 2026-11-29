@@ -18,11 +18,11 @@ const geistMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "TravelMate AI — Intelligent, Grounded Trip Planning",
+    default: "TravelMate AI — Completely Free Smart Trip Planner",
     template: "%s | TravelMate AI",
   },
   description:
-    "Plan realistic, day-by-day travel itineraries grounded in real-world places, transparent budget breakdowns, and interactive Google Maps.",
+    "Plan realistic, day-by-day travel itineraries for free using curated destination guides, a 7-category budget calculator, standard Google Maps links, and instant PDF exports.",
 };
 
 export default function RootLayout({

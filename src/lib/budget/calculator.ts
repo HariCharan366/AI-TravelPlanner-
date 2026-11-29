@@ -10,12 +10,16 @@ export interface ExpenseLineItem {
   notes: string | null;
 }
 
+export type BudgetStatusCode = "WITHIN_BUDGET" | "NEAR_LIMIT" | "OVER_BUDGET";
+
 export interface BudgetSummary {
   totalBudget: number;
   estimatedTotalCost: number;
   remainingBudget: number;
   overBudgetAmount: number;
   isOverBudget: boolean;
+  budgetStatus: BudgetStatusCode;
+  budgetStatusLabel: string;
   perPersonEstimatedCost: number;
   utilizationPercent: number;
   currency: string;
@@ -32,24 +36,60 @@ export interface BudgetSummary {
 
 export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
   ACCOMMODATION: "Accommodation",
-  FOOD: "Food & Dining",
-  LOCAL_TRANSPORT: "Local Transportation",
-  ACTIVITIES: "Attractions & Activities",
+  LOCAL_TRANSPORT: "Transportation",
+  FOOD: "Food",
+  ATTRACTIONS: "Attractions",
+  ACTIVITIES: "Activities",
   SHOPPING: "Shopping",
   MISCELLANEOUS: "Miscellaneous",
 };
 
-const CATEGORY_ORDER: ExpenseCategory[] = [
+export const EXPENSE_CATEGORY_ORDER: ExpenseCategory[] = [
   "ACCOMMODATION",
-  "FOOD",
   "LOCAL_TRANSPORT",
+  "FOOD",
+  "ATTRACTIONS",
   "ACTIVITIES",
   "SHOPPING",
   "MISCELLANEOUS",
 ];
 
-function roundMoney(value: number): number {
+// Approximate static currency conversion rates relative to 1 INR (for planning estimates only).
+const APPROX_INR_PER_UNIT: Record<string, number> = {
+  INR: 1,
+  USD: 84,
+  EUR: 90,
+  GBP: 106,
+  JPY: 0.56,
+  CAD: 61,
+  AUD: 55,
+  SGD: 63,
+  CHF: 96,
+  AED: 23,
+};
+
+export function roundMoney(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+/**
+ * Converts a baseline INR estimate into the user's selected display currency
+ * using approximate static planning rates (explicitly marked as non-live).
+ */
+export function convertFromInrEstimate(amountInr: number, targetCurrency: string): number {
+  const upper = targetCurrency.toUpperCase();
+  const unitRateInr = APPROX_INR_PER_UNIT[upper] ?? 1;
+  const converted = amountInr / unitRateInr;
+  if (upper === "JPY" || upper === "INR") {
+    return Math.round(converted / 10) * 10;
+  }
+  return roundMoney(converted);
+}
+
+export function convertToInrEstimate(amount: number, sourceCurrency: string): number {
+  const upper = sourceCurrency.toUpperCase();
+  const unitRateInr = APPROX_INR_PER_UNIT[upper] ?? 1;
+  return roundMoney(amount * unitRateInr);
 }
 
 export interface RawExpenseInput {
@@ -75,7 +115,7 @@ export function calculateBudgetSummary(params: {
     mapByCategory.set(item.category, item);
   }
 
-  const categories: ExpenseLineItem[] = CATEGORY_ORDER.map((cat) => {
+  const categories: ExpenseLineItem[] = EXPENSE_CATEGORY_ORDER.map((cat) => {
     const row = mapByCategory.get(cat);
     const est = Math.max(0, roundMoney(row?.estimatedAmount ?? 0));
     const edited =
@@ -105,6 +145,16 @@ export function calculateBudgetSummary(params: {
   const utilizationPercent =
     safeBudget > 0 ? Math.round((estimatedTotalCost / safeBudget) * 1000) / 10 : 0;
 
+  let budgetStatus: BudgetStatusCode = "WITHIN_BUDGET";
+  let budgetStatusLabel = "Within Budget (Est.)";
+  if (isOverBudget) {
+    budgetStatus = "OVER_BUDGET";
+    budgetStatusLabel = "Over Budget (Est.)";
+  } else if (utilizationPercent >= 90) {
+    budgetStatus = "NEAR_LIMIT";
+    budgetStatusLabel = "Close to Budget Cap";
+  }
+
   const highestCostDrivers = [...categories]
     .filter((c) => c.effectiveAmount > 0)
     .sort((a, b) => b.effectiveAmount - a.effectiveAmount)
@@ -125,17 +175,74 @@ export function calculateBudgetSummary(params: {
     remainingBudget,
     overBudgetAmount,
     isOverBudget,
+    budgetStatus,
+    budgetStatusLabel,
     perPersonEstimatedCost,
     utilizationPercent,
     currency: params.currency.toUpperCase(),
     categories,
     highestCostDrivers,
     excludedExpenses: params.excludedExpenses ?? [
-      "Long-distance flights or intercity rail to the destination",
-      "Visa fees, travel insurance, and personal medical expenses",
-      "Real-time surge pricing or seasonal hotel rate fluctuations",
+      "Long-distance flights or intercity rail/bus tickets to reach the destination",
+      "Visa fees, travel insurance, and personal emergency expenses",
+      "Live hotel rates, seasonal surge pricing, and real-time exchange fee spreads",
     ],
     disclaimer:
-      "All generated amounts are planning estimates rather than guaranteed live prices. Confirm current fares, menus, and ticket fees directly with providers before booking.",
+      "All generated amounts are approximate planning estimates—never guaranteed live prices. Confirm hotel rates, entry tickets, and transport fares directly with providers before booking.",
   };
+}
+
+export interface DailyBudgetBreakdownItem {
+  dayNumber: number;
+  date: string;
+  dayTitle: string;
+  dailyAccommodationShare: number;
+  dailyFoodShare: number;
+  dailyTransportShare: number;
+  scheduledActivitiesCost: number;
+  dailyShoppingMiscShare: number;
+  estimatedDayTotal: number;
+}
+
+export function calculateDailyBudgetBreakdown(params: {
+  budgetSummary: BudgetSummary;
+  days: Array<{
+    dayNumber: number;
+    date: string;
+    title: string;
+    activities: Array<{ estimatedCost: number }>;
+  }>;
+}): DailyBudgetBreakdownItem[] {
+  const numDays = Math.max(1, params.days.length);
+  const byCat = new Map(params.budgetSummary.categories.map((c) => [c.category, c.effectiveAmount]));
+
+  const accomPerDay = roundMoney((byCat.get("ACCOMMODATION") ?? 0) / numDays);
+  const foodPerDay = roundMoney((byCat.get("FOOD") ?? 0) / numDays);
+  const transportPerDay = roundMoney((byCat.get("LOCAL_TRANSPORT") ?? 0) / numDays);
+  const attractionsAndActBudgetPerDay = roundMoney(
+    ((byCat.get("ATTRACTIONS") ?? 0) + (byCat.get("ACTIVITIES") ?? 0)) / numDays
+  );
+  const extraPerDay = roundMoney(
+    ((byCat.get("SHOPPING") ?? 0) + (byCat.get("MISCELLANEOUS") ?? 0)) / numDays
+  );
+
+  return params.days.map((day) => {
+    const scheduledSum = roundMoney(
+      day.activities.reduce((sum, act) => sum + Math.max(0, Number(act.estimatedCost) || 0), 0)
+    );
+    const daySightEstimate = scheduledSum > 0 ? scheduledSum : attractionsAndActBudgetPerDay;
+    const total = roundMoney(accomPerDay + foodPerDay + transportPerDay + extraPerDay + daySightEstimate);
+
+    return {
+      dayNumber: day.dayNumber,
+      date: day.date,
+      dayTitle: day.title,
+      dailyAccommodationShare: accomPerDay,
+      dailyFoodShare: foodPerDay,
+      dailyTransportShare: transportPerDay,
+      scheduledActivitiesCost: daySightEstimate,
+      dailyShoppingMiscShare: extraPerDay,
+      estimatedDayTotal: total,
+    };
+  });
 }

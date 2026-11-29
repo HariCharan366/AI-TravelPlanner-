@@ -3,8 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { assertTripOwnership, requireApiUser } from "@/lib/auth/guards";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { assistantQuestionSchema } from "@/lib/validation/trip";
-import { answerTripAssistantQuestion } from "@/lib/ai/assistant";
-import { OpenAiIntegrationError } from "@/lib/ai/openai";
+import { answerTripAssistantQuestion } from "@/lib/planner/assistant";
 
 export async function GET(
   _request: NextRequest,
@@ -49,12 +48,12 @@ export async function POST(
 
   const rate = checkRateLimit({
     key: `assistant:${auth.user.id}`,
-    limit: 30,
+    limit: 40,
     windowMs: 10 * 60 * 1000,
   });
   if (!rate.allowed) {
     return NextResponse.json(
-      { error: "Assistant message limit reached temporarily. Please wait a few minutes." },
+      { error: "Too many advisor requests briefly. Please wait a minute." },
       { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } }
     );
   }
@@ -95,12 +94,9 @@ export async function POST(
       structured: result.response,
     });
   } catch (err) {
-    if (err instanceof OpenAiIntegrationError) {
-      return NextResponse.json({ error: err.message, code: err.code }, { status: err.statusCode });
-    }
-    console.error("Travel assistant error:", err);
+    console.error("Trip advisor error:", err);
     return NextResponse.json(
-      { error: "Travel assistant could not answer right now. Please retry shortly." },
+      { error: "Trip Advisor could not answer right now. Please retry shortly." },
       { status: 500 }
     );
   }

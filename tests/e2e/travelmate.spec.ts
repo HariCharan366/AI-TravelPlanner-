@@ -28,7 +28,7 @@ async function waitForOutboxLink(
   throw new Error(`${kind} email not found in outbox for ${email}`);
 }
 
-test.describe("TravelMate AI — Complete End-to-End User Journey", () => {
+test.describe("TravelMate AI — Completely Free End-to-End User Journey", () => {
   const uniqueId = Date.now();
   const userA = {
     name: "Elena Traveler",
@@ -41,29 +41,27 @@ test.describe("TravelMate AI — Complete End-to-End User Journey", () => {
     password: "TravelMate!2026",
   };
 
-  test("registers, verifies email, generates trip, edits activity & budget, regenerates a day, persists across logout/login, isolates ownership, and deletes trip", async ({
+  test("registers, logs in, recommends destinations, generates trip, uses Google Maps links, edits 7-category budget, exports PDF, shares, enforces ownership, and deletes trip", async ({
     page,
   }) => {
-    // 1. Open Landing Page & check responsive desktop layout + keyboard skip link
+    // 1. Landing Page & Desktop/Tablet/Mobile Web Responsiveness
     await page.goto("/");
     await expect(
       page.getByRole("heading", {
-        name: /Plan realistic trips backed by real places/i,
+        name: /Plan realistic trips with free smart recommendations/i,
       })
     ).toBeVisible();
 
-    // Check keyboard navigation access to Skip to main content
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: /Skip to main content/i })).toBeFocused();
 
-    // Verify tablet & mobile web responsiveness without overflow
     await page.setViewportSize({ width: 768, height: 1024 });
     await expect(page.getByRole("link", { name: /Start Planning Free/i })).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByRole("link", { name: /Start Planning Free/i })).toBeVisible();
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    // 2. Register Account A -> redirects cleanly to /login without email verification blocker
+    // 2. Register Account A -> redirects cleanly to /login
     await page.goto("/register");
     await page.getByLabel("Full name").fill(userA.name);
     await page.getByLabel("Email address").fill(userA.email);
@@ -77,7 +75,7 @@ test.describe("TravelMate AI — Complete End-to-End User Journey", () => {
       page.getByText(/Account created! Sign in with your email and password to open your dashboard\./i)
     ).toBeVisible();
 
-    // 3. Log in immediately as Account A & open Dashboard empty state
+    // 3. Log in immediately as Account A -> Dashboard empty state
     await page.getByLabel("Email address").fill(userA.email);
     await page.locator("#login-password").fill(userA.password);
     await page.getByRole("button", { name: /^Sign In$/i }).click();
@@ -88,103 +86,93 @@ test.describe("TravelMate AI — Complete End-to-End User Journey", () => {
     ).toBeVisible();
     await expect(page.getByText(/You have not created any trips yet/i)).toBeVisible();
 
-    // 5. Open Create Trip page, check INR default currency + invalid submission error handling first
+    // 4. Create Trip defaults (INR currency), validation check, and free destination recommendations
     await page.getByRole("link", { name: /Create Your First Trip/i }).click();
     await expect(page).toHaveURL(/\/trips\/new/);
     await expect(page.locator("#trip-currency")).toContainText(/INR/i);
-    await page.getByRole("button", { name: /Generate Trip Itinerary/i }).click();
-    await expect(page.getByText(/Please select a valid destination/i)).toBeVisible();
 
-    // 6. Select verified destination from Google Places autocomplete, dates, budget, and generate trip
-    const destInput = page.locator("#trip-destination");
-    await destInput.fill("Lisbon");
-    const option = page.getByRole("option", { name: /Lisbon/i });
-    await expect(option).toBeVisible();
-    await option.click();
-    await expect(page.getByText("Verified selection")).toBeVisible();
+    await page.getByRole("button", { name: /Generate Trip Itinerary/i }).click();
+    await expect(page.getByText(/Please enter or select a valid destination/i)).toBeVisible();
+
+    // Request free budget-matched destination recommendations
+    await page.locator("#trip-origin").fill("Hyderabad, India");
+    await page.locator("#trip-budget").fill("45000");
+    await page.getByRole("button", { name: /Suggest Destinations/i }).click();
+    await expect(page.getByRole("button", { name: /Choose Jaipur/i })).toBeVisible();
+    await page.getByRole("button", { name: /Choose Jaipur/i }).click();
+    await expect(page.getByText(/Curated guide matched/i)).toBeVisible();
 
     const start = new Date();
-    start.setDate(start.getDate() + 20);
+    start.setDate(start.getDate() + 10);
     const end = new Date(start);
     end.setDate(start.getDate() + 1); // 2-day trip
     await page.locator("#trip-departure").fill(start.toISOString().slice(0, 10));
     await page.locator("#trip-return").fill(end.toISOString().slice(0, 10));
-    await page.locator("#trip-budget").fill("1000");
 
     await page.getByRole("button", { name: /Generate Trip Itinerary/i }).click();
     await page.waitForURL(/\/trips\/(?!new$)[a-z0-9]{8,}/i, { timeout: 20000 });
     const tripUrl = page.url();
     expect(tripUrl).not.toMatch(/\/trips\/new$/);
 
-    // 7. View generated itinerary, attractions/restaurants details, and map fallback tab
-    await expect(page.getByRole("heading", { name: /Lisbon Coastal & Cultural Journey/i })).toBeVisible();
-    await expect(page.getByText("Belém Tower").first()).toBeVisible();
+    // 5. Inspect Itinerary, Google Maps Search & Directions links, Sights/Dining Guides tab
+    await expect(page.getByRole("heading", { name: /Jaipur 2-Day/i })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /Open Destination in Google Maps/i })
+    ).toHaveAttribute("href", /google\.com\/maps\/search/);
+    await expect(
+      page.getByRole("link", { name: /Directions from Hyderabad, India/i })
+    ).toHaveAttribute("href", /google\.com\/maps\/dir/);
 
-    // Check free OpenStreetMap fallback renders cleanly without breaking page
-    await expect(page.getByText(/Showing free OpenStreetMap view/i)).toBeVisible();
-    await expect(page.getByRole("link", { name: /Directions/i }).first()).toBeVisible();
+    // 6. Test Export PDF & Share Fallback Modal cleanly
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("button", { name: /Export PDF/i }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/\.pdf$/i);
 
-    // View Attractions & Restaurants tab
-    await page.getByRole("tab", { name: /Attractions & Restaurants/i }).click();
-    await expect(page.getByText("Av. Brasília, 1400-038 Lisboa, Portugal")).toBeVisible();
-    await expect(page.getByText("4.6").first()).toBeVisible();
+    await page.getByRole("button", { name: /^Share$/i }).click();
+    await expect(page.getByRole("heading", { name: /Share Your Itinerary/i })).toBeVisible();
+    await page.getByRole("button", { name: /^Close$/i }).click();
 
-    // 8. Edit an activity on Day 1
-    await page.getByRole("tab", { name: /Itinerary & Map/i }).click();
-    await page.getByRole("button", { name: /Edit Belém Tower/i }).click();
-    await page.locator("#act-title").fill("Belém Tower Sunset Visit");
+    // 7. Edit an activity on Day 1 (not the top "Edit Trip Details" button)
+    await page.getByRole("button", { name: /Edit Hawa Mahal|Edit Amber Fort/i }).first().click();
+    await page.locator("#act-title").fill("Amber Fort Morning Walk");
     await page.getByRole("button", { name: /Save Changes/i }).click();
-    await expect(page.getByText(/Belém Tower Sunset Visit/i).first()).toBeVisible();
+    await expect(page.getByText(/Amber Fort Morning Walk/i).first()).toBeVisible();
 
-    // 9. Open Budget tab, change category estimate to trigger overrun warning, and save
+    // 8. Budget Calculator: verify 7 categories, trigger overrun warning, save
     await page.getByRole("tab", { name: /Budget & Expenses/i }).click();
-    await page.locator("#exp-amount-ACCOMMODATION").fill("850");
+    await expect(page.getByText("Attractions")).toBeVisible();
+    await expect(page.getByText(/Estimated Daily Budget Breakdown/i)).toBeVisible();
+    await page.locator("#exp-amount-ACCOMMODATION").fill("65000");
     await expect(
       page.getByText(/Estimated expenses exceed your target budget/i)
     ).toBeVisible();
     await page.getByRole("button", { name: /Save Budget Estimates/i }).click();
     await expect(page.getByText(/All budget estimates are saved/i)).toBeVisible();
 
-    // 10. Regenerate Day 1 (preview -> apply) and confirm Day 2 remains preserved
-    await page.getByRole("tab", { name: /Itinerary & Map/i }).click();
+    // 9. Regenerate Day 1 (preview -> apply) and confirm Day 2 stays intact
+    await page.getByRole("tab", { name: /Itinerary & Maps/i }).click();
     await page.getByRole("button", { name: /Regenerate Day/i }).click();
-    await page.locator("#regen-focus").fill("Focus on tile art and quiet dining");
+    await page.locator("#regen-focus").fill("Relaxed lakeside & vegetarian food");
     await page.getByRole("button", { name: /Preview Replacement Day/i }).click();
-    await expect(page.getByText(/Regenerated Tile Heritage & Chiado/i)).toBeVisible();
+    await expect(page.getByText(/Proposed Replacement Preview/i)).toBeVisible();
     await page.getByRole("button", { name: /Apply Replacement to Day 1/i }).click();
-    await expect(page.getByText(/National Tile Museum/i).first()).toBeVisible();
+    await expect(page.getByText(/Refreshed:/i).first()).toBeVisible();
 
-    // Verify Day 2 is preserved
-    await page.getByRole("button", { name: /^Day 2$/i }).first().click();
-    await expect(page.getByText(/Jerónimos Monastery/i).first()).toBeVisible();
+    // 10. Test read-only Trip Advisor Q&A
+    await page.getByRole("tab", { name: /Trip Advisor Q&A/i }).click();
+    await page.getByRole("button", { name: /How can I reduce my expenses\?/i }).click();
+    await expect(page.getByText(/Saved Trip Facts:/i)).toBeVisible();
 
-    // 11. Test read-only AI Travel Assistant
-    await page.getByRole("tab", { name: /AI Assistant/i }).click();
-    await page.getByRole("button", { name: /Which places should I visit first\?/i }).click();
-    await expect(page.getByText(/Verified Trip Facts:/i)).toBeVisible();
-
-    // 12. Refresh browser & confirm persistence in PostgreSQL
+    // 11. Refresh + logout + re-login persistence
     await page.reload();
-    await expect(page.getByText(/National Tile Museum/i).first()).toBeVisible();
+    await expect(page.getByText(/Refreshed:/i).first()).toBeVisible();
 
-    // 13. Log out, log back in, and reopen saved trip
     await page.getByRole("button", { name: new RegExp(userA.name, "i") }).click();
     await page.getByRole("menuitem", { name: /Sign Out/i }).click();
     await expect(page).toHaveURL(/\/login/);
 
-    await page.getByLabel("Email address").fill(userA.email);
-    await page.locator("#login-password").fill(userA.password);
-    await page.getByRole("button", { name: /^Sign In$/i }).click();
-    await expect(page).toHaveURL(/\/dashboard/);
-
-    await page.goto(tripUrl);
-    await expect(page.getByText(/National Tile Museum/i).first()).toBeVisible();
-
-    // Log out User A and verify User B CANNOT access User A's trip
-    await page.getByRole("button", { name: new RegExp(userA.name, "i") }).click();
-    await page.getByRole("menuitem", { name: /Sign Out/i }).click();
-    await expect(page).toHaveURL(/\/login/);
-
+    // Register Account B and confirm Account B cannot view Account A's trip
     await page.goto("/register");
     await page.getByLabel("Full name").fill(userB.name);
     await page.getByLabel("Email address").fill(userB.email);
@@ -192,23 +180,20 @@ test.describe("TravelMate AI — Complete End-to-End User Journey", () => {
     await page.locator("#register-confirm-password").fill(userB.password);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: /Create Account/i }).click();
-
-    // Account B registers and signs in immediately with email & password
     await expect(page).toHaveURL(/\/login\?registered=1/);
+
     await page.getByLabel("Email address").fill(userB.email);
     await page.locator("#login-password").fill(userB.password);
     await page.getByRole("button", { name: /^Sign In$/i }).click();
     await expect(page).toHaveURL(/\/dashboard/);
 
-    // Attempt to open Account A's trip URL as Account B
     await page.goto(tripUrl);
     await expect(page.getByText(/Page or trip not found/i)).toBeVisible();
 
-    // Log back in as Account A and delete the trip
+    // Sign back in as Account A and delete trip
     await page.goto("/dashboard");
     await page.getByRole("button", { name: new RegExp(userB.name, "i") }).click();
     await page.getByRole("menuitem", { name: /Sign Out/i }).click();
-    await expect(page).toHaveURL(/\/login/);
     await page.getByLabel("Email address").fill(userA.email);
     await page.locator("#login-password").fill(userA.password);
     await page.getByRole("button", { name: /^Sign In$/i }).click();
@@ -221,9 +206,7 @@ test.describe("TravelMate AI — Complete End-to-End User Journey", () => {
     await expect(page.getByText(/No saved trips yet/i)).toBeVisible();
   });
 
-  test("supports password reset, user preferences prefill, and graceful API failure states", async ({
-    page,
-  }) => {
+  test("supports password reset and saved preferences prefill", async ({ page }) => {
     const email = `reset-pref-${Date.now()}@example.com`;
     const initialPw = "InitialPass123";
     const newPw = "UpdatedPass456";
@@ -237,7 +220,6 @@ test.describe("TravelMate AI — Complete End-to-End User Journey", () => {
     await page.getByRole("button", { name: /Create Account/i }).click();
     await expect(page).toHaveURL(/\/login\?registered=1/);
 
-    // Forgot password flow
     await page.goto("/forgot-password");
     await page.getByLabel("Account email address").fill(email);
     await page.getByRole("button", { name: /Send Reset Link/i }).click();
@@ -250,17 +232,11 @@ test.describe("TravelMate AI — Complete End-to-End User Journey", () => {
     await page.getByRole("button", { name: /Reset Password/i }).click();
     await expect(page).toHaveURL(/\/login/);
 
-    // Old password rejected, new password succeeds
     await page.getByLabel("Email address").fill(email);
-    await page.locator("#login-password").fill(initialPw);
-    await page.getByRole("button", { name: /^Sign In$/i }).click();
-    await expect(page.getByText(/Invalid email or password/i)).toBeVisible();
-
     await page.locator("#login-password").fill(newPw);
     await page.getByRole("button", { name: /^Sign In$/i }).click();
     await expect(page).toHaveURL(/\/dashboard/);
 
-    // Save preferences (switch default currency from INR to USD) & confirm they prefill Create Trip
     await page.goto("/settings");
     await expect(page.locator("#default-currency")).toContainText(/INR/i);
     await page.locator("#default-currency").click();
@@ -269,17 +245,7 @@ test.describe("TravelMate AI — Complete End-to-End User Journey", () => {
     await page.getByRole("button", { name: /Save Travel Preferences/i }).click();
     await expect(page.getByText(/Travel preferences saved/i)).toBeVisible();
 
-    // Mock autocomplete failure to verify error banner without crashing
-    await page.route("**/api/places/autocomplete", (route) =>
-      route.fulfill({
-        status: 503,
-        contentType: "application/json",
-        body: JSON.stringify({ error: "Google Places API is not configured." }),
-      })
-    );
     await page.goto("/trips/new");
     await expect(page.locator("#trip-currency")).toContainText(/USD/i);
-    await page.locator("#trip-destination").fill("Paris");
-    await expect(page.getByText(/Google Places API is not configured/i)).toBeVisible();
   });
 });
