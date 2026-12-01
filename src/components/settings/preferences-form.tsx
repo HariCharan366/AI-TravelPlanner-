@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Save, Check } from "lucide-react";
 import { toast } from "sonner";
@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useSessionDraft } from "@/lib/draft-storage";
 import { SUPPORTED_CURRENCIES, cn } from "@/lib/utils";
 import { TRAVEL_INTERESTS, TRAVEL_STYLES, type TravelStyle } from "@/lib/validation/trip";
 
@@ -57,23 +58,45 @@ export function PreferencesForm({
   initialPreferences,
 }: PreferencesFormProps) {
   const router = useRouter();
-  const [name, setName] = useState(initialName);
-  const [savingProfile, setSavingProfile] = useState(false);
+  const prefsDraftKey = "settings:preferences:v1";
+  const prefsDefaults = useMemo(
+    () => ({
+      name: initialName,
+      defaultCurrency: initialPreferences.defaultCurrency,
+      favouriteStyles: initialPreferences.favouriteStyles,
+      preferredCuisines: initialPreferences.preferredCuisines,
+      activityInterests: initialPreferences.activityInterests,
+      accessibilityNeeds: initialPreferences.accessibilityNeeds,
+      additionalNotes: initialPreferences.additionalNotes,
+    }),
+    [initialName, initialPreferences]
+  );
 
-  const [defaultCurrency, setDefaultCurrency] = useState(initialPreferences.defaultCurrency);
-  const [favouriteStyles, setFavouriteStyles] = useState<TravelStyle[]>(
-    initialPreferences.favouriteStyles
-  );
-  const [preferredCuisines, setPreferredCuisines] = useState<string[]>(
-    initialPreferences.preferredCuisines
-  );
-  const [activityInterests, setActivityInterests] = useState<string[]>(
-    initialPreferences.activityInterests
-  );
-  const [accessibilityNeeds, setAccessibilityNeeds] = useState<string[]>(
-    initialPreferences.accessibilityNeeds
-  );
-  const [additionalNotes, setAdditionalNotes] = useState(initialPreferences.additionalNotes);
+  const {
+    value: prefsDraft,
+    updateDraft: updatePrefsDraft,
+    clearDraft: clearPrefsDraft,
+  } = useSessionDraft(prefsDraftKey, prefsDefaults);
+
+  const {
+    name,
+    defaultCurrency,
+    favouriteStyles,
+    preferredCuisines,
+    activityInterests,
+    accessibilityNeeds,
+    additionalNotes,
+  } = prefsDraft;
+
+  const setName = (v: string) => updatePrefsDraft({ name: v });
+  const setDefaultCurrency = (v: string) => updatePrefsDraft({ defaultCurrency: v });
+  const setFavouriteStyles = (v: TravelStyle[]) => updatePrefsDraft({ favouriteStyles: v });
+  const setPreferredCuisines = (v: string[]) => updatePrefsDraft({ preferredCuisines: v });
+  const setActivityInterests = (v: string[]) => updatePrefsDraft({ activityInterests: v });
+  const setAccessibilityNeeds = (v: string[]) => updatePrefsDraft({ accessibilityNeeds: v });
+  const setAdditionalNotes = (v: string) => updatePrefsDraft({ additionalNotes: v });
+
+  const [savingProfile, setSavingProfile] = useState(false);
   const [savingPrefs, setSavingPrefs] = useState(false);
 
   function toggleItem<T extends string>(list: T[], value: T, setter: (next: T[]) => void) {
@@ -98,6 +121,7 @@ export function PreferencesForm({
         toast.error(json.error ?? "Unable to update profile.");
         return;
       }
+      clearPrefsDraft();
       toast.success("Profile updated.");
       router.refresh();
     } catch {
@@ -128,6 +152,7 @@ export function PreferencesForm({
         toast.error(json.error ?? "Unable to save preferences.");
         return;
       }
+      clearPrefsDraft();
       toast.success("Travel preferences saved. Future trips will prefill these defaults.");
       router.refresh();
     } catch {

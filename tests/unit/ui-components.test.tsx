@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { CreateTripForm } from "@/components/trips/create-trip-form";
 import { BudgetManager } from "@/components/trips/budget-manager";
@@ -10,6 +10,10 @@ import { calculateBudgetSummary } from "@/lib/budget/calculator";
 import { calculateExpectedTravelPlan } from "@/lib/planner/transit-and-costs";
 
 describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel", () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+  });
+
   it("starts CreateTripForm without pre-selected defaults so users choose fields on their own, while keeping default currency", async () => {
     render(
       <CreateTripForm
@@ -376,5 +380,39 @@ describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel",
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("preserves entered CreateTripForm details in sessionStorage across browser refresh/remount", () => {
+    const emptyDefaults = {
+      currency: "INR",
+      travelStyle: null,
+      interests: [],
+      additionalNotes: "",
+    };
+    const { unmount } = render(<CreateTripForm defaults={emptyDefaults} />);
+
+    fireEvent.change(screen.getByLabelText(/^Destination/i), { target: { value: "Goa, India" } });
+    fireEvent.change(screen.getByLabelText(/Starting Location/i), { target: { value: "Sattenapalli" } });
+    fireEvent.change(screen.getByLabelText(/Departure Date/i), { target: { value: "2026-12-02" } });
+    fireEvent.change(screen.getByLabelText(/Return Date/i), { target: { value: "2026-12-04" } });
+    fireEvent.change(screen.getByLabelText(/Number of Travellers/i), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText(/Total Trip Budget/i), { target: { value: "50000" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Moderate/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Culture$/i }));
+
+    unmount();
+
+    // Fresh component mount simulating browser Refresh button
+    render(<CreateTripForm defaults={emptyDefaults} />);
+
+    expect(screen.getByLabelText(/^Destination/i)).toHaveValue("Goa, India");
+    expect(screen.getByLabelText(/^Starting Location/i)).toHaveValue("Sattenapalli");
+    expect(screen.getByLabelText(/Departure Date/i)).toHaveValue("2026-12-02");
+    expect(screen.getByLabelText(/Return Date/i)).toHaveValue("2026-12-04");
+    expect(screen.getByLabelText(/Number of Travellers/i)).toHaveValue(2);
+    expect(screen.getByLabelText(/Total Trip Budget/i)).toHaveValue(50000);
+    expect(screen.getAllByText(/3 days/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole("button", { name: /^Moderate/i })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /^Culture$/i })).toHaveAttribute("aria-pressed", "true");
   });
 });

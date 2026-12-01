@@ -115,6 +115,21 @@ test.describe("TravelMate AI — Completely Free End-to-End User Journey", () =>
     await page.getByRole("button", { name: /^Culture$/i }).click();
     await page.getByRole("button", { name: /^Food$/i }).click();
 
+    // Clicking browser Refresh preserves all entered details on screen
+    await page.reload();
+    await expect(page.locator("#trip-destination")).toHaveValue(/Jaipur/i);
+    await expect(page.locator("#trip-origin")).toHaveValue("Hyderabad, India");
+    await expect(page.locator("#trip-travellers")).toHaveValue("2");
+    await expect(page.locator("#trip-budget")).toHaveValue("45000");
+    await expect(page.getByRole("button", { name: /^Moderate/i })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await expect(page.getByRole("button", { name: /^Culture$/i })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+
     await page.getByRole("button", { name: /Generate Trip Itinerary/i }).click();
     await page.waitForURL(/\/trips\/(?!new$)[a-z0-9]{8,}/i, { timeout: 20000 });
     const tripUrl = page.url();

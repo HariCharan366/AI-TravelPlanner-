@@ -34,6 +34,7 @@ import {
   formatCurrency,
   SUPPORTED_CURRENCIES,
 } from "@/lib/utils";
+import { useSessionDraft } from "@/lib/draft-storage";
 import {
   createTripSchema,
   TRAVEL_INTERESTS,
@@ -49,6 +50,24 @@ const QUICK_PREFERENCE_HINTS = [
   "Prefer nature destinations",
   "Prefer relaxed schedules",
 ];
+
+const CREATE_TRIP_DRAFT_KEY = "create-trip:v1";
+
+interface CreateTripDraft {
+  destinationName: string;
+  destinationPlaceId: string;
+  originName: string;
+  originPlaceId: string;
+  departureDate: string;
+  returnDate: string;
+  travellersCount: string;
+  totalBudget: string;
+  currency: string;
+  travelStyle: TravelStyle | null;
+  interests: string[];
+  additionalPreferences: string;
+  recommendations: DestinationRecommendation[];
+}
 
 const STYLE_DETAILS: Record<TravelStyle, { label: string; description: string }> = {
   BUDGET: {
@@ -77,22 +96,69 @@ export function CreateTripForm({
   };
 }) {
   const router = useRouter();
-  const [destinationName, setDestinationName] = useState("");
-  const [destinationPlaceId, setDestinationPlaceId] = useState("");
-  const [originName, setOriginName] = useState("");
-  const [originPlaceId, setOriginPlaceId] = useState("");
-  const [departureDate, setDepartureDate] = useState("");
-  const [returnDate, setReturnDate] = useState("");
-  const [travellersCount, setTravellersCount] = useState("");
-  const [totalBudget, setTotalBudget] = useState("");
-  const [currency, setCurrency] = useState(defaults.currency || "INR");
-  const [travelStyle, setTravelStyle] = useState<TravelStyle | null>(
-    defaults.travelStyle ?? null
+  const initialFormDefaults = useMemo<CreateTripDraft>(
+    () => ({
+      destinationName: "",
+      destinationPlaceId: "",
+      originName: "",
+      originPlaceId: "",
+      departureDate: "",
+      returnDate: "",
+      travellersCount: "",
+      totalBudget: "",
+      currency: defaults.currency || "INR",
+      travelStyle: defaults.travelStyle ?? null,
+      interests: defaults.interests,
+      additionalPreferences: defaults.additionalNotes || "",
+      recommendations: [],
+    }),
+    [defaults.currency, defaults.travelStyle, defaults.interests, defaults.additionalNotes]
   );
-  const [interests, setInterests] = useState<string[]>(defaults.interests);
-  const [additionalPreferences, setAdditionalPreferences] = useState(defaults.additionalNotes || "");
 
-  const [recommendations, setRecommendations] = useState<DestinationRecommendation[]>([]);
+  const {
+    value: formDraft,
+    updateDraft,
+    clearDraft: clearFormDraft,
+  } = useSessionDraft<CreateTripDraft>(CREATE_TRIP_DRAFT_KEY, initialFormDefaults);
+
+  const {
+    destinationName,
+    destinationPlaceId,
+    originName,
+    originPlaceId,
+    departureDate,
+    returnDate,
+    travellersCount,
+    totalBudget,
+    currency,
+    travelStyle,
+    interests,
+    additionalPreferences,
+    recommendations,
+  } = formDraft;
+
+  const setDestinationName = (v: string) => updateDraft({ destinationName: v });
+  const setDestinationPlaceId = (v: string) => updateDraft({ destinationPlaceId: v });
+  const setOriginName = (v: string) => updateDraft({ originName: v });
+  const setOriginPlaceId = (v: string) => updateDraft({ originPlaceId: v });
+  const setDepartureDate = (v: string) => updateDraft({ departureDate: v });
+  const setReturnDate = (v: string) => updateDraft({ returnDate: v });
+  const setTravellersCount = (v: string) => updateDraft({ travellersCount: v });
+  const setTotalBudget = (v: string) => updateDraft({ totalBudget: v });
+  const setCurrency = (v: string) => updateDraft({ currency: v });
+  const setTravelStyle = (v: TravelStyle | null) => updateDraft({ travelStyle: v });
+  const setInterests = (updater: string[] | ((prev: string[]) => string[])) =>
+    updateDraft((curr) => ({
+      interests: typeof updater === "function" ? updater(curr.interests) : updater,
+    }));
+  const setAdditionalPreferences = (updater: string | ((prev: string) => string)) =>
+    updateDraft((curr) => ({
+      additionalPreferences:
+        typeof updater === "function" ? updater(curr.additionalPreferences) : updater,
+    }));
+  const setRecommendations = (v: DestinationRecommendation[]) =>
+    updateDraft({ recommendations: v });
+
   const [loadingRecs, setLoadingRecs] = useState(false);
 
   const [idempotencyKey] = useState(() =>
@@ -268,6 +334,7 @@ export function CreateTripForm({
       }
 
       navigated = true;
+      clearFormDraft();
       router.push(`/trips/${json.tripId}`);
       router.refresh();
     } catch {
@@ -484,6 +551,7 @@ export function CreateTripForm({
                         key={style}
                         type="button"
                         onClick={() => setTravelStyle(style)}
+                        aria-pressed={selected}
                         className={cn(
                           "cursor-pointer rounded-xl border p-3.5 text-left transition-all",
                           selected

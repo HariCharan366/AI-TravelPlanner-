@@ -71,6 +71,7 @@ import type {
   TripWorkspaceInitialProps,
 } from "@/components/trips/types";
 import { calculateDailyBudgetBreakdown } from "@/lib/budget/calculator";
+import { removeDraftPrefix, useSessionDraft } from "@/lib/draft-storage";
 import { downloadTripIcs } from "@/lib/export/ics";
 import type { PlacePhotoItem } from "@/lib/live/place-photos";
 import { buildTripShareText, exportTripItineraryPdf } from "@/lib/export/pdf";
@@ -92,7 +93,6 @@ export function TripWorkspace({
   const router = useRouter();
   const [trip, setTrip] = useState(initialTrip);
   const [budgetSummary, setBudgetSummary] = useState(initialBudget);
-  const [activeTab, setActiveTab] = useState("itinerary");
   const [syncedProps, setSyncedProps] = useState({ initialTrip, initialBudget });
 
   if (
@@ -104,12 +104,44 @@ export function TripWorkspace({
     setBudgetSummary(initialBudget);
   }
 
-  const [selectedDayNum, setSelectedDayNum] = useState<number>(
-    initialTrip.days[0]?.dayNumber ?? 1
+  const defaultDayNum = initialTrip.days[0]?.dayNumber ?? 1;
+  const workspaceUiDefaults = useMemo(
+    () => ({
+      activeTab: "itinerary",
+      selectedDayNum: defaultDayNum,
+      mapDayFilter: defaultDayNum as number | "ALL",
+      noteTitle: "",
+      noteContent: "",
+    }),
+    [defaultDayNum]
   );
-  const [mapDayFilter, setMapDayFilter] = useState<number | "ALL">(
-    initialTrip.days[0]?.dayNumber ?? 1
+
+  const { value: uiDraft, updateDraft: updateUiDraft } = useSessionDraft(
+    `trip:${trip.id}:workspace:v1`,
+    workspaceUiDefaults
   );
+
+  const activeTab = ["itinerary", "budget", "places", "notes", "assistant"].includes(
+    uiDraft.activeTab
+  )
+    ? uiDraft.activeTab
+    : "itinerary";
+  const selectedDayNum = trip.days.some((d) => d.dayNumber === uiDraft.selectedDayNum)
+    ? uiDraft.selectedDayNum
+    : defaultDayNum;
+  const mapDayFilter: number | "ALL" =
+    uiDraft.mapDayFilter === "ALL" || trip.days.some((d) => d.dayNumber === uiDraft.mapDayFilter)
+      ? uiDraft.mapDayFilter
+      : defaultDayNum;
+  const noteTitle = uiDraft.noteTitle;
+  const noteContent = uiDraft.noteContent;
+
+  const setActiveTab = (next: string) => updateUiDraft({ activeTab: next });
+  const setSelectedDayNum = (next: number) => updateUiDraft({ selectedDayNum: next });
+  const setMapDayFilter = (next: number | "ALL") => updateUiDraft({ mapDayFilter: next });
+  const setNoteTitle = (next: string) => updateUiDraft({ noteTitle: next });
+  const setNoteContent = (next: string) => updateUiDraft({ noteContent: next });
+
   const [selectedActivityId, setSelectedActivityId] = useState<string | null>(null);
 
   // Edit trip metadata modal
@@ -133,8 +165,6 @@ export function TripWorkspace({
   const [regenDayOpen, setRegenDayOpen] = useState(false);
 
   // Notes state
-  const [noteTitle, setNoteTitle] = useState("");
-  const [noteContent, setNoteContent] = useState("");
   const [savingNote, setSavingNote] = useState(false);
 
   const selectedDay =
@@ -355,6 +385,7 @@ export function TripWorkspace({
         toast.error("Could not delete trip.");
         return;
       }
+      removeDraftPrefix(`trip:${trip.id}:`);
       toast.success("Trip deleted permanently.");
       router.push("/trips");
       router.refresh();

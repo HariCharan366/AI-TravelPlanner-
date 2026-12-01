@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { useSessionDraft } from "@/lib/draft-storage";
 import { cn } from "@/lib/utils";
 import type { AssistantMessageItem } from "@/components/trips/types";
 import type { AiAdvisorProposalPayload } from "@/lib/ai/schemas";
@@ -51,11 +52,27 @@ export function TravelAssistantPanel({
 }) {
   const router = useRouter();
   const [messages, setMessages] = useState<AssistantMessageItem[]>(initialMessages);
-  const [question, setQuestion] = useState("");
+  const assistantDraftKey = `trip:${tripId}:assistant:v1`;
+  const emptyAssistantDraft = useMemo(
+    () => ({
+      question: "",
+      pendingProposal: null as AiAdvisorProposalPayload | null,
+    }),
+    []
+  );
+  const { value: assistantDraft, updateDraft: updateAssistantDraft } = useSessionDraft(
+    assistantDraftKey,
+    emptyAssistantDraft
+  );
+  const question = assistantDraft.question;
+  const pendingProposal = assistantDraft.pendingProposal;
+  const setQuestion = (v: string) => updateAssistantDraft({ question: v });
+  const setPendingProposal = (p: AiAdvisorProposalPayload | null) =>
+    updateAssistantDraft({ pendingProposal: p });
+
   const [sending, setSending] = useState(false);
   const [streamingAnswer, setStreamingAnswer] = useState("");
   const [providerBadge, setProviderBadge] = useState<string>("Grounded AI · Fallback Ready");
-  const [pendingProposal, setPendingProposal] = useState<AiAdvisorProposalPayload | null>(null);
   const [applying, setApplying] = useState(false);
 
   async function submitQuestion(text: string) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRightLeft,
@@ -27,6 +27,7 @@ import {
 import { buildGoogleMapsDirectionsUrl } from "@/lib/maps/links";
 import type { ExpectedTravelCalculation } from "@/lib/planner/transit-and-costs";
 import type { CurrencyRatesResponse } from "@/lib/live/currency";
+import { useSessionDraft } from "@/lib/draft-storage";
 import { formatCurrency, cn, SUPPORTED_CURRENCIES } from "@/lib/utils";
 import type { ExpenseCategory } from "@/lib/validation/trip";
 import type { TripDayItem } from "@/components/trips/types";
@@ -53,26 +54,90 @@ export function BudgetManager({
   onBudgetUpdated: (next: BudgetSummary) => void;
   onJumpToItinerary: () => void;
 }) {
-  const [draftValues, setDraftValues] = useState<Record<ExpenseCategory, string>>(() => {
-    const init = {} as Record<ExpenseCategory, string>;
-    for (const item of budgetSummary.categories) {
-      init[item.category] = String(item.effectiveAmount);
-    }
-    return init;
-  });
+  const budgetDraftKey = `trip:${tripId}:budget:v1`;
+  const emptyBudgetDraft = useMemo(
+    () => ({
+      values: {} as Partial<Record<ExpenseCategory, string>>,
+      notes: {} as Partial<Record<ExpenseCategory, string>>,
+      displayCurrency: null as string | null,
+    }),
+    []
+  );
 
-  const [draftNotes, setDraftNotes] = useState<Record<ExpenseCategory, string>>(() => {
-    const init = {} as Record<ExpenseCategory, string>;
+  const {
+    value: budgetDraft,
+    updateDraft: updateBudgetDraft,
+    clearDraft: clearBudgetDraft,
+  } = useSessionDraft(budgetDraftKey, emptyBudgetDraft);
+
+  const draftValues = useMemo(() => {
+    const merged = {} as Record<ExpenseCategory, string>;
     for (const item of budgetSummary.categories) {
-      init[item.category] = item.notes ?? "";
+      merged[item.category] = budgetDraft.values[item.category] ?? String(item.effectiveAmount);
     }
-    return init;
-  });
+    return merged;
+  }, [budgetSummary.categories, budgetDraft.values]);
+
+  const draftNotes = useMemo(() => {
+    const merged = {} as Record<ExpenseCategory, string>;
+    for (const item of budgetSummary.categories) {
+      merged[item.category] = budgetDraft.notes[item.category] ?? item.notes ?? "";
+    }
+    return merged;
+  }, [budgetSummary.categories, budgetDraft.notes]);
+
+  const setDraftValues = (
+    updater: (prev: Record<ExpenseCategory, string>) => Record<ExpenseCategory, string>
+  ) =>
+    updateBudgetDraft((curr) => ({
+      values: updater({ ...draftValues, ...curr.values } as Record<ExpenseCategory, string>),
+    }));
+
+  const setDraftNotes = (
+    updater: (prev: Record<ExpenseCategory, string>) => Record<ExpenseCategory, string>
+  ) =>
+    updateBudgetDraft((curr) => ({
+      notes: updater({ ...draftNotes, ...curr.notes } as Record<ExpenseCategory, string>),
+    }));
 
   const [saving, setSaving] = useState(false);
-  const [displayCurrency, setDisplayCurrency] = useState(budgetSummary.currency);
+  const displayCurrency = budgetDraft.displayCurrency || budgetSummary.currency;
+  const setDisplayCurrency = (nextCurrency: string) =>
+    updateBudgetDraft({ displayCurrency: nextCurrency });
   const [fxData, setFxData] = useState<CurrencyRatesResponse | null>(null);
   const [fxLoading, setFxLoading] = useState(false);
+  const inFlightFxBaseRef = useRef<string | null>(null);
+
+  // Reload live FX rates automatically if a non-base display currency was restored on refresh
+  useEffect(() => {
+    if (
+      !displayCurrency ||
+      displayCurrency === budgetSummary.currency ||
+      (fxData?.base === budgetSummary.currency && fxData.rates[displayCurrency]) ||
+      inFlightFxBaseRef.current === budgetSummary.currency
+    ) {
+      return;
+    }
+    let cancelled = false;
+    const baseCurrency = budgetSummary.currency;
+    inFlightFxBaseRef.current = baseCurrency;
+    fetch(`/api/live/currency?base=${encodeURIComponent(baseCurrency)}`)
+      .then((res) => (res?.ok ? res.json() : null))
+      .then((json: { ok?: boolean; fx?: CurrencyRatesResponse } | null) => {
+        if (!cancelled && json?.ok && json.fx) {
+          setFxData(json.fx);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (inFlightFxBaseRef.current === baseCurrency) {
+          inFlightFxBaseRef.current = null;
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [displayCurrency, budgetSummary.currency, fxData]);
 
   const livePreview = useMemo(() => {
     return calculateBudgetSummary({
@@ -102,12 +167,17 @@ export function BudgetManager({
     if (fxData?.base === livePreview.currency && fxData.rates[nextCurrency]) {
       return;
     }
+    const baseCurrency = livePreview.currency;
+    if (inFlightFxBaseRef.current === baseCurrency) {
+      return;
+    }
+    inFlightFxBaseRef.current = baseCurrency;
     setFxLoading(true);
     try {
       const res = await fetch(
-        `/api/live/currency?base=${encodeURIComponent(livePreview.currency)}`
+        `/api/live/currency?base=${encodeURIComponent(baseCurrency)}`
       );
-      if (res.ok) {
+      if (res?.ok) {
         const json = (await res.json()) as { ok?: boolean; fx?: CurrencyRatesResponse };
         if (json.ok && json.fx) {
           setFxData(json.fx);
@@ -116,6 +186,9 @@ export function BudgetManager({
     } catch {
       // keep silent; stays in saved currency seamlessly
     } finally {
+      if (inFlightFxBaseRef.current === baseCurrency) {
+        inFlightFxBaseRef.current = null;
+      }
       setFxLoading(false);
     }
   }
@@ -177,6 +250,7 @@ export function BudgetManager({
         return;
       }
       onBudgetUpdated(json.budgetSummary);
+      clearBudgetDraft();
       toast.success("Expense estimates saved and totals recalculated.");
     } catch {
       toast.error("Network error while saving expense estimates.");

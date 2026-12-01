@@ -25,6 +25,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { clearAllDrafts } from "@/lib/draft-storage";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
@@ -52,6 +53,7 @@ export function AppNavbar({
         toast.error("Failed to sign out. Please try again.");
         return;
       }
+      clearAllDrafts();
       toast.success("Signed out safely.");
       router.push("/login");
       router.refresh();
