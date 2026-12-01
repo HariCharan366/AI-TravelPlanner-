@@ -39,7 +39,10 @@ export function wrapUntrustedUserData(label: string, data: unknown): string {
 export function stripEmailsAndSecrets(text: string): string {
   return text
     .replace(EMAIL_PATTERN, "[redacted-email]")
-    .replace(/\b(sk-[a-zA-Z0-9_-]{12,}|AIza[0-9A-Za-z_-]{20,}|gsk_[a-zA-Z0-9_-]{16,})\b/g, "[redacted-key]");
+    .replace(
+      /\b(sk-[a-zA-Z0-9_-]{12,}|AIza[0-9A-Za-z_-]{20,}|AQ\.[0-9A-Za-z._-]{16,}|gsk_[a-zA-Z0-9_-]{16,})\b/g,
+      "[redacted-key]"
+    );
 }
 
 export const AI_SAFETY_SYSTEM_RULES = [

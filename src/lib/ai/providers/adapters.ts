@@ -98,10 +98,13 @@ async function callSingleProviderText(params: {
   if (provider.id === "gemini") {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       provider.model
-    )}:generateContent?key=${encodeURIComponent(provider.apiKey)}`;
+    )}:generateContent`;
     const res = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": provider.apiKey,
+      },
       signal,
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemPrompt }] },
@@ -411,10 +414,13 @@ async function streamSingleProvider(params: {
   if (provider.id === "gemini") {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       provider.model
-    )}:streamGenerateContent?alt=sse&key=${encodeURIComponent(provider.apiKey)}`;
+    )}:streamGenerateContent?alt=sse`;
     res = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": provider.apiKey,
+      },
       signal,
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemPrompt }] },
