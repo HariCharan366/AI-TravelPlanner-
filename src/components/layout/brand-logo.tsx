@@ -21,7 +21,7 @@ export function BrandLogo({
         <Compass className="h-5 w-5" aria-hidden="true" />
       </span>
       <span className="flex flex-col leading-none">
-        <span className="text-base font-bold tracking-tight text-slate-900">TravelMate AI</span>
+        <span className="text-base font-bold tracking-tight text-foreground">TravelMate AI</span>
         <span className="text-[11px] font-medium text-muted-foreground">
           Free Smart Trip Planner
         </span>

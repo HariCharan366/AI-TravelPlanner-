@@ -167,6 +167,9 @@ model Trip {
   status                TripStatus               @default(SAVED)
   practicalTips         String[]
   excludedExpenses      String[]
+  shareToken            String?                  @unique
+  shareEnabled          Boolean                  @default(false)
+  shareCreatedAt        DateTime?
   createdAt             DateTime                 @default(now())
   updatedAt             DateTime                 @updatedAt
 

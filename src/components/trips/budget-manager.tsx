@@ -30,6 +30,7 @@ import type { CurrencyRatesResponse } from "@/lib/live/currency";
 import { formatCurrency, cn, SUPPORTED_CURRENCIES } from "@/lib/utils";
 import type { ExpenseCategory } from "@/lib/validation/trip";
 import type { TripDayItem } from "@/components/trips/types";
+import { BudgetCharts } from "@/components/trips/budget-charts";
 
 export function BudgetManager({
   tripId,
@@ -251,15 +252,15 @@ export function BudgetManager({
       {livePreview.isOverBudget ? (
         <div
           role="alert"
-          className="flex flex-col justify-between gap-4 rounded-xl border border-amber-300 bg-amber-50 p-5 text-amber-950 sm:flex-row sm:items-center"
+          className="flex flex-col justify-between gap-4 rounded-xl border border-amber-300 bg-amber-50 p-5 text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100 sm:flex-row sm:items-center"
         >
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 font-semibold">
-              <AlertTriangle className="h-5 w-5 text-amber-700" />
+              <AlertTriangle className="h-5 w-5 text-amber-700 dark:text-amber-300" />
               Estimated expenses exceed your target budget by{" "}
               {formatCurrency(livePreview.overBudgetAmount, livePreview.currency)}
             </div>
-            <p className="text-sm text-amber-900">
+            <p className="text-sm text-amber-900 dark:text-amber-200">
               Largest cost drivers:{" "}
               {livePreview.highestCostDrivers
                 .map(
@@ -276,8 +277,8 @@ export function BudgetManager({
           </Button>
         </div>
       ) : (
-        <div className="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-sm text-emerald-900">
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" />
+        <div className="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100">
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-300" />
           <span>
             Status: <strong>{livePreview.budgetStatusLabel}</strong> — current 7-category estimates sit
             within your stated budget with{" "}
@@ -357,7 +358,7 @@ export function BudgetManager({
                   </li>
                 ))}
               </ul>
-              <p className="pt-0.5 text-[11px] text-slate-600">
+              <p className="pt-0.5 text-[11px] text-muted-foreground">
                 {expectedTravelPlan.unavailableModesNote}
               </p>
             </div>
@@ -377,7 +378,7 @@ export function BudgetManager({
 
               {expectedTravelPlan.stopTransfers.length > 0 ? (
                 <div className="space-y-1 border-t border-border/70 pt-2">
-                  <p className="text-[11px] font-medium text-slate-700">
+                  <p className="text-[11px] font-medium text-muted-foreground">
                     Point-to-Point Transport Between Preferred Places ({expectedTravelPlan.stopTransfers.length}{" "}
                     legs ={" "}
                     <strong>
@@ -410,6 +411,9 @@ export function BudgetManager({
           </CardContent>
         </Card>
       ) : null}
+
+      {/* Visual Budget Breakdown Charts (Recharts) */}
+      <BudgetCharts budgetSummary={livePreview} dailyBreakdown={dailyBreakdown} />
 
       {/* Editable 7-Category Table + Visual Distribution */}
       <Card>

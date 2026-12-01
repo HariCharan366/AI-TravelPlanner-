@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { BrandLogo } from "@/components/layout/brand-logo";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -95,6 +96,7 @@ export function AppNavbar({
         </div>
 
         <div className="flex items-center gap-3">
+          <ThemeToggle />
           <Button size="sm" asChild className="hidden sm:inline-flex">
             <Link href="/trips/new">
               <PlusCircle className="h-4 w-4" />

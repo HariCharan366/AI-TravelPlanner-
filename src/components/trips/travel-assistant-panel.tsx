@@ -216,7 +216,7 @@ export function TravelAssistantPanel({
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+            <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
               <span>
                 Safe &amp; reviewable: never mutates saved plans silently. Edits like &ldquo;Make
@@ -295,14 +295,19 @@ export function TravelAssistantPanel({
           {pendingProposal ? (
             <div
               data-testid="advisor-proposal-diff"
-              className="space-y-3 rounded-xl border border-amber-300 bg-amber-50/80 p-4 text-sm text-amber-950"
+              className="space-y-3 rounded-xl border border-amber-300 bg-amber-50/80 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="font-semibold">Proposed Changes Preview (Unapplied)</p>
-                  <p className="text-xs text-amber-900">{pendingProposal.summary}</p>
+                  <p className="text-xs text-amber-900 dark:text-amber-200">
+                    {pendingProposal.summary}
+                  </p>
                 </div>
-                <Badge variant="outline" className="border-amber-400 bg-white text-amber-950">
+                <Badge
+                  variant="outline"
+                  className="border-amber-400 bg-white text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
+                >
                   Est. Delta:{" "}
                   {pendingProposal.estimatedBudgetDelta <= 0
                     ? `${pendingProposal.estimatedBudgetDelta}`
@@ -314,7 +319,7 @@ export function TravelAssistantPanel({
                 {pendingProposal.operations.map((op, index) => (
                   <div
                     key={`${op.op}-${index}`}
-                    className="rounded-lg border border-amber-200 bg-white/90 px-3 py-2 text-xs"
+                    className="rounded-lg border border-amber-200 bg-white/90 px-3 py-2 text-xs dark:border-amber-900 dark:bg-card"
                   >
                     {op.op === "UPDATE_ACTIVITY" ? (
                       <div className="space-y-1">

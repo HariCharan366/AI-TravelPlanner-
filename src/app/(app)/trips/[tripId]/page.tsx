@@ -147,6 +147,8 @@ export default async function TripDetailsPage({
         practicalTips: trip.practicalTips,
         excludedExpenses: trip.excludedExpenses,
         bestSeason: curatedDest?.bestSeason ?? null,
+        shareToken: trip.shareToken ?? null,
+        shareEnabled: trip.shareEnabled,
         destinationCoords,
         initialWeather,
         lifestyleGuide,

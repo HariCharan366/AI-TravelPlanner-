@@ -8,11 +8,13 @@ import {
   ArrowLeft,
   ArrowUp,
   CalendarDays,
+  CalendarPlus,
   Clock,
   Copy,
   Download,
   Edit3,
   ExternalLink,
+  Link2,
   Loader2,
   MapPin,
   MessageSquareText,
@@ -22,6 +24,7 @@ import {
   Route,
   Save,
   Share2,
+  ShieldOff,
   Trash2,
   Users,
   Wallet,
@@ -68,6 +71,7 @@ import type {
   TripWorkspaceInitialProps,
 } from "@/components/trips/types";
 import { calculateDailyBudgetBreakdown } from "@/lib/budget/calculator";
+import { downloadTripIcs } from "@/lib/export/ics";
 import { buildTripShareText, exportTripItineraryPdf } from "@/lib/export/pdf";
 import { buildGoogleMapsDirectionsUrl, buildGoogleMapsSearchUrl } from "@/lib/maps/links";
 import {
@@ -118,6 +122,9 @@ export function TripWorkspace({
   // Export & Share modals/states
   const [exportingPdf, setExportingPdf] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [shareToken, setShareToken] = useState<string | null>(initialTrip.shareToken ?? null);
+  const [shareEnabled, setShareEnabled] = useState<boolean>(Boolean(initialTrip.shareEnabled));
+  const [updatingShareLink, setUpdatingShareLink] = useState(false);
 
   // Activity modal state
   const [activityModalOpen, setActivityModalOpen] = useState(false);
@@ -176,6 +183,57 @@ export function TripWorkspace({
       toast.error("Unable to generate PDF in this browser. Try using the Print dialog.");
     } finally {
       setExportingPdf(false);
+    }
+  }
+
+  function handleExportIcs() {
+    try {
+      const { filename } = downloadTripIcs(trip);
+      toast.success(`Downloaded calendar schedule: ${filename}`);
+    } catch {
+      toast.error("Unable to export .ics calendar file.");
+    }
+  }
+
+  async function handleEnablePublicShareLink() {
+    setUpdatingShareLink(true);
+    try {
+      const res = await fetch(`/api/trips/${trip.id}/share`, { method: "POST" });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        shareToken?: string;
+        shareEnabled?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !json.ok || !json.shareToken) {
+        toast.error(json.error ?? "Unable to generate share link.");
+        return;
+      }
+      setShareToken(json.shareToken);
+      setShareEnabled(Boolean(json.shareEnabled));
+      toast.success("Public read-only share link enabled.");
+    } catch {
+      toast.error("Network error while updating share link.");
+    } finally {
+      setUpdatingShareLink(false);
+    }
+  }
+
+  async function handleRevokePublicShareLink() {
+    setUpdatingShareLink(true);
+    try {
+      const res = await fetch(`/api/trips/${trip.id}/share`, { method: "DELETE" });
+      if (!res.ok) {
+        toast.error("Unable to revoke public share link.");
+        return;
+      }
+      setShareToken(null);
+      setShareEnabled(false);
+      toast.success("Public share link revoked immediately.");
+    } catch {
+      toast.error("Network error while revoking share link.");
+    } finally {
+      setUpdatingShareLink(false);
     }
   }
 
@@ -418,6 +476,11 @@ export function TripWorkspace({
               <Download className="h-3.5 w-3.5" />
             )}
             Export PDF
+          </Button>
+
+          <Button variant="outline" size="sm" onClick={handleExportIcs}>
+            <CalendarPlus className="h-3.5 w-3.5" />
+            Export .ics
           </Button>
 
           <Button variant="outline" size="sm" onClick={() => void handleShareTrip()}>
@@ -764,7 +827,7 @@ export function TripWorkspace({
                                   <Badge variant="secondary" className="font-normal">
                                     {stopProps.subCategory}
                                   </Badge>
-                                  <span className="font-medium text-slate-700">
+                                  <span className="font-medium text-muted-foreground">
                                     Est. {formatCurrency(act.estimatedCost, budgetSummary.currency)}
                                   </span>
                                 </div>
@@ -1108,10 +1171,83 @@ export function TripWorkspace({
           <DialogHeader>
             <DialogTitle>Share Your Itinerary</DialogTitle>
             <DialogDescription>
-              Direct browser Web Share is unavailable in this environment—copy the formatted summary
-              below or download the PDF copy to share freely.
+              Create a revocable public read-only link, copy the formatted text summary, or export
+              a PDF.
             </DialogDescription>
           </DialogHeader>
+
+          <div className="space-y-2 rounded-lg border border-border bg-secondary/30 p-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 font-semibold text-foreground">
+                <Link2 className="h-3.5 w-3.5 text-primary" />
+                Public Read-Only Link
+              </span>
+              {shareEnabled && shareToken ? (
+                <Badge variant="verified">Active Link</Badge>
+              ) : (
+                <Badge variant="outline">Disabled</Badge>
+              )}
+            </div>
+
+            {shareEnabled && shareToken ? (
+              <div className="space-y-2">
+                <Input
+                  readOnly
+                  aria-label="Public read-only share URL"
+                  value={
+                    typeof window !== "undefined"
+                      ? `${window.location.origin}/share/${shareToken}`
+                      : `/share/${shareToken}`
+                  }
+                  className="h-8 font-mono text-xs"
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const fullUrl =
+                        typeof window !== "undefined"
+                          ? `${window.location.origin}/share/${shareToken}`
+                          : `/share/${shareToken}`;
+                      void navigator.clipboard?.writeText(fullUrl);
+                      toast.success("Public share URL copied.");
+                    }}
+                  >
+                    <Copy className="h-3 w-3" />
+                    Copy Share URL
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="text-destructive"
+                    disabled={updatingShareLink}
+                    onClick={() => void handleRevokePublicShareLink()}
+                  >
+                    <ShieldOff className="h-3 w-3" />
+                    Revoke Link
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-muted-foreground">
+                  Anyone with the token can view the itinerary &amp; budget (notes stay private).
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={updatingShareLink}
+                  onClick={() => void handleEnablePublicShareLink()}
+                >
+                  {updatingShareLink ? "Enabling..." : "Generate Share Link"}
+                </Button>
+              </div>
+            )}
+          </div>
+
           <Textarea
             readOnly
             value={shareText}

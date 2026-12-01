@@ -102,7 +102,7 @@ export function PlacesDirectory({
 
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="flex items-center gap-2 text-lg font-bold text-slate-900">
+          <h3 className="flex items-center gap-2 text-lg font-bold text-foreground">
             <Landmark className="h-5 w-5 text-primary" />
             Attractions &amp; Planned Stops ({attractions.length})
           </h3>
@@ -116,7 +116,7 @@ export function PlacesDirectory({
       </section>
 
       <section className="space-y-4">
-        <h3 className="flex items-center gap-2 text-lg font-bold text-slate-900">
+        <h3 className="flex items-center gap-2 text-lg font-bold text-foreground">
           <Utensils className="h-5 w-5 text-primary" />
           Regional Food Categories &amp; Dining Guides ({dining.length})
         </h3>

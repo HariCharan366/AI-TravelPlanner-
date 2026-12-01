@@ -77,6 +77,8 @@ export interface TripWorkspaceData {
   practicalTips: string[];
   excludedExpenses: string[];
   bestSeason?: string | null;
+  shareToken?: string | null;
+  shareEnabled?: boolean;
   destinationCoords?: { lat: number; lng: number } | null;
   initialWeather?: TripWeatherSummary | null;
   lifestyleGuide?: DestinationLifestyleGuide;

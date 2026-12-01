@@ -128,15 +128,32 @@ test.describe("TravelMate AI — Completely Free End-to-End User Journey", () =>
       page.getByRole("link", { name: /Directions from Hyderabad, India/i })
     ).toHaveAttribute("href", /google\.com\/maps\/dir/);
 
-    // 6. Test Export PDF & Share Fallback Modal cleanly
+    // 6. Test Export PDF, Export .ics Calendar, and Revocable Public Share Link
     const downloadPromise = page.waitForEvent("download");
     await page.getByRole("button", { name: /Export PDF/i }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/\.pdf$/i);
 
+    const icsDownloadPromise = page.waitForEvent("download");
+    await page.getByRole("button", { name: /Export \.ics/i }).click();
+    const icsDownload = await icsDownloadPromise;
+    expect(icsDownload.suggestedFilename()).toMatch(/\.ics$/i);
+
     await page.getByRole("button", { name: /^Share$/i }).click();
     await expect(page.getByRole("heading", { name: /Share Your Itinerary/i })).toBeVisible();
+    await page.getByRole("button", { name: /Generate Share Link/i }).click();
+    const shareInput = page.getByLabel(/Public read-only share URL/i);
+    await expect(shareInput).toBeVisible();
+    const shareUrl = await shareInput.inputValue();
+    expect(shareUrl).toContain("/share/");
     await page.getByRole("button", { name: /^Close$/i }).click();
+
+    // Open public shared view in fresh incognito context -> confirms public read-only render
+    const publicPage = await page.context().browser()!.newPage();
+    await publicPage.goto(shareUrl);
+    await expect(publicPage.getByText(/Shared Read-Only Itinerary/i)).toBeVisible();
+    await expect(publicPage.getByText(/Jaipur 2-Day/i)).toBeVisible();
+    await publicPage.close();
 
     // 7. Verify Onward Journey inside Day 1 & edit a scheduled activity on Day 1
     await expect(page.getByText(/Onward Journey: Hyderabad/i)).toBeVisible();
@@ -148,10 +165,22 @@ test.describe("TravelMate AI — Completely Free End-to-End User Journey", () =>
     await page.getByRole("button", { name: /Save Changes/i }).click();
     await expect(page.getByText(/Amber Fort Morning Walk/i).first()).toBeVisible();
 
-    // 8. Budget Calculator: verify 7 categories, currency converter, overrun warning, save
+    // 8. Budget Calculator: verify 7 categories, Recharts charts, dark mode toggle, currency converter, overrun warning, save
     await page.getByRole("tab", { name: /Budget & Expenses/i }).click();
-    await expect(page.getByText("Attractions")).toBeVisible();
+    await expect(page.getByTestId("budget-charts")).toBeVisible();
+    await expect(page.getByText("Attractions", { exact: true })).toBeVisible();
     await expect(page.getByText(/Estimated Daily Budget Breakdown/i)).toBeVisible();
+    await page.getByRole("button", { name: /Switch to dark mode/i }).click();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    await page.waitForTimeout(250);
+    await page.getByTestId("budget-charts").scrollIntoViewIfNeeded();
+    if (process.env.M3_CHARTS_DARK_SCREENSHOT_PATH) {
+      await page.screenshot({
+        path: process.env.M3_CHARTS_DARK_SCREENSHOT_PATH,
+        fullPage: false,
+      });
+    }
+    await page.getByRole("button", { name: /Switch to light mode/i }).click();
     await page.getByLabel(/View budget in currency/i).selectOption("USD");
     await expect(page.getByTestId("live-currency-banner")).toBeVisible();
     await page.getByLabel(/View budget in currency/i).selectOption("INR");

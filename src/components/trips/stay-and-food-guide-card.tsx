@@ -53,7 +53,7 @@ export function StayAndFoodGuideCard({
               </div>
               <p className="text-muted-foreground">{zone.livingQualityNote}</p>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                <span className="text-[11px] text-slate-600">{zone.transitAccess}</span>
+                <span className="text-[11px] text-muted-foreground">{zone.transitAccess}</span>
                 <a
                   href={buildGoogleMapsSearchUrl(zone.mapSearchQuery)}
                   target="_blank"
@@ -95,7 +95,7 @@ export function StayAndFoodGuideCard({
               {guide.reasonableFoodArea}
             </p>
             <p className="text-muted-foreground">{guide.reasonableFoodNote}</p>
-            <p className="text-[11px] text-slate-600">{guide.localTransitSummary}</p>
+            <p className="text-[11px] text-muted-foreground">{guide.localTransitSummary}</p>
           </div>
 
           <div className="flex flex-wrap gap-2">
