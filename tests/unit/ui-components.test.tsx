@@ -5,6 +5,7 @@ import { BudgetManager } from "@/components/trips/budget-manager";
 import { TripNavigationPanel } from "@/components/trips/trip-navigation-panel";
 import { StayAndFoodGuideCard } from "@/components/trips/stay-and-food-guide-card";
 import { DestinationSelectorInput } from "@/components/trips/destination-selector-input";
+import { WeatherForecastStrip } from "@/components/trips/weather-forecast-strip";
 import { calculateBudgetSummary } from "@/lib/budget/calculator";
 import { calculateExpectedTravelPlan } from "@/lib/planner/transit-and-costs";
 
@@ -242,6 +243,82 @@ describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel",
       expect(onSelect).toHaveBeenCalledWith({
         name: "Sattenapalli, Andhra Pradesh, India",
         placeId: "hub:sattenapalli",
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("renders WeatherForecastStrip and switches display currency cleanly in BudgetManager", async () => {
+    render(
+      <WeatherForecastStrip
+        selectedDate="2026-12-01"
+        weather={{
+          destinationName: "Jaipur, India",
+          resolvedCoords: { lat: 26.91, lng: 75.78 },
+          mode: "LIVE_FORECAST",
+          source: "open-meteo",
+          attribution: "Live weather forecast by Open-Meteo.com (CC-BY 4.0)",
+          days: [
+            {
+              date: "2026-12-01",
+              weatherCode: 61,
+              conditionLabel: "Rain / Showers",
+              tempMaxC: 27,
+              tempMinC: 19,
+              precipitationMm: 6.4,
+              precipProbabilityPct: 75,
+              indoorSuggested: true,
+              planningTip: "Carry an umbrella and prioritize covered temples.",
+            },
+          ],
+        }}
+      />
+    );
+    expect(screen.getByText(/Live weather forecast by Open-Meteo\.com/i)).toBeInTheDocument();
+    expect(screen.getByText(/Rain \/ Showers/i)).toBeInTheDocument();
+
+    const fxFetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        ok: true,
+        fx: {
+          base: "INR",
+          date: "2026-12-01",
+          rates: { INR: 1, USD: 0.012 },
+          source: "frankfurter",
+          fallbackUsed: false,
+          attribution: "ECB daily reference rate via Frankfurter.dev (2026-12-01)",
+        },
+      }),
+    });
+    vi.stubGlobal("fetch", fxFetch);
+
+    try {
+      const summary = calculateBudgetSummary({
+        totalBudget: 10000,
+        travellersCount: 2,
+        currency: "INR",
+        expenses: [{ category: "ACCOMMODATION", estimatedAmount: 4000 }],
+      });
+
+      render(
+        <BudgetManager
+          tripId="trip-fx"
+          travellersCount={2}
+          budgetSummary={summary}
+          days={[]}
+          onBudgetUpdated={vi.fn()}
+          onJumpToItinerary={vi.fn()}
+        />
+      );
+
+      const select = screen.getByLabelText(/View budget in currency/i);
+      fireEvent.change(select, { target: { value: "USD" } });
+
+      await waitFor(() => {
+        expect(fxFetch).toHaveBeenCalledWith("/api/live/currency?base=INR");
+        expect(screen.getByTestId("live-currency-banner")).toHaveTextContent(/\$120\.00/);
       });
     } finally {
       vi.unstubAllGlobals();

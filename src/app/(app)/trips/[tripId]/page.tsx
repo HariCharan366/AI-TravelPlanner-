@@ -3,7 +3,11 @@ import { prisma } from "@/lib/prisma";
 import { requirePageUser } from "@/lib/auth/guards";
 import { calculateBudgetSummary } from "@/lib/budget/calculator";
 import { findCuratedDestination } from "@/lib/planner/destinations";
-import { getDestinationLifestyleGuide } from "@/lib/planner/guide-enrichment";
+import {
+  getActivityProperties,
+  getDestinationLifestyleGuide,
+} from "@/lib/planner/guide-enrichment";
+import { getWeatherForTrip } from "@/lib/live/weather";
 import { lookupCityCoordinates } from "@/lib/planner/public-places";
 import { calculateExpectedTravelPlan, findTransitProfile } from "@/lib/planner/transit-and-costs";
 import type { TravelStyle } from "@/lib/validation/trip";
@@ -72,7 +76,8 @@ export default async function TripDetailsPage({
     .flatMap((d) => d.activities)
     .reduce((sum, a) => sum + (a.travelDistanceMeters ?? 0), 0);
 
-  const needDestCoord = findTransitProfile(curatedDest?.id ?? trip.destinationPlaceId).lat === 0;
+  const destProfile = findTransitProfile(curatedDest?.id ?? trip.destinationPlaceId);
+  const needDestCoord = destProfile.lat === 0;
   const needOriginCoord =
     Boolean(trip.originName?.trim()) && findTransitProfile(trip.originName).lat === 0;
 
@@ -80,6 +85,20 @@ export default async function TripDetailsPage({
     needDestCoord ? lookupCityCoordinates(trip.destinationName) : Promise.resolve(null),
     needOriginCoord && trip.originName ? lookupCityCoordinates(trip.originName) : Promise.resolve(null),
   ]);
+
+  const destinationCoords =
+    destProfile.lat !== 0 && destProfile.lng !== 0
+      ? { lat: destProfile.lat, lng: destProfile.lng }
+      : resolvedDestGeo
+        ? { lat: resolvedDestGeo.lat, lng: resolvedDestGeo.lng }
+        : null;
+
+  const initialWeather = await getWeatherForTrip({
+    destinationName: trip.destinationName,
+    departureDate: trip.departureDate.toISOString().slice(0, 10),
+    returnDate: trip.returnDate.toISOString().slice(0, 10),
+    explicitCoords: destinationCoords,
+  });
 
   const expectedTravelPlan = calculateExpectedTravelPlan({
     originName: trip.originName,
@@ -128,6 +147,8 @@ export default async function TripDetailsPage({
         practicalTips: trip.practicalTips,
         excludedExpenses: trip.excludedExpenses,
         bestSeason: curatedDest?.bestSeason ?? null,
+        destinationCoords,
+        initialWeather,
         lifestyleGuide,
         expectedTravelPlan,
         days: trip.days.map((d) => ({
@@ -137,27 +158,36 @@ export default async function TripDetailsPage({
           title: d.title,
           summary: d.summary,
           practicalTip: d.practicalTip,
-          activities: d.activities.map((a) => ({
-            id: a.id,
-            dayId: a.dayId,
-            orderIndex: a.orderIndex,
-            period: a.period,
-            category: a.category,
-            title: a.title,
-            description: a.description,
-            startTime: a.startTime,
-            endTime: a.endTime,
-            durationMinutes: a.durationMinutes,
-            estimatedCost: Number(a.estimatedCost),
-            costBasis: a.costBasis,
-            travelMinutesFromPrev: a.travelMinutesFromPrev,
-            travelDistanceMeters: a.travelDistanceMeters,
-            googlePlaceId: a.googlePlaceId,
-            sourceType: a.sourceType,
-            isVerifiedPlace: a.isVerifiedPlace,
-            cuisineType: a.cuisineType,
-            userNotes: a.userNotes,
-          })),
+          activities: d.activities.map((a) => {
+            const actProps = getActivityProperties({
+              googlePlaceId: a.googlePlaceId,
+              category: a.category,
+              title: a.title,
+            });
+            return {
+              id: a.id,
+              dayId: a.dayId,
+              orderIndex: a.orderIndex,
+              period: a.period,
+              category: a.category,
+              title: a.title,
+              description: a.description,
+              startTime: a.startTime,
+              endTime: a.endTime,
+              durationMinutes: a.durationMinutes,
+              estimatedCost: Number(a.estimatedCost),
+              costBasis: a.costBasis,
+              travelMinutesFromPrev: a.travelMinutesFromPrev,
+              travelDistanceMeters: a.travelDistanceMeters,
+              googlePlaceId: a.googlePlaceId,
+              sourceType: a.sourceType,
+              isVerifiedPlace: a.isVerifiedPlace,
+              cuisineType: a.cuisineType,
+              userNotes: a.userNotes,
+              lat: typeof actProps.lat === "number" ? actProps.lat : null,
+              lng: typeof actProps.lng === "number" ? actProps.lng : null,
+            };
+          }),
         })),
         notes: trip.notes.map((n) => ({
           id: n.id,

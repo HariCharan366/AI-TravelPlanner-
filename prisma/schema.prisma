@@ -316,3 +316,14 @@ model AiResponseCache {
 
   @@index([expiresAt])
 }
+
+model ExternalApiCache {
+  cacheKey    String   @id
+  provider    String
+  payloadJson Json
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([expiresAt])
+  @@index([provider])
+}

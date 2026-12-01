@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import {
   AlertTriangle,
+  ArrowRightLeft,
   Bus,
   CalendarDays,
   CheckCircle2,
@@ -25,7 +26,8 @@ import {
 } from "@/lib/budget/calculator";
 import { buildGoogleMapsDirectionsUrl } from "@/lib/maps/links";
 import type { ExpectedTravelCalculation } from "@/lib/planner/transit-and-costs";
-import { formatCurrency, cn } from "@/lib/utils";
+import type { CurrencyRatesResponse } from "@/lib/live/currency";
+import { formatCurrency, cn, SUPPORTED_CURRENCIES } from "@/lib/utils";
 import type { ExpenseCategory } from "@/lib/validation/trip";
 import type { TripDayItem } from "@/components/trips/types";
 
@@ -67,6 +69,9 @@ export function BudgetManager({
   });
 
   const [saving, setSaving] = useState(false);
+  const [displayCurrency, setDisplayCurrency] = useState(budgetSummary.currency);
+  const [fxData, setFxData] = useState<CurrencyRatesResponse | null>(null);
+  const [fxLoading, setFxLoading] = useState(false);
 
   const livePreview = useMemo(() => {
     return calculateBudgetSummary({
@@ -87,6 +92,44 @@ export function BudgetManager({
       }),
     });
   }, [budgetSummary, travellersCount, draftValues, draftNotes]);
+
+  async function handleCurrencyChange(nextCurrency: string) {
+    setDisplayCurrency(nextCurrency);
+    if (nextCurrency === livePreview.currency) {
+      return;
+    }
+    if (fxData?.base === livePreview.currency && fxData.rates[nextCurrency]) {
+      return;
+    }
+    setFxLoading(true);
+    try {
+      const res = await fetch(
+        `/api/live/currency?base=${encodeURIComponent(livePreview.currency)}`
+      );
+      if (res.ok) {
+        const json = (await res.json()) as { ok?: boolean; fx?: CurrencyRatesResponse };
+        if (json.ok && json.fx) {
+          setFxData(json.fx);
+        }
+      }
+    } catch {
+      // keep silent; stays in saved currency seamlessly
+    } finally {
+      setFxLoading(false);
+    }
+  }
+
+  const activeFxRate =
+    displayCurrency !== livePreview.currency &&
+    fxData?.base === livePreview.currency &&
+    typeof fxData.rates[displayCurrency] === "number"
+      ? fxData.rates[displayCurrency]
+      : null;
+
+  const formatFxConverted = (amountInBase: number): string | null => {
+    if (!activeFxRate) return null;
+    return formatCurrency(amountInBase * activeFxRate, displayCurrency);
+  };
 
   const dailyBreakdown = useMemo(() => {
     if (days.length === 0) return [];
@@ -377,8 +420,46 @@ export function BudgetManager({
               Edit any category amount below to recalculate totals live, then save to PostgreSQL.
             </CardDescription>
           </div>
-          <Badge variant="outline">Currency: {livePreview.currency}</Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <label
+              htmlFor="budget-display-currency"
+              className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+            >
+              <ArrowRightLeft className="h-3.5 w-3.5 text-primary" />
+              View In:
+            </label>
+            <select
+              id="budget-display-currency"
+              aria-label="View budget in currency"
+              value={displayCurrency}
+              onChange={(e) => void handleCurrencyChange(e.target.value)}
+              disabled={fxLoading}
+              className="h-8 rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {SUPPORTED_CURRENCIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.code} ({c.symbol})
+                </option>
+              ))}
+            </select>
+            <Badge variant="outline">Saved: {livePreview.currency}</Badge>
+          </div>
         </CardHeader>
+
+        {activeFxRate && fxData ? (
+          <div
+            data-testid="live-currency-banner"
+            className="mx-6 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3.5 py-2 text-xs text-foreground"
+          >
+            <span>
+              Converted View ({displayCurrency}): Total Budget{" "}
+              <strong>{formatFxConverted(livePreview.totalBudget)}</strong> · Est. Spend{" "}
+              <strong>{formatFxConverted(livePreview.estimatedTotalCost)}</strong> (1{" "}
+              {livePreview.currency} = {activeFxRate.toFixed(4)} {displayCurrency})
+            </span>
+            <span className="text-[11px] text-muted-foreground">{fxData.attribution}</span>
+          </div>
+        ) : null}
 
         <CardContent>
           <form onSubmit={handleSaveExpenses} className="space-y-5">
@@ -408,7 +489,14 @@ export function BudgetManager({
                           style={{ width: `${Math.min(100, share)}%` }}
                         />
                       </div>
-                      <p className="text-xs text-muted-foreground">{share}% of estimated total</p>
+                      <p className="text-xs text-muted-foreground">
+                        {share}% of estimated total
+                        {formatFxConverted(cat.effectiveAmount) ? (
+                          <span className="ml-1.5 font-medium text-primary">
+                            · ≈ {formatFxConverted(cat.effectiveAmount)}
+                          </span>
+                        ) : null}
+                      </p>
                     </div>
 
                     <div className="space-y-1 md:col-span-3">

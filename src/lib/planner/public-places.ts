@@ -6,6 +6,13 @@
  * gracefully into static regional templates if offline or rate-limited.
  */
 
+import {
+  getCachedExternalApi,
+  scheduleNominatimRequest,
+  setCachedExternalApi,
+  shouldAllowExternalFetch,
+} from "@/lib/live/cache";
+
 export interface PublicLandmarkItem {
   osmId: string;
   title: string;
@@ -41,8 +48,14 @@ export async function searchPublicLocationSuggestions(
   query: string
 ): Promise<PublicPlaceSuggestion[]> {
   const clean = query.trim();
-  if (process.env.NODE_ENV === "test" || clean.length < 2) {
+  if (!shouldAllowExternalFetch() || clean.length < 2) {
     return [];
+  }
+
+  const cacheKey = `osm:suggest:${clean.toLowerCase()}`;
+  const cached = await getCachedExternalApi<PublicPlaceSuggestion[]>(cacheKey);
+  if (cached) {
+    return cached;
   }
 
   try {
@@ -52,10 +65,12 @@ export async function searchPublicLocationSuggestions(
     url.searchParams.set("addressdetails", "1");
     url.searchParams.set("limit", "6");
 
-    const res = await fetch(url.toString(), {
-      headers: { "User-Agent": OSM_UA, Accept: "application/json" },
-      signal: AbortSignal.timeout(2800),
-    });
+    const res = await scheduleNominatimRequest(() =>
+      fetch(url.toString(), {
+        headers: { "User-Agent": OSM_UA, Accept: "application/json" },
+        signal: AbortSignal.timeout(3500),
+      })
+    );
     if (!res.ok) return [];
 
     const items = (await res.json()) as Array<{
@@ -128,6 +143,15 @@ export async function searchPublicLocationSuggestions(
       });
     }
 
+    if (results.length > 0) {
+      await setCachedExternalApi({
+        cacheKey,
+        provider: "nominatim",
+        payload: results,
+        ttlSeconds: 7 * 24 * 3600,
+      });
+    }
+
     return results;
   } catch {
     return [];
@@ -137,19 +161,34 @@ export async function searchPublicLocationSuggestions(
 export async function lookupCityCoordinates(
   cityQuery: string
 ): Promise<{ resolvedName: string; lat: number; lng: number; shortName?: string } | null> {
-  if (process.env.NODE_ENV === "test" || !cityQuery.trim()) {
+  const clean = cityQuery.trim();
+  if (!shouldAllowExternalFetch() || !clean) {
     return null;
   }
+
+  const cacheKey = `osm:city:${clean.toLowerCase()}`;
+  const cached = await getCachedExternalApi<{
+    resolvedName: string;
+    lat: number;
+    lng: number;
+    shortName?: string;
+  }>(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   try {
     const geoUrl = new URL("https://nominatim.openstreetmap.org/search");
-    geoUrl.searchParams.set("q", cityQuery.trim());
+    geoUrl.searchParams.set("q", clean);
     geoUrl.searchParams.set("format", "jsonv2");
     geoUrl.searchParams.set("limit", "1");
 
-    const geoRes = await fetch(geoUrl.toString(), {
-      headers: { "User-Agent": OSM_UA, Accept: "application/json" },
-      signal: AbortSignal.timeout(3500),
-    });
+    const geoRes = await scheduleNominatimRequest(() =>
+      fetch(geoUrl.toString(), {
+        headers: { "User-Agent": OSM_UA, Accept: "application/json" },
+        signal: AbortSignal.timeout(3500),
+      })
+    );
     if (!geoRes.ok) return null;
 
     const geoItems = (await geoRes.json()) as Array<{
@@ -165,7 +204,14 @@ export async function lookupCityCoordinates(
 
     const parts = (top.display_name ?? cityQuery).split(",").map((s) => s.trim());
     const resolvedName = parts.slice(0, 3).join(", ") || cityQuery.trim();
-    return { resolvedName, lat, lng, shortName: top.name };
+    const resolved = { resolvedName, lat, lng, shortName: top.name };
+    await setCachedExternalApi({
+      cacheKey,
+      provider: "nominatim",
+      payload: resolved,
+      ttlSeconds: 30 * 24 * 3600,
+    });
+    return resolved;
   } catch {
     return null;
   }
@@ -177,14 +223,25 @@ export async function lookupPublicLandmarksForCity(cityQuery: string): Promise<{
   coords: { lat: number; lng: number } | null;
   osmTransitFlags: OsmTransitFlags | null;
 }> {
-  // Keep Vitest/CI deterministic and instant without live HTTP calls
-  if (process.env.NODE_ENV === "test") {
+  const clean = cityQuery.trim();
+  if (!shouldAllowExternalFetch() || !clean) {
     return {
-      resolvedName: cityQuery.trim(),
+      resolvedName: clean,
       landmarks: [],
       coords: null,
       osmTransitFlags: null,
     };
+  }
+
+  const cacheKey = `osm:landmarks:${clean.toLowerCase()}`;
+  const cached = await getCachedExternalApi<{
+    resolvedName: string;
+    landmarks: PublicLandmarkItem[];
+    coords: { lat: number; lng: number } | null;
+    osmTransitFlags: OsmTransitFlags | null;
+  }>(cacheKey);
+  if (cached) {
+    return cached;
   }
 
   try {
@@ -315,12 +372,19 @@ export async function lookupPublicLandmarksForCity(cityQuery: string): Promise<{
       if (nature[i]) balanced.push(nature[i]!);
     }
 
-    return {
+    const out = {
       resolvedName,
       landmarks: balanced.slice(0, 10),
       coords: { lat, lng },
       osmTransitFlags,
     };
+    await setCachedExternalApi({
+      cacheKey,
+      provider: "overpass",
+      payload: out,
+      ttlSeconds: 14 * 24 * 3600,
+    });
+    return out;
   } catch {
     return {
       resolvedName: cityQuery.trim(),

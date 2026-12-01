@@ -1,4 +1,5 @@
 import type { BudgetSummary } from "@/lib/budget/calculator";
+import type { TripWeatherSummary } from "@/lib/live/weather";
 import type { DestinationLifestyleGuide } from "@/lib/planner/guide-enrichment";
 import type { ExpectedTravelCalculation } from "@/lib/planner/transit-and-costs";
 import type {
@@ -28,6 +29,8 @@ export interface TripActivityItem {
   isVerifiedPlace: boolean;
   cuisineType: string | null;
   userNotes: string | null;
+  lat?: number | null;
+  lng?: number | null;
 }
 
 export interface TripDayItem {
@@ -74,6 +77,8 @@ export interface TripWorkspaceData {
   practicalTips: string[];
   excludedExpenses: string[];
   bestSeason?: string | null;
+  destinationCoords?: { lat: number; lng: number } | null;
+  initialWeather?: TripWeatherSummary | null;
   lifestyleGuide?: DestinationLifestyleGuide;
   expectedTravelPlan?: ExpectedTravelCalculation;
   days: TripDayItem[];

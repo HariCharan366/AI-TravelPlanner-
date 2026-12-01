@@ -114,8 +114,13 @@ test.describe("TravelMate AI — Completely Free End-to-End User Journey", () =>
     const tripUrl = page.url();
     expect(tripUrl).not.toMatch(/\/trips\/new$/);
 
-    // 5. Inspect Itinerary, Google Maps Search & Directions links, Sights/Dining Guides tab
+    // 5. Inspect Itinerary, Embedded Leaflet Map, Weather Strip & Google Maps Links
     await expect(page.getByRole("heading", { name: /Jaipur 2-Day/i })).toBeVisible();
+    await expect(page.getByTestId("weather-forecast-strip")).toBeVisible();
+    await expect(page.getByTestId("leaflet-route-map")).toBeVisible();
+    if (process.env.M2_MAP_SCREENSHOT_PATH) {
+      await page.screenshot({ path: process.env.M2_MAP_SCREENSHOT_PATH, fullPage: false });
+    }
     await expect(
       page.getByRole("link", { name: /Open Destination in Google Maps/i })
     ).toHaveAttribute("href", /google\.com\/maps\/search/);
@@ -143,10 +148,13 @@ test.describe("TravelMate AI — Completely Free End-to-End User Journey", () =>
     await page.getByRole("button", { name: /Save Changes/i }).click();
     await expect(page.getByText(/Amber Fort Morning Walk/i).first()).toBeVisible();
 
-    // 8. Budget Calculator: verify 7 categories, trigger overrun warning, save
+    // 8. Budget Calculator: verify 7 categories, currency converter, overrun warning, save
     await page.getByRole("tab", { name: /Budget & Expenses/i }).click();
     await expect(page.getByText("Attractions")).toBeVisible();
     await expect(page.getByText(/Estimated Daily Budget Breakdown/i)).toBeVisible();
+    await page.getByLabel(/View budget in currency/i).selectOption("USD");
+    await expect(page.getByTestId("live-currency-banner")).toBeVisible();
+    await page.getByLabel(/View budget in currency/i).selectOption("INR");
     await page.locator("#exp-amount-ACCOMMODATION").fill("65000");
     await expect(
       page.getByText(/Estimated expenses exceed your target budget/i)

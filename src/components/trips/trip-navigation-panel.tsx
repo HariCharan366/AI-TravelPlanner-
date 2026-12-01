@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import dynamic from "next/dynamic";
 import { Compass, ExternalLink, MapPin, Navigation, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -9,6 +10,16 @@ import {
 } from "@/lib/maps/links";
 import { cn } from "@/lib/utils";
 import type { ActivitySourceType } from "@/lib/validation/trip";
+
+const DynamicLeafletRouteMap = dynamic(
+  () => import("@/components/trips/leaflet-map").then((m) => m.LeafletRouteMap),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-[240px] w-full animate-pulse rounded-xl border border-border bg-secondary/40" />
+    ),
+  }
+);
 
 export interface NavigationStopItem {
   id: string;
@@ -19,11 +30,14 @@ export interface NavigationStopItem {
   endTime: string;
   sourceType: ActivitySourceType;
   isVerifiedPlace: boolean;
+  lat?: number | null;
+  lng?: number | null;
 }
 
 interface TripNavigationPanelProps {
   destinationName: string;
   originName?: string | null;
+  destinationCoords?: { lat: number; lng: number } | null;
   stops: NavigationStopItem[];
   selectedDayNumber: number | "ALL";
   onSelectDayNumber: (day: number | "ALL") => void;
@@ -35,6 +49,7 @@ interface TripNavigationPanelProps {
 export function TripNavigationPanel({
   destinationName,
   originName,
+  destinationCoords,
   stops,
   selectedDayNumber,
   onSelectDayNumber,
@@ -46,6 +61,24 @@ export function TripNavigationPanel({
     if (selectedDayNumber === "ALL") return stops;
     return stops.filter((s) => s.dayNumber === selectedDayNumber);
   }, [stops, selectedDayNumber]);
+
+  const mapStops = useMemo(
+    () =>
+      filteredStops
+        .filter((s): s is NavigationStopItem & { lat: number; lng: number } =>
+          typeof s.lat === "number" && typeof s.lng === "number"
+        )
+        .map((s) => ({
+          id: s.id,
+          dayNumber: s.dayNumber,
+          title: s.title,
+          startTime: s.startTime,
+          endTime: s.endTime,
+          lat: s.lat,
+          lng: s.lng,
+        })),
+    [filteredStops]
+  );
 
   const destinationMapHref = buildGoogleMapsSearchUrl(destinationName);
   const destinationDirectionsHref = buildGoogleMapsDirectionsUrl({
@@ -86,6 +119,24 @@ export function TripNavigationPanel({
           Live traffic and transit timings open externally in Google Maps.
         </p>
       </div>
+
+      {/* Embedded Interactive OpenStreetMap / Leaflet Day Route Map */}
+      {destinationCoords || mapStops.length > 0 ? (
+        <div className="space-y-1.5">
+          <DynamicLeafletRouteMap
+            destinationName={destinationName}
+            centerCoords={destinationCoords}
+            stops={mapStops}
+            selectedActivityId={selectedActivityId}
+            onSelectActivity={onSelectActivity}
+          />
+          <p className="text-[11px] text-muted-foreground">
+            {mapStops.length > 0
+              ? `Showing ${mapStops.length} mapped stop pin${mapStops.length === 1 ? "" : "s"} & route order on OpenStreetMap.`
+              : `Centered on ${destinationName}; click "Search in Maps" on stops to inspect specific venues.`}
+          </p>
+        </div>
+      ) : null}
 
       {/* Day Filter Tabs */}
       <div className="flex flex-wrap items-center gap-1.5">

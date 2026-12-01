@@ -61,6 +61,7 @@ import { BudgetManager } from "@/components/trips/budget-manager";
 import { ActivityEditorDialog, RegenerateDayDialog } from "@/components/trips/activity-modals";
 import { PlacesDirectory } from "@/components/trips/places-directory";
 import { StayAndFoodGuideCard } from "@/components/trips/stay-and-food-guide-card";
+import { WeatherForecastStrip } from "@/components/trips/weather-forecast-strip";
 import type {
   TripActivityItem,
   TripDayItem,
@@ -155,6 +156,8 @@ export function TripWorkspace({
         endTime: a.endTime,
         sourceType: a.sourceType,
         isVerifiedPlace: a.isVerifiedPlace,
+        lat: a.lat ?? null,
+        lng: a.lng ?? null,
       }))
     );
   }, [trip.days]);
@@ -527,6 +530,18 @@ export function TripWorkspace({
 
         {/* TAB 1: Split-View Desktop Itinerary + Free Google Maps Navigation */}
         <TabsContent value="itinerary" className="space-y-4">
+          <WeatherForecastStrip
+            weather={trip.initialWeather}
+            selectedDate={selectedDay?.date}
+            onSelectDate={(iso) => {
+              const matched = trip.days.find((d) => d.date === iso);
+              if (matched) {
+                setSelectedDayNum(matched.dayNumber);
+                setMapDayFilter(matched.dayNumber);
+              }
+            }}
+          />
+
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Left: Day Selector & Timeline */}
             <div className="space-y-4 lg:col-span-7">
@@ -923,6 +938,7 @@ export function TripWorkspace({
                   <TripNavigationPanel
                     destinationName={trip.destinationName}
                     originName={trip.originName}
+                    destinationCoords={trip.destinationCoords}
                     stops={navigationStops}
                     selectedDayNumber={mapDayFilter}
                     onSelectDayNumber={setMapDayFilter}
