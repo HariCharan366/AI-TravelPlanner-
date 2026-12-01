@@ -72,6 +72,7 @@ import type {
 } from "@/components/trips/types";
 import { calculateDailyBudgetBreakdown } from "@/lib/budget/calculator";
 import { downloadTripIcs } from "@/lib/export/ics";
+import type { PlacePhotoItem } from "@/lib/live/place-photos";
 import { buildTripShareText, exportTripItineraryPdf } from "@/lib/export/pdf";
 import { buildGoogleMapsDirectionsUrl, buildGoogleMapsSearchUrl } from "@/lib/maps/links";
 import {
@@ -174,11 +175,46 @@ export function TripWorkspace({
     [trip, budgetSummary]
   );
 
-  function handleExportPdf() {
+  async function handleExportPdf() {
     setExportingPdf(true);
     try {
-      const { filename } = exportTripItineraryPdf({ trip, budgetSummary });
-      toast.success(`Downloaded PDF itinerary: ${filename}`);
+      const placeTitles = Array.from(
+        new Set(
+          trip.days
+            .flatMap((d) => d.activities)
+            .filter((a) => a.category !== "RESTAURANT" && a.category !== "TRANSPORT")
+            .map((a) => a.title)
+        )
+      ).slice(0, 6);
+
+      let placePhotos: PlacePhotoItem[] = [];
+      try {
+        const res = await fetch("/api/live/place-photos", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tripId: trip.id,
+            destinationName: trip.destinationName,
+            placeTitles,
+          }),
+          signal: AbortSignal.timeout(4500),
+        });
+        if (res.ok) {
+          const json = (await res.json()) as { ok?: boolean; photos?: PlacePhotoItem[] };
+          if (json.ok && Array.isArray(json.photos)) {
+            placePhotos = json.photos;
+          }
+        }
+      } catch {
+        // Offline or timeout: proceed smoothly exporting PDF without external photos
+      }
+
+      const { filename } = exportTripItineraryPdf({ trip, budgetSummary, placePhotos });
+      toast.success(
+        placePhotos.length > 0
+          ? `Downloaded PDF itinerary with ${placePhotos.length} place photos: ${filename}`
+          : `Downloaded PDF itinerary: ${filename}`
+      );
     } catch {
       toast.error("Unable to generate PDF in this browser. Try using the Print dialog.");
     } finally {
@@ -467,7 +503,7 @@ export function TripWorkspace({
           <Button
             variant="outline"
             size="sm"
-            onClick={handleExportPdf}
+            onClick={() => void handleExportPdf()}
             disabled={exportingPdf}
           >
             {exportingPdf ? (
@@ -1259,7 +1295,7 @@ export function TripWorkspace({
             <Button type="button" variant="outline" onClick={() => setShareModalOpen(false)}>
               Close
             </Button>
-            <Button type="button" variant="outline" onClick={handleExportPdf}>
+            <Button type="button" variant="outline" onClick={() => void handleExportPdf()}>
               <Download className="h-3.5 w-3.5" />
               Download PDF
             </Button>

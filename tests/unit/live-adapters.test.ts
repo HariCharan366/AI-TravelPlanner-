@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCurrencyRates } from "@/lib/live/currency";
+import { getPlacePhotosForTrip } from "@/lib/live/place-photos";
 import { getWeatherForTrip } from "@/lib/live/weather";
 import { lookupCityCoordinates } from "@/lib/planner/public-places";
 
@@ -171,5 +172,82 @@ describe("Milestone 2 — Free Live Adapters (Open-Meteo, Frankfurter, Nominatim
     const second = await lookupCityCoordinates("Sattenapalli");
     expect(second?.resolvedName).toContain("Sattenapalli");
     expect(geoFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("fetches and caches free Wikipedia thumbnails (normalizing APP2 JPEGs) as base64 data URLs", async () => {
+    const fakeJpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    const app2IccJpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe2, 0x00, 0x10]);
+    const tag = Date.now();
+    const aguadaTitle = `Aguada Lighthouse Mock ${tag}`;
+    const chaporaTitle = `Chapora Cliff Mock ${tag}`;
+
+    const wikiFetch = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = decodeURIComponent(String(input)).replace(/\+/g, " ");
+      if (url.includes("en.wikipedia.org") && url.includes("Aguada Lighthouse")) {
+        return {
+          ok: true,
+          json: async () => ({
+            query: {
+              pages: {
+                "123": {
+                  title: "Fort Aguada",
+                  thumbnail: {
+                    source: "https://upload.wikimedia.org/wikipedia/commons/thumb/fort.jpg",
+                  },
+                },
+              },
+            },
+          }),
+        };
+      }
+      if (url.includes("en.wikipedia.org") && url.includes("Chapora Cliff")) {
+        return {
+          ok: true,
+          json: async () => ({
+            query: {
+              pages: {
+                "456": {
+                  title: "Chapora Fort",
+                  thumbnail: {
+                    source: "https://upload.wikimedia.org/wikipedia/commons/thumb/chapora.jpg",
+                  },
+                },
+              },
+            },
+          }),
+        };
+      }
+      if (url.includes("chapora.jpg")) {
+        return {
+          ok: true,
+          headers: new Headers({ "content-type": "image/jpeg" }),
+          arrayBuffer: async () => app2IccJpegBytes.buffer,
+        };
+      }
+      if (url.includes("fort.jpg")) {
+        return {
+          ok: true,
+          headers: new Headers({ "content-type": "image/jpeg" }),
+          arrayBuffer: async () => fakeJpegBytes.buffer,
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+    vi.stubGlobal("fetch", wikiFetch);
+
+    const photos = await getPlacePhotosForTrip({
+      destinationName: "Goa, India",
+      placeTitles: [aguadaTitle, chaporaTitle],
+      maxPhotos: 2,
+    });
+
+    expect(photos.length).toBe(2);
+    expect(photos[0]?.title).toBe(aguadaTitle);
+    expect(photos[0]?.imageFormat).toBe("JPEG");
+    expect(photos[0]?.dataUrl.startsWith("data:image/jpeg;base64,")).toBe(true);
+
+    // APP2 (0xFF 0xE2) gets a JFIF APP0 header prepended right after SOI (FF D8 -> /9j/4AAQSkZJRg...)
+    expect(photos[1]?.title).toBe(chaporaTitle);
+    expect(photos[1]?.dataUrl.startsWith("data:image/jpeg;base64,/9j/4AAQSkZJRg")).toBe(true);
   });
 });

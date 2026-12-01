@@ -19,6 +19,7 @@ vi.mock("@/lib/auth/session", async (importOriginal) => {
 
 import { GET as weatherGet } from "@/app/api/live/weather/route";
 import { GET as currencyGet } from "@/app/api/live/currency/route";
+import { POST as placePhotosPost } from "@/app/api/live/place-photos/route";
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
 
@@ -99,5 +100,51 @@ describe.skipIf(!hasDatabase)("Live API Routes Security & Ownership", () => {
 
     const okFx = await currencyGet(new NextRequest("http://localhost/api/live/currency?base=INR"));
     expect(okFx.status).toBe(200);
+
+    // /api/live/place-photos ownership & authz enforcement
+    activeUserId = null;
+    const unauthPhotos = await placePhotosPost(
+      new NextRequest("http://localhost/api/live/place-photos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tripId,
+          destinationName: "Guntur, Andhra Pradesh, India",
+          placeTitles: ["Kondaveedu Fort"],
+        }),
+      })
+    );
+    expect(unauthPhotos.status).toBe(401);
+
+    activeUserId = intruderId;
+    const wrongOwnerPhotos = await placePhotosPost(
+      new NextRequest("http://localhost/api/live/place-photos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tripId,
+          destinationName: "Guntur, Andhra Pradesh, India",
+          placeTitles: ["Kondaveedu Fort"],
+        }),
+      })
+    );
+    expect(wrongOwnerPhotos.status).toBe(404);
+
+    activeUserId = ownerId;
+    const okPhotos = await placePhotosPost(
+      new NextRequest("http://localhost/api/live/place-photos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tripId,
+          destinationName: "Guntur, Andhra Pradesh, India",
+          placeTitles: ["Kondaveedu Fort"],
+        }),
+      })
+    );
+    expect(okPhotos.status).toBe(200);
+    const photosPayload = await okPhotos.json();
+    expect(photosPayload.ok).toBe(true);
+    expect(Array.isArray(photosPayload.photos)).toBe(true);
   });
 });

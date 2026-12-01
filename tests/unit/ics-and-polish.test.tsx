@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { buildTripIcsContent } from "@/lib/export/ics";
+import { buildTripItineraryPdfDoc, toPdfSafeText } from "@/lib/export/pdf";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { BudgetCharts } from "@/components/trips/budget-charts";
 import { calculateBudgetSummary, calculateDailyBudgetBreakdown } from "@/lib/budget/calculator";
@@ -110,5 +111,107 @@ describe("Milestone 3 — Calendar .ics Export, Budget Charts & Dark Mode Toggle
 
     fireEvent.click(screen.getByRole("button", { name: /Switch to light mode/i }));
     expect(document.documentElement.classList.contains("dark")).toBe(false);
+  });
+
+  it("normalizes Rupee symbol, arrows, and non-WinAnsi Unicode cleanly in PDF text", () => {
+    const raw = "Sattenapalli ↔ Goa · Target ₹50,000.00 — Train → Fort Aguada (28°C)";
+    const safe = toPdfSafeText(raw);
+    expect(safe).toBe(
+      "Sattenapalli <-> Goa | Target INR 50,000.00 - Train -> Fort Aguada (28 degC)"
+    );
+    expect(safe).not.toContain("₹");
+    expect(safe).not.toContain("¹");
+  });
+
+  it("generates a real multi-section jsPDF document with embedded PNG photo and zero glyph artifacts", () => {
+    const tinyPngDataUrl =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR42mP8z8BQzwAEjFAMAAZAAQKlK/QAAAAASUVORK5CYII=";
+    const summary = calculateBudgetSummary({
+      totalBudget: 50000,
+      travellersCount: 2,
+      currency: "INR",
+      expenses: [
+        { category: "ACCOMMODATION", estimatedAmount: 15000 },
+        { category: "FOOD", estimatedAmount: 8000 },
+      ],
+    });
+
+    const { doc, filename, pageCount } = buildTripItineraryPdfDoc({
+      trip: {
+        id: "goa-pdf-1",
+        title: "Goa 3-Day Culture Plan",
+        destinationName: "Goa, India",
+        destinationPlaceId: "curated:goa-india",
+        originName: "Sattenapalli, Andhra Pradesh, India",
+        departureDate: "2026-12-02",
+        returnDate: "2026-12-04",
+        durationDays: 3,
+        travellersCount: 2,
+        totalBudget: 50000,
+        currency: "INR",
+        travelStyle: "MODERATE",
+        interests: ["History", "Culture", "Food"],
+        additionalPreferences: null,
+        overviewDescription: "Coastal heritage churches, forts, and spice markets.",
+        status: "GENERATED",
+        practicalTips: ["Carry sun protection and hydration."],
+        excludedExpenses: [],
+        days: [
+          {
+            id: "d1",
+            dayNumber: 1,
+            date: "2026-12-02",
+            title: "Portuguese Heritage & Coastal Forts",
+            summary: "Balanced heritage circuit with sunset fort views.",
+            practicalTip: "Dress modestly inside Old Goa churches.",
+            activities: [
+              {
+                id: "a1",
+                dayId: "d1",
+                orderIndex: 0,
+                period: "MORNING",
+                category: "ATTRACTION",
+                title: "Fontainhas Heritage Quarter & Panaji Riverside Walk",
+                description: "Explore pastel-painted Latin Quarter lanes and chapels.",
+                startTime: "08:30",
+                endTime: "11:00",
+                durationMinutes: 150,
+                estimatedCost: 500,
+                costBasis: "Local walking tour",
+                travelMinutesFromPrev: null,
+                travelDistanceMeters: 8400,
+                googlePlaceId: "curated:goa-fontainhas",
+                sourceType: "CURATED_GUIDE",
+                isVerifiedPlace: true,
+                cuisineType: null,
+                userNotes: null,
+              },
+            ],
+          },
+        ],
+        notes: [{ id: "n1", title: "Camera", content: "Bring wide lens", createdAt: "2026-12-01" }],
+        assistantMessages: [],
+      },
+      budgetSummary: summary,
+      placePhotos: [
+        {
+          title: "Fontainhas Heritage Quarter & Panaji Riverside Walk",
+          caption: "Fontainhas (Panaji) (Wikipedia)",
+          dataUrl: tinyPngDataUrl,
+          imageFormat: "PNG",
+          attribution: "Photo via Wikimedia / Wikipedia",
+        },
+      ],
+    });
+
+    const dataUri = doc.output("datauristring");
+    const rawPdfText = doc.output();
+    expect(filename).toBe("TravelMate-AI-goa-india-3d.pdf");
+    expect(pageCount).toBeGreaterThanOrEqual(1);
+    expect(dataUri.startsWith("data:application/pdf")).toBe(true);
+    expect(rawPdfText).toContain("%PDF-");
+    expect(rawPdfText).toContain("TravelMate AI Smart Itinerary");
+    expect(rawPdfText).toContain("INR 50,000");
+    expect(rawPdfText).not.toContain("₹");
   });
 });

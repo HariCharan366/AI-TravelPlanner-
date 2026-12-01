@@ -22,13 +22,21 @@ vi.mock("jspdf", () => {
   class MockJsPdf {
     internal = { pageSize: { getWidth: () => 210, getHeight: () => 297 } };
     setFillColor = vi.fn();
+    setDrawColor = vi.fn();
+    setLineWidth = vi.fn();
     rect = vi.fn();
+    roundedRect = vi.fn();
+    line = vi.fn();
+    addImage = vi.fn();
+    getImageProperties = vi.fn(() => ({ width: 480, height: 320 }));
     setFont = vi.fn();
     setFontSize = vi.fn();
     setTextColor = vi.fn();
     text = vi.fn();
     splitTextToSize = (txt: string) => [txt];
     addPage = vi.fn();
+    getNumberOfPages = vi.fn(() => 1);
+    setPage = vi.fn();
     save = saveMock;
   }
   return { jsPDF: MockJsPdf };
