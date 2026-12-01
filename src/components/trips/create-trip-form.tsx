@@ -65,21 +65,12 @@ const STYLE_DETAILS: Record<TravelStyle, { label: string; description: string }>
   },
 };
 
-function formatDateOffset(baseIso: string | undefined, daysAhead: number): string {
-  const d = baseIso ? new Date(baseIso) : new Date();
-  d.setDate(d.getDate() + daysAhead);
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
 export function CreateTripForm({
   defaults,
 }: {
   defaults: {
     currency: string;
-    travelStyle: TravelStyle;
+    travelStyle: TravelStyle | null;
     interests: string[];
     additionalNotes: string;
     loginDateIso?: string;
@@ -90,21 +81,15 @@ export function CreateTripForm({
   const [destinationPlaceId, setDestinationPlaceId] = useState("");
   const [originName, setOriginName] = useState("");
   const [originPlaceId, setOriginPlaceId] = useState("");
-  const [departureDate, setDepartureDate] = useState(() =>
-    formatDateOffset(defaults.loginDateIso, 0)
-  );
-  const [returnDate, setReturnDate] = useState(() =>
-    formatDateOffset(defaults.loginDateIso, 2)
-  );
-  const [travellersCount, setTravellersCount] = useState(2);
-  const [totalBudget, setTotalBudget] = useState(() =>
-    (defaults.currency || "INR") === "INR" ? "50000" : "1800"
-  );
+  const [departureDate, setDepartureDate] = useState("");
+  const [returnDate, setReturnDate] = useState("");
+  const [travellersCount, setTravellersCount] = useState("");
+  const [totalBudget, setTotalBudget] = useState("");
   const [currency, setCurrency] = useState(defaults.currency || "INR");
-  const [travelStyle, setTravelStyle] = useState<TravelStyle>(defaults.travelStyle || "MODERATE");
-  const [interests, setInterests] = useState<string[]>(
-    defaults.interests.length > 0 ? defaults.interests : ["Culture", "Food", "History"]
+  const [travelStyle, setTravelStyle] = useState<TravelStyle | null>(
+    defaults.travelStyle ?? null
   );
+  const [interests, setInterests] = useState<string[]>(defaults.interests);
   const [additionalPreferences, setAdditionalPreferences] = useState(defaults.additionalNotes || "");
 
   const [recommendations, setRecommendations] = useState<DestinationRecommendation[]>([]);
@@ -119,12 +104,20 @@ export function CreateTripForm({
   const [submitting, setSubmitting] = useState(false);
 
   const durationResult = useMemo(() => {
+    if (!departureDate || !returnDate) {
+      return {
+        valid: false as const,
+        empty: true as const,
+        error: "",
+      };
+    }
     try {
       const days = calculateDurationDays(departureDate, returnDate);
-      return { valid: true as const, days };
+      return { valid: true as const, empty: false as const, days };
     } catch (err) {
       return {
         valid: false as const,
+        empty: false as const,
         error: err instanceof Error ? err.message : "Invalid travel dates.",
       };
     }
@@ -150,10 +143,14 @@ export function CreateTripForm({
       setError("Enter a positive budget first to get matched destination recommendations.");
       return;
     }
-    if (!durationResult.valid) {
+    if (!durationResult.valid && !durationResult.empty) {
       setError(durationResult.error);
       return;
     }
+
+    const parsedTravellers = Number(travellersCount);
+    const suggestTravellers =
+      Number.isInteger(parsedTravellers) && parsedTravellers >= 1 ? parsedTravellers : 2;
 
     setLoadingRecs(true);
     try {
@@ -163,10 +160,10 @@ export function CreateTripForm({
         body: JSON.stringify({
           totalBudget: budgetNum,
           currency,
-          durationDays: durationResult.days,
-          travellersCount,
-          travelStyle,
-          interests,
+          durationDays: durationResult.valid ? durationResult.days : 3,
+          travellersCount: suggestTravellers,
+          travelStyle: travelStyle ?? "MODERATE",
+          interests: interests.length > 0 ? interests : ["Culture"],
           additionalPreferences,
         }),
       });
@@ -192,6 +189,33 @@ export function CreateTripForm({
     if (submitting) return;
     setError(null);
 
+    if (!destinationName.trim() || destinationName.trim().length < 2) {
+      setError("Please enter or select a valid destination (at least 2 characters).");
+      return;
+    }
+    if (!departureDate || !returnDate) {
+      setError("Please select your departure and return dates.");
+      return;
+    }
+    const travellersNum = Number(travellersCount);
+    if (!Number.isInteger(travellersNum) || travellersNum < 1) {
+      setError("Please enter the number of travellers (at least 1).");
+      return;
+    }
+    const budgetNum = Number(totalBudget);
+    if (!Number.isFinite(budgetNum) || budgetNum <= 0) {
+      setError("Please enter a valid positive trip budget.");
+      return;
+    }
+    if (!travelStyle) {
+      setError("Please select a Travel Style (Budget, Moderate, or Luxury).");
+      return;
+    }
+    if (interests.length === 0) {
+      setError("Select at least one travel interest.");
+      return;
+    }
+
     const parsed = createTripSchema.safeParse({
       destinationName,
       destinationPlaceId,
@@ -199,8 +223,8 @@ export function CreateTripForm({
       originPlaceId,
       departureDate,
       returnDate,
-      travellersCount,
-      totalBudget: Number(totalBudget),
+      travellersCount: travellersNum,
+      totalBudget: budgetNum,
       currency,
       travelStyle,
       interests,
@@ -359,9 +383,9 @@ export function CreateTripForm({
                   <div
                     className={cn(
                       "flex h-10 items-center justify-between rounded-lg border px-3 text-sm",
-                      durationResult.valid
+                      durationResult.valid || durationResult.empty
                         ? "border-border bg-secondary/50 text-foreground"
-                        : "border-red-300 bg-red-50 text-red-800"
+                        : "border-red-300 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
                     )}
                   >
                     <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -371,19 +395,21 @@ export function CreateTripForm({
                     <span className="font-semibold">
                       {durationResult.valid
                         ? `${durationResult.days} ${durationResult.days === 1 ? "day" : "days"}`
-                        : "Invalid"}
+                        : durationResult.empty
+                          ? "—"
+                          : "Invalid"}
                     </span>
                   </div>
                 </div>
               </div>
 
-              {!durationResult.valid ? (
+              {!durationResult.valid && !durationResult.empty ? (
                 <p className="text-xs font-medium text-destructive">{durationResult.error}</p>
               ) : null}
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="trip-travellers">Number of Travellers</Label>
+                  <Label htmlFor="trip-travellers">Number of Travellers *</Label>
                   <div className="relative">
                     <Users className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
@@ -391,8 +417,9 @@ export function CreateTripForm({
                       type="number"
                       min={1}
                       max={20}
+                      placeholder="e.g. 2"
                       value={travellersCount}
-                      onChange={(e) => setTravellersCount(Number(e.target.value))}
+                      onChange={(e) => setTravellersCount(e.target.value)}
                       className="pl-9"
                       required
                     />
@@ -400,7 +427,7 @@ export function CreateTripForm({
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="trip-budget">Total Trip Budget</Label>
+                  <Label htmlFor="trip-budget">Total Trip Budget *</Label>
                   <div className="relative">
                     <Wallet className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
@@ -408,6 +435,7 @@ export function CreateTripForm({
                       type="number"
                       min={1}
                       step="any"
+                      placeholder="e.g. 15000"
                       value={totalBudget}
                       onChange={(e) => setTotalBudget(e.target.value)}
                       className="pl-9"
@@ -444,7 +472,7 @@ export function CreateTripForm({
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="space-y-2">
-                <Label>Travel Style</Label>
+                <Label>Travel Style *</Label>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   {TRAVEL_STYLES.map((style) => {
                     const selected = travelStyle === style;
@@ -653,28 +681,36 @@ export function CreateTripForm({
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Dates</span>
                   <span className="font-medium">
-                    {departureDate} → {returnDate}
+                    {departureDate && returnDate
+                      ? `${departureDate} → ${returnDate}`
+                      : "Select dates"}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Duration</span>
                   <span className="font-medium">
-                    {durationResult.valid ? `${durationResult.days} days` : "Check dates"}
+                    {durationResult.valid ? `${durationResult.days} days` : "—"}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Travellers</span>
-                  <span className="font-medium">{travellersCount}</span>
+                  <span className="font-medium">
+                    {Number(travellersCount) > 0 ? travellersCount : "—"}
+                  </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Total Budget</span>
                   <span className="font-semibold text-primary">
-                    {formatCurrency(Number(totalBudget) || 0, currency)}
+                    {Number(totalBudget) > 0
+                      ? formatCurrency(Number(totalBudget), currency)
+                      : "—"}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Style</span>
-                  <span className="font-medium">{STYLE_DETAILS[travelStyle].label}</span>
+                  <span className="font-medium">
+                    {travelStyle ? STYLE_DETAILS[travelStyle].label : "Not selected"}
+                  </span>
                 </div>
               </div>
 

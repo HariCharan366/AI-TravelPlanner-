@@ -98,7 +98,7 @@ export default async function HomePage() {
                 100% Free Forever · No Subscriptions or Paid API Keys
               </Badge>
 
-              <h1 className="text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl lg:leading-[1.12]">
+              <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl lg:leading-[1.12]">
                 Plan realistic trips with free smart recommendations, transparent budgets, and Maps links.
               </h1>
 
@@ -126,15 +126,15 @@ export default async function HomePage() {
               </div>
 
               <div className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-3">
-                <div className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
                   All features free to everyone
                 </div>
-                <div className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
                   7-category budget calculator
                 </div>
-                <div className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
                   Instant PDF export &amp; DB save
                 </div>
@@ -177,7 +177,7 @@ export default async function HomePage() {
             <p className="text-xs font-semibold uppercase tracking-wider text-primary">
               Workflow
             </p>
-            <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
+            <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground">
               How TravelMate AI builds transparent, free itineraries
             </h2>
             <p className="mt-3 text-base text-muted-foreground">
@@ -213,7 +213,7 @@ export default async function HomePage() {
               <p className="text-xs font-semibold uppercase tracking-wider text-primary">
                 Capabilities
               </p>
-              <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
+              <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground">
                 Built for desktop planning depth and responsive mobile browsing
               </h2>
             </div>
@@ -244,7 +244,7 @@ export default async function HomePage() {
           <div className="mb-10 grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
             <div className="space-y-3 lg:col-span-7">
               <Badge variant="outline">Illustrative Example</Badge>
-              <h2 className="text-3xl font-bold tracking-tight text-slate-900">
+              <h2 className="text-3xl font-bold tracking-tight text-foreground">
                 Sample generated itinerary: Kyoto, Japan (2-Day Preview)
               </h2>
               <p className="text-base text-muted-foreground">

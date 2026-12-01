@@ -11,12 +11,12 @@ export default async function CreateTripPage() {
     where: { userId: user.id },
   });
 
-  const defaultStyle: TravelStyle = pref?.favouriteStyles[0] ?? "MODERATE";
+  const defaultStyle: TravelStyle | null = pref?.favouriteStyles[0] ?? null;
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
           Create a New Trip
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">

@@ -51,7 +51,7 @@ export default async function DashboardPage() {
           <p className="text-xs font-semibold uppercase tracking-wider text-primary">
             Travel Planning Workspace
           </p>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
             Welcome back, {user.name}
           </h1>
           <p className="text-sm text-muted-foreground">
@@ -114,7 +114,7 @@ export default async function DashboardPage() {
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-xl font-bold tracking-tight text-slate-900">
+            <h2 className="text-xl font-bold tracking-tight text-foreground">
               Your Saved Trips &amp; Recent Activity
             </h2>
             <p className="text-sm text-muted-foreground">

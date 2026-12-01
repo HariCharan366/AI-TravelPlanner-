@@ -47,7 +47,7 @@ export default async function MyTripsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">My Trips</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">My Trips</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           All trips saved in your TravelMate AI account remain accessible across sessions and
           devices.

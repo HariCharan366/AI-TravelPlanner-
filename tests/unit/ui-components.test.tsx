@@ -10,21 +10,23 @@ import { calculateBudgetSummary } from "@/lib/budget/calculator";
 import { calculateExpectedTravelPlan } from "@/lib/planner/transit-and-costs";
 
 describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel", () => {
-  it("shows validation error in CreateTripForm when destination is empty and defaults currency to INR", async () => {
+  it("starts CreateTripForm without pre-selected defaults so users choose fields on their own, while keeping default currency", async () => {
     render(
       <CreateTripForm
         defaults={{
           currency: "INR",
-          travelStyle: "MODERATE",
-          interests: ["Culture"],
+          travelStyle: null,
+          interests: [],
           additionalNotes: "",
-          loginDateIso: "2026-11-29T09:00:00.000Z",
         }}
       />
     );
 
-    expect(screen.getByLabelText(/Departure Date/i)).toHaveValue("2026-11-29");
-    expect(screen.getByText(/₹50,000\.00/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Departure Date/i)).toHaveValue("");
+    expect(screen.getByLabelText(/Return Date/i)).toHaveValue("");
+    expect(screen.getByLabelText(/Number of Travellers/i)).toHaveValue(null);
+    expect(screen.getByLabelText(/Total Trip Budget/i)).toHaveValue(null);
+    expect(screen.getByText(/Not selected/i)).toBeInTheDocument();
 
     const submitBtn = screen.getByRole("button", { name: /Generate Trip Itinerary/i });
     fireEvent.click(submitBtn);

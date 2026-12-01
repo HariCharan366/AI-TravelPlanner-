@@ -96,6 +96,7 @@ test.describe("TravelMate AI — Completely Free End-to-End User Journey", () =>
 
     // Request free budget-matched destination recommendations
     await page.locator("#trip-origin").fill("Hyderabad, India");
+    await page.locator("#trip-travellers").fill("2");
     await page.locator("#trip-budget").fill("45000");
     await page.getByRole("button", { name: /Suggest Destinations/i }).click();
     await expect(page.getByRole("button", { name: /Choose Jaipur/i })).toBeVisible();
@@ -108,6 +109,11 @@ test.describe("TravelMate AI — Completely Free End-to-End User Journey", () =>
     end.setDate(start.getDate() + 1); // 2-day trip
     await page.locator("#trip-departure").fill(start.toISOString().slice(0, 10));
     await page.locator("#trip-return").fill(end.toISOString().slice(0, 10));
+
+    // User chooses travel style & interests explicitly
+    await page.getByRole("button", { name: /^Moderate/i }).click();
+    await page.getByRole("button", { name: /^Culture$/i }).click();
+    await page.getByRole("button", { name: /^Food$/i }).click();
 
     await page.getByRole("button", { name: /Generate Trip Itinerary/i }).click();
     await page.waitForURL(/\/trips\/(?!new$)[a-z0-9]{8,}/i, { timeout: 20000 });

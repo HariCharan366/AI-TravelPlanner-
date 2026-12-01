@@ -25,8 +25,20 @@ test.describe("AI Journey E2E — Mocked Gemini Stream + Real DB Diff Apply", ()
     const health = await page.request.get("/api/health");
     expect(health.status()).toBe(200);
 
+    const dep = new Date();
+    dep.setDate(dep.getDate() + 5);
+    const ret = new Date(dep);
+    ret.setDate(dep.getDate() + 1);
+
     await page.goto("/trips/new");
     await page.locator("#trip-destination").fill("Guntur");
+    await page.locator("#trip-departure").fill(dep.toISOString().slice(0, 10));
+    await page.locator("#trip-return").fill(ret.toISOString().slice(0, 10));
+    await page.locator("#trip-travellers").fill("2");
+    await page.locator("#trip-budget").fill("5000");
+    await page.getByRole("button", { name: /^Budget/i }).click();
+    await page.getByRole("button", { name: /^History$/i }).click();
+    await page.getByRole("button", { name: /^Food$/i }).click();
     await page.getByRole("button", { name: /Generate Trip Itinerary/i }).click();
     await page.waitForURL(/\/trips\/(?!new$)[a-z0-9]{8,}/i, { timeout: 20000 });
 
