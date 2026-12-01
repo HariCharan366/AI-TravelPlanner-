@@ -267,6 +267,12 @@ model TripGenerationMetadata {
   generationType            GenerationType
   model                     String
   promptVersion             String
+  providerUsed              String           @default("rule-based")
+  retriesCount              Int              @default(0)
+  criticPassed              Boolean          @default(true)
+  fallbackUsed              Boolean          @default(false)
+  cacheHit                  Boolean          @default(false)
+  criticIssues              String[]         @default([])
   placesRetrievedCount      Int              @default(0)
   verifiedActivitiesCount   Int              @default(0)
   unverifiedActivitiesCount Int              @default(0)
@@ -292,4 +298,21 @@ model TravelAssistantMessage {
   trip      Trip          @relation(fields: [tripId], references: [id], onDelete: Cascade)
 
   @@index([tripId, createdAt])
+}
+
+model AiUsageDailyCounter {
+  dateKey      String   @id
+  requestCount Int      @default(0)
+  tokensEst    Int      @default(0)
+  updatedAt    DateTime @updatedAt
+}
+
+model AiResponseCache {
+  cacheKey     String   @id
+  providerUsed String
+  payloadJson  Json
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([expiresAt])
 }

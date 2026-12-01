@@ -87,6 +87,16 @@ export function TripWorkspace({
   const [trip, setTrip] = useState(initialTrip);
   const [budgetSummary, setBudgetSummary] = useState(initialBudget);
   const [activeTab, setActiveTab] = useState("itinerary");
+  const [syncedProps, setSyncedProps] = useState({ initialTrip, initialBudget });
+
+  if (
+    syncedProps.initialTrip !== initialTrip ||
+    syncedProps.initialBudget !== initialBudget
+  ) {
+    setSyncedProps({ initialTrip, initialBudget });
+    setTrip(initialTrip);
+    setBudgetSummary(initialBudget);
+  }
 
   const [selectedDayNum, setSelectedDayNum] = useState<number>(
     initialTrip.days[0]?.dayNumber ?? 1

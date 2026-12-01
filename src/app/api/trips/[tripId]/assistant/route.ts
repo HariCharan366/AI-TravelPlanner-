@@ -67,6 +67,74 @@ export async function POST(
     );
   }
 
+  const wantsStream =
+    parsed.data.stream === true ||
+    request.headers.get("accept")?.includes("text/event-stream");
+
+  if (wantsStream) {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      async start(controller) {
+        const sendEvent = (payload: unknown) => {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+        };
+
+        try {
+          const result = await answerTripAssistantQuestion({
+            tripId,
+            userId: auth.user.id,
+            question: parsed.data.question,
+            onDelta: (text) => sendEvent({ type: "delta", text }),
+          });
+
+          if (!result) {
+            sendEvent({ type: "error", error: "Trip not found." });
+            controller.close();
+            return;
+          }
+
+          const nowIso = new Date().toISOString();
+          sendEvent({
+            type: "done",
+            ok: true,
+            userMessage: {
+              id: result.userMessageId,
+              role: "USER" as const,
+              content: parsed.data.question,
+              createdAt: nowIso,
+            },
+            assistantMessage: {
+              id: result.assistantMessageId,
+              role: "ASSISTANT" as const,
+              content: result.formattedMessage,
+              createdAt: nowIso,
+            },
+            structured: result.response,
+            proposal: result.proposal,
+            providerUsed: result.providerUsed,
+            modelUsed: result.modelUsed,
+            fallbackUsed: result.fallbackUsed,
+          });
+        } catch {
+          sendEvent({
+            type: "error",
+            error: "Unable to process your question right now.",
+          });
+        } finally {
+          controller.close();
+        }
+      },
+    });
+
+    return new Response(stream, {
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+      },
+    });
+  }
+
   try {
     const result = await answerTripAssistantQuestion({
       tripId,
@@ -92,6 +160,10 @@ export async function POST(
         createdAt: new Date().toISOString(),
       },
       structured: result.response,
+      proposal: result.proposal,
+      providerUsed: result.providerUsed,
+      modelUsed: result.modelUsed,
+      fallbackUsed: result.fallbackUsed,
     });
   } catch (err) {
     console.error("Trip advisor error:", err);

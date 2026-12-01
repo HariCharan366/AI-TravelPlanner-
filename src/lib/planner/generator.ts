@@ -37,6 +37,9 @@ import {
   type JourneyScheduleWindow,
 } from "@/lib/planner/transit-and-costs";
 import { estimateDestinationTotalInr } from "@/lib/planner/recommendations";
+import { checkRateLimit } from "@/lib/auth/rate-limit";
+import { runMultiStepAiTripPipeline } from "@/lib/ai/pipeline";
+import type { AiItineraryPlan } from "@/lib/ai/schemas";
 import type {
   ActivityCategory,
   ActivityPeriod,
@@ -1337,71 +1340,215 @@ export async function generateAndSaveTrip(params: {
     prefLower: prefCombined,
   });
 
-  const usedAttractionIds = new Set<string>();
+  const aiRate = checkRateLimit({
+    key: `ai-gen:${userId}`,
+    limit: 8,
+    windowMs: 10 * 60 * 1000,
+  });
+
+  const recommendedTransportTotal =
+    initialCostPlan.expenses.find((e) => e.category === "LOCAL_TRANSPORT")?.estimatedAmount ?? 0;
+
+  const aiResult = await runMultiStepAiTripPipeline({
+    input,
+    displayDestination,
+    durationDays,
+    curatedDest,
+    publicLandmarks: publicLookup?.landmarks ?? [],
+    journeyWindow: initialCostPlan.travelPlan.journeyWindow,
+    budgetConstrained: initialCostPlan.budgetConstrained,
+    perUserAiRateAllowed: aiRate.allowed,
+    recommendedTransportTotal,
+  });
+
   const plannedDays: PlannedDayDraft[] = [];
   let verifiedCount = 0;
   let unverifiedCount = 0;
+  let expenses = initialCostPlan.expenses;
+  let budgetGuidanceTips = initialCostPlan.budgetGuidanceTips;
+  let budgetConstrained = initialCostPlan.budgetConstrained;
+  let computedExclusions = initialCostPlan.excludedExpenses;
+  let finalTravelPlan = initialCostPlan.travelPlan;
+  let aiPlanOverride: AiItineraryPlan | null = null;
 
-  for (let i = 0; i < durationDays; i++) {
-    const dayNum = i + 1;
-    const date = tripDates[i]!;
-    const res = buildDayPlanInternal({
-      curatedDest,
-      publicLandmarks,
+  if (!aiResult.usedFallback) {
+    aiPlanOverride = aiResult.plan;
+    const curatedPool = curatedDest?.attractions ?? [];
+    const osmPool = publicLookup?.landmarks ?? [];
+
+    for (let i = 0; i < durationDays; i++) {
+      const dayNum = i + 1;
+      const date = tripDates[i]!;
+      const aiDay =
+        aiResult.plan.days.find((d) => d.dayNumber === dayNum) ?? aiResult.plan.days[i];
+      if (!aiDay) continue;
+
+      const rawDrafts: PlannedActivityDraft[] = aiDay.activities.map((act, idx) => {
+        const normTitle = normalizeText(act.title);
+        const curatedMatch = curatedPool.find((c) => {
+          const ct = normalizeText(c.title);
+          return ct === normTitle || ct.includes(normTitle) || normTitle.includes(ct);
+        });
+        const osmMatch = !curatedMatch
+          ? osmPool.find((o) => {
+              const ot = normalizeText(o.title);
+              return ot === normTitle || ot.includes(normTitle) || normTitle.includes(ot);
+            })
+          : undefined;
+
+        const isVerified = Boolean(curatedMatch || osmMatch);
+        if (isVerified) verifiedCount += 1;
+        else unverifiedCount += 1;
+
+        const curatedProps = curatedMatch
+          ? getActivityProperties({
+              googlePlaceId: `curated:${curatedMatch.id}`,
+              category: curatedMatch.category,
+              title: curatedMatch.title,
+            })
+          : null;
+
+        const coords =
+          curatedProps && curatedProps.lat !== undefined && curatedProps.lng !== undefined
+            ? { lat: curatedProps.lat, lng: curatedProps.lng }
+            : osmMatch
+              ? { lat: osmMatch.lat, lng: osmMatch.lng }
+              : null;
+
+        return {
+          orderIndex: idx,
+          period: act.period,
+          category: act.category,
+          title: act.title,
+          description: `${act.description} (${act.reason})`,
+          startTime: act.startTime,
+          endTime: act.endTime,
+          durationMinutes: act.durationMinutes,
+          estimatedCost: roundMoney(act.estimatedCost),
+          costBasis: `${aiResult.telemetry.providerUsed} AI estimate — verify live rates before booking`,
+          travelMinutesFromPrev: null,
+          travelDistanceMeters: null,
+          googlePlaceId: curatedMatch
+            ? `curated:${curatedMatch.id}`
+            : osmMatch
+              ? osmMatch.osmId
+              : null,
+          sourceType: isVerified ? "CURATED_GUIDE" : "UNVERIFIED_SUGGESTION",
+          isVerifiedPlace: isVerified,
+          cuisineType: act.cuisineType ?? null,
+          coords,
+        };
+      });
+
+      const withDistances = attachInterStopDistances(rawDrafts, {
+        dayNumber: dayNum,
+        destinationId: curatedDest?.id ?? normalizedPlaceId,
+        destinationName: displayDestination,
+        travellersCount: input.travellersCount,
+        travelStyle: input.travelStyle,
+        currency: input.currency,
+        budgetConstrained: initialCostPlan.budgetConstrained,
+      });
+
+      plannedDays.push({
+        dayNumber: dayNum,
+        date,
+        title: aiDay.title,
+        summary: aiDay.summary,
+        practicalTip: aiDay.practicalTip,
+        activities: withDistances,
+      });
+    }
+
+    const aiStopDistMeters = plannedDays
+      .flatMap((d) => d.activities)
+      .reduce((sum, a) => sum + (a.travelDistanceMeters ?? 0), 0);
+    finalTravelPlan = calculateExpectedTravelPlan({
+      originName: input.originName,
+      originCoords: originGeo ? { lat: originGeo.lat, lng: originGeo.lng } : null,
+      destinationId: curatedDest?.id ?? normalizedPlaceId,
       destinationName: displayDestination,
-      destinationPlaceId: normalizedPlaceId,
-      dayNumber: dayNum,
+      destinationCoords,
       durationDays,
-      date,
       travellersCount: input.travellersCount,
       currency: input.currency,
       travelStyle: input.travelStyle,
-      interests: input.interests,
-      prefLower: prefCombined,
-      usedAttractionIds,
+      totalStopDistanceMeters: aiStopDistMeters,
       budgetConstrained: initialCostPlan.budgetConstrained,
-      allocatedPerMealCost: initialCostPlan.budgetConstrained
-        ? initialCostPlan.allocatedPerMealCost
-        : null,
-      journeyWindow: initialCostPlan.travelPlan.journeyWindow,
+      plannedDaysForHops: plannedDays,
     });
-    plannedDays.push(res.day);
-    verifiedCount += res.curatedStopsCount;
-    unverifiedCount += res.unverifiedStopsCount;
+    expenses = aiResult.plan.expenses.map((e) => ({
+      category: e.category,
+      estimatedAmount: roundMoney(e.estimatedAmount),
+      notes: e.notes,
+    }));
   }
 
-  // Pass 2: refine travel & attractions using actual planned inter-stop distances + entry fees
-  const totalStopDistanceMeters = plannedDays
-    .flatMap((d) => d.activities)
-    .reduce((sum, a) => sum + (a.travelDistanceMeters ?? 0), 0);
-  const scheduledAttractionCostSum = plannedDays
-    .flatMap((d) => d.activities)
-    .filter((a) => a.category !== "RESTAURANT")
-    .reduce((sum, a) => sum + a.estimatedCost, 0);
+  if (plannedDays.length === 0) {
+    const usedAttractionIds = new Set<string>();
+    verifiedCount = 0;
+    unverifiedCount = 0;
 
-  const {
-    expenses,
-    budgetGuidanceTips,
-    budgetConstrained,
-    excludedExpenses: computedExclusions,
-    travelPlan: finalTravelPlan,
-  } = buildExpensesForTrip({
-    curatedDest,
-    destinationId: curatedDest?.id ?? normalizedPlaceId,
-    destinationName: displayDestination,
-    originName: input.originName,
-    originCoords: originGeo ? { lat: originGeo.lat, lng: originGeo.lng } : null,
-    destinationCoords,
-    durationDays,
-    travellersCount: input.travellersCount,
-    totalBudget: input.totalBudget,
-    currency: input.currency,
-    travelStyle: input.travelStyle,
-    prefLower: prefCombined,
-    totalStopDistanceMeters,
-    scheduledAttractionCostSum,
-    plannedDaysForHops: plannedDays,
-  });
+    for (let i = 0; i < durationDays; i++) {
+      const dayNum = i + 1;
+      const date = tripDates[i]!;
+      const res = buildDayPlanInternal({
+        curatedDest,
+        publicLandmarks,
+        destinationName: displayDestination,
+        destinationPlaceId: normalizedPlaceId,
+        dayNumber: dayNum,
+        durationDays,
+        date,
+        travellersCount: input.travellersCount,
+        currency: input.currency,
+        travelStyle: input.travelStyle,
+        interests: input.interests,
+        prefLower: prefCombined,
+        usedAttractionIds,
+        budgetConstrained: initialCostPlan.budgetConstrained,
+        allocatedPerMealCost: initialCostPlan.budgetConstrained
+          ? initialCostPlan.allocatedPerMealCost
+          : null,
+        journeyWindow: initialCostPlan.travelPlan.journeyWindow,
+      });
+      plannedDays.push(res.day);
+      verifiedCount += res.curatedStopsCount;
+      unverifiedCount += res.unverifiedStopsCount;
+    }
+
+    // Pass 2: refine travel & attractions using actual planned inter-stop distances + entry fees
+    const totalStopDistanceMeters = plannedDays
+      .flatMap((d) => d.activities)
+      .reduce((sum, a) => sum + (a.travelDistanceMeters ?? 0), 0);
+    const scheduledAttractionCostSum = plannedDays
+      .flatMap((d) => d.activities)
+      .filter((a) => a.category !== "RESTAURANT")
+      .reduce((sum, a) => sum + a.estimatedCost, 0);
+
+    const pass2 = buildExpensesForTrip({
+      curatedDest,
+      destinationId: curatedDest?.id ?? normalizedPlaceId,
+      destinationName: displayDestination,
+      originName: input.originName,
+      originCoords: originGeo ? { lat: originGeo.lat, lng: originGeo.lng } : null,
+      destinationCoords,
+      durationDays,
+      travellersCount: input.travellersCount,
+      totalBudget: input.totalBudget,
+      currency: input.currency,
+      travelStyle: input.travelStyle,
+      prefLower: prefCombined,
+      totalStopDistanceMeters,
+      scheduledAttractionCostSum,
+      plannedDaysForHops: plannedDays,
+    });
+    expenses = pass2.expenses;
+    budgetGuidanceTips = pass2.budgetGuidanceTips;
+    budgetConstrained = pass2.budgetConstrained;
+    computedExclusions = pass2.excludedExpenses;
+    finalTravelPlan = pass2.travelPlan;
+  }
 
   const warnings: string[] = [];
   if (finalTravelPlan.journeyWindow.feasibilityStatus === "NEEDS_FLIGHT_OR_MORE_DAYS") {
@@ -1427,15 +1574,19 @@ export async function generateAndSaveTrip(params: {
     destinationName: displayDestination,
   });
 
-  const overviewDescription = curatedDest
-    ? `${curatedDest.summary} Covers temples, heritage sites & signature food (${lifestyle.famousDishes.slice(0, 2).join(", ")}) suited to ${matchedInterests.join(", ") || input.interests.join(", ")}. Best season: ${curatedDest.bestSeason}`
-    : `${durationDays}-day budget-tailored travel plan for ${displayDestination} covering local temples, historical landmarks, clean low-cost stay areas (${lifestyle.stayZones[0]?.zoneName}), and reasonable regional dining.`;
+  const overviewDescription = aiPlanOverride
+    ? aiPlanOverride.overviewDescription
+    : curatedDest
+      ? `${curatedDest.summary} Covers temples, heritage sites & signature food (${lifestyle.famousDishes.slice(0, 2).join(", ")}) suited to ${matchedInterests.join(", ") || input.interests.join(", ")}. Best season: ${curatedDest.bestSeason}`
+      : `${durationDays}-day budget-tailored travel plan for ${displayDestination} covering local temples, historical landmarks, clean low-cost stay areas (${lifestyle.stayZones[0]?.zoneName}), and reasonable regional dining.`;
 
-  const practicalTips = [
-    ...budgetGuidanceTips,
-    ...(curatedDest?.practicalTips ?? [lifestyle.localTransitSummary]),
-    "All lodge prices, meal rates, and distances are planning estimates—verify live details directly in Google Maps.",
-  ].slice(0, 6);
+  const practicalTips = aiPlanOverride
+    ? [...budgetGuidanceTips.slice(0, 2), ...aiPlanOverride.practicalTips].slice(0, 6)
+    : [
+        ...budgetGuidanceTips,
+        ...(curatedDest?.practicalTips ?? [lifestyle.localTransitSummary]),
+        "All lodge prices, meal rates, and distances are planning estimates—verify live details directly in Google Maps.",
+      ].slice(0, 6);
 
   const summaryCalc = calculateBudgetSummary({
     totalBudget: input.totalBudget,
@@ -1449,9 +1600,11 @@ export async function generateAndSaveTrip(params: {
     })),
   });
 
-  const tripTitle = `${curatedDest?.name ?? displayDestination.split(",")[0]} ${durationDays}-Day ${
-    budgetConstrained ? "Budget " : ""
-  }${input.interests[0] ?? "Travel"} Plan`;
+  const tripTitle = aiPlanOverride
+    ? aiPlanOverride.title
+    : `${curatedDest?.name ?? displayDestination.split(",")[0]} ${durationDays}-Day ${
+        budgetConstrained ? "Budget " : ""
+      }${input.interests[0] ?? "Travel"} Plan`;
 
   const created = await prisma.$transaction(async (tx) => {
     return tx.trip.create({
@@ -1516,8 +1669,18 @@ export async function generateAndSaveTrip(params: {
         generationMetadata: {
           create: {
             generationType: "FULL_TRIP",
-            model: INTERNAL_PLANNER_VERSION,
-            promptVersion: "budget-aware-rule-v3",
+            model: aiPlanOverride
+              ? aiResult.telemetry.modelUsed
+              : INTERNAL_PLANNER_VERSION,
+            promptVersion: aiPlanOverride
+              ? aiResult.telemetry.promptVersion
+              : "budget-aware-rule-v3",
+            providerUsed: aiPlanOverride ? aiResult.telemetry.providerUsed : "rule-based",
+            retriesCount: aiResult.telemetry.retriesCount,
+            criticPassed: aiResult.telemetry.criticPassed,
+            fallbackUsed: !aiPlanOverride,
+            cacheHit: aiResult.telemetry.cacheHit,
+            criticIssues: aiResult.telemetry.criticIssues,
             placesRetrievedCount: curatedDest
               ? curatedDest.attractions.length
               : publicLandmarks.length,
@@ -1527,6 +1690,7 @@ export async function generateAndSaveTrip(params: {
             warnings,
             latencyMs: Date.now() - startedAt,
             status: warnings.length > 0 ? "PARTIAL" : "SUCCESS",
+            errorCode: aiPlanOverride ? null : aiResult.telemetry.errorCode,
           },
         },
       },

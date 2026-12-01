@@ -9,6 +9,18 @@ const serverEnvSchema = z.object({
   RESEND_API_KEY: z.string().min(1).optional(),
   EMAIL_FROM: z.string().min(3).default("TravelMate AI <onboarding@resend.dev>"),
   E2E_OUTBOX_PATH: z.string().optional(),
+  // Optional permanent-free LLM providers (app stays 100% usable with zero keys)
+  GEMINI_API_KEY: z.string().min(1).optional(),
+  GEMINI_MODEL: z.string().min(1).default("gemini-2.5-flash"),
+  GROQ_API_KEY: z.string().min(1).optional(),
+  GROQ_MODEL: z.string().min(1).default("llama-3.3-70b-versatile"),
+  OPENROUTER_API_KEY: z.string().min(1).optional(),
+  OPENROUTER_MODEL: z.string().min(1).default("meta-llama/llama-3.3-70b-instruct:free"),
+  CLOUDFLARE_ACCOUNT_ID: z.string().min(1).optional(),
+  CLOUDFLARE_API_TOKEN: z.string().min(1).optional(),
+  CLOUDFLARE_AI_MODEL: z.string().min(1).default("@cf/meta/llama-3.1-8b-instruct"),
+  AI_DAILY_GLOBAL_LIMIT: z.coerce.number().int().min(0).default(120),
+  AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30000).default(12000),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
@@ -28,6 +40,17 @@ export function getServerEnv(): ServerEnv {
     RESEND_API_KEY: process.env.RESEND_API_KEY || undefined,
     EMAIL_FROM: process.env.EMAIL_FROM || "TravelMate AI <onboarding@resend.dev>",
     E2E_OUTBOX_PATH: process.env.E2E_OUTBOX_PATH || undefined,
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY || undefined,
+    GEMINI_MODEL: process.env.GEMINI_MODEL || undefined,
+    GROQ_API_KEY: process.env.GROQ_API_KEY || undefined,
+    GROQ_MODEL: process.env.GROQ_MODEL || undefined,
+    OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY || undefined,
+    OPENROUTER_MODEL: process.env.OPENROUTER_MODEL || undefined,
+    CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID || undefined,
+    CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN || undefined,
+    CLOUDFLARE_AI_MODEL: process.env.CLOUDFLARE_AI_MODEL || undefined,
+    AI_DAILY_GLOBAL_LIMIT: process.env.AI_DAILY_GLOBAL_LIMIT || undefined,
+    AI_TIMEOUT_MS: process.env.AI_TIMEOUT_MS || undefined,
   });
 
   if (!parsed.success) {
@@ -61,10 +84,20 @@ export interface IntegrationStatus {
   pdfExportReady: boolean;
   emailConfigured: boolean;
   emailProvider: "resend" | "console";
+  configuredAiProviders: string[];
+  aiFallbackAlwaysReady: boolean;
 }
 
 export function getIntegrationStatus(): IntegrationStatus {
   const env = getServerEnv();
+  const configuredAiProviders: string[] = [];
+  if (env.GEMINI_API_KEY) configuredAiProviders.push("gemini");
+  if (env.GROQ_API_KEY) configuredAiProviders.push("groq");
+  if (env.OPENROUTER_API_KEY) configuredAiProviders.push("openrouter");
+  if (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_API_TOKEN) {
+    configuredAiProviders.push("cloudflare");
+  }
+
   return {
     databaseConfigured: Boolean(env.DATABASE_URL),
     freePlannerReady: true,
@@ -73,5 +106,7 @@ export function getIntegrationStatus(): IntegrationStatus {
     emailConfigured:
       env.EMAIL_PROVIDER === "resend" ? Boolean(env.RESEND_API_KEY) : env.NODE_ENV !== "production",
     emailProvider: env.EMAIL_PROVIDER,
+    configuredAiProviders,
+    aiFallbackAlwaysReady: true,
   };
 }

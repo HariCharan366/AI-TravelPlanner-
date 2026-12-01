@@ -163,10 +163,18 @@ test.describe("TravelMate AI — Completely Free End-to-End User Journey", () =>
     await page.getByRole("button", { name: /Apply Replacement to Day 1/i }).click();
     await expect(page.getByText(/Refreshed:/i).first()).toBeVisible();
 
-    // 10. Test read-only Trip Advisor Q&A
+    // 10. Test Grounded Trip Advisor Q&A + SSE diff preview & Apply Changes
     await page.getByRole("tab", { name: /Trip Advisor Q&A/i }).click();
     await page.getByRole("button", { name: /How can I reduce my expenses\?/i }).click();
-    await expect(page.getByText(/Saved Trip Facts:/i)).toBeVisible();
+    await expect(page.getByText(/Saved Trip Facts:/i).first()).toBeVisible();
+
+    await page.getByRole("button", { name: /Make Day 2 cheaper/i }).click();
+    await expect(page.getByTestId("advisor-proposal-diff")).toBeVisible();
+    if (process.env.M1_SCREENSHOT_PATH) {
+      await page.screenshot({ path: process.env.M1_SCREENSHOT_PATH, fullPage: false });
+    }
+    await page.getByRole("button", { name: /Apply Changes/i }).click();
+    await expect(page.getByText(/Applied confirmed update:/i).first()).toBeVisible();
 
     // 11. Refresh + logout + re-login persistence
     await page.reload();

@@ -18,6 +18,7 @@ vi.mock("@/lib/auth/session", async (importOriginal) => {
 });
 
 import { POST as assistantPost } from "@/app/api/trips/[tripId]/assistant/route";
+import { POST as assistantApplyPost } from "@/app/api/trips/[tripId]/assistant/apply/route";
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
 
@@ -98,8 +99,8 @@ describe.skipIf(!hasDatabase)("Rule-Based Trip Advisor Q&A", () => {
   });
 
   afterAll(async () => {
-    if (ownerId) await prisma.user.delete({ where: { id: ownerId } }).catch(() => {});
-    if (intruderId) await prisma.user.delete({ where: { id: intruderId } }).catch(() => {});
+    if (ownerId) await prisma.user.delete({ where: { id: ownerId } }).catch(() => { });
+    if (intruderId) await prisma.user.delete({ where: { id: intruderId } }).catch(() => { });
     await closePrismaForTests();
   });
 
@@ -138,5 +139,81 @@ describe.skipIf(!hasDatabase)("Rule-Based Trip Advisor Q&A", () => {
     });
     expect(unchangedActivities).toHaveLength(1);
     expect(unchangedActivities[0]?.title).toBe("Amber Fort");
+  });
+
+  it("streams SSE diff proposals without mutating until applied, enforces ownership on /apply, and updates itinerary when confirmed", async () => {
+    activeUserId = ownerId;
+    const streamRes = await assistantPost(
+      new NextRequest("http://localhost/api/trips/id/assistant", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "text/event-stream",
+        },
+        body: JSON.stringify({ question: "Make Day 1 cheaper", stream: true }),
+      }),
+      { params: Promise.resolve({ tripId }) }
+    );
+
+    expect(streamRes.status).toBe(200);
+    expect(streamRes.headers.get("content-type")).toContain("text/event-stream");
+    const sseText = await streamRes.text();
+    expect(sseText).toContain('"type":"delta"');
+    expect(sseText).toContain('"type":"done"');
+
+    const doneLine = sseText
+      .split("\n\n")
+      .map((frame) => frame.trim())
+      .find((frame) => frame.includes('"type":"done"'));
+    expect(doneLine).toBeDefined();
+    const donePayload = JSON.parse(doneLine!.replace(/^data:\s*/, "")) as {
+      proposal?: {
+        summary: string;
+        estimatedBudgetDelta: number;
+        operations: Array<{ op: string; activityId?: string; newEstimatedCost?: number }>;
+      } | null;
+    };
+
+    expect(donePayload.proposal).toBeTruthy();
+    expect(donePayload.proposal!.estimatedBudgetDelta).toBeLessThan(0);
+
+    // Still unapplied in DB before explicit confirmation
+    const beforeApply = await prisma.itineraryActivity.findFirst({
+      where: { day: { tripId } },
+    });
+    expect(Number(beforeApply?.estimatedCost)).toBe(1100);
+
+    // Non-owner cannot apply proposal
+    activeUserId = intruderId;
+    const blockedApply = await assistantApplyPost(
+      new NextRequest("http://localhost/api/trips/id/assistant/apply", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ proposal: donePayload.proposal }),
+      }),
+      { params: Promise.resolve({ tripId }) }
+    );
+    expect(blockedApply.status).toBe(404);
+
+    // Owner confirms & applies diff
+    activeUserId = ownerId;
+    const appliedRes = await assistantApplyPost(
+      new NextRequest("http://localhost/api/trips/id/assistant/apply", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ proposal: donePayload.proposal }),
+      }),
+      { params: Promise.resolve({ tripId }) }
+    );
+    expect(appliedRes.status).toBe(200);
+    const applyJson = (await appliedRes.json()) as { ok: boolean; appliedCount: number };
+    expect(applyJson.ok).toBe(true);
+    expect(applyJson.appliedCount).toBeGreaterThanOrEqual(1);
+
+    const afterApply = await prisma.itineraryActivity.findFirst({
+      where: { day: { tripId } },
+    });
+    expect(Number(afterApply?.estimatedCost)).toBe(0);
+    expect(afterApply?.title).toContain("Free Exterior / Public Walk");
   });
 });

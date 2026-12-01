@@ -1,7 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { Compass, Loader2, Send, ShieldCheck } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  ArrowRight,
+  Check,
+  Compass,
+  Loader2,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,14 +19,26 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { AssistantMessageItem } from "@/components/trips/types";
+import type { AiAdvisorProposalPayload } from "@/lib/ai/schemas";
 
 const STARTER_PROMPTS = [
   "Which places should I visit first?",
   "Is this itinerary too busy?",
   "How can I reduce my expenses?",
-  "Can you suggest a cheaper food approach?",
-  "What should I carry for this trip?",
+  "Make Day 2 cheaper",
+  "Swap an activity for something quieter",
+  "Add a relaxed evening walk",
 ];
+
+interface StreamDonePayload {
+  type: "done";
+  userMessage: AssistantMessageItem;
+  assistantMessage: AssistantMessageItem;
+  proposal?: AiAdvisorProposalPayload | null;
+  providerUsed?: string;
+  modelUsed?: string;
+  fallbackUsed?: boolean;
+}
 
 export function TravelAssistantPanel({
   tripId,
@@ -27,37 +49,155 @@ export function TravelAssistantPanel({
   destinationName: string;
   initialMessages: AssistantMessageItem[];
 }) {
+  const router = useRouter();
   const [messages, setMessages] = useState<AssistantMessageItem[]>(initialMessages);
   const [question, setQuestion] = useState("");
   const [sending, setSending] = useState(false);
+  const [streamingAnswer, setStreamingAnswer] = useState("");
+  const [providerBadge, setProviderBadge] = useState<string>("Grounded AI · Fallback Ready");
+  const [pendingProposal, setPendingProposal] = useState<AiAdvisorProposalPayload | null>(null);
+  const [applying, setApplying] = useState(false);
 
   async function submitQuestion(text: string) {
     const trimmed = text.trim();
     if (!trimmed || sending) return;
 
     setSending(true);
+    setStreamingAnswer("");
+    setPendingProposal(null);
+
     try {
       const res = await fetch(`/api/trips/${tripId}/assistant`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: trimmed }),
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "text/event-stream",
+        },
+        body: JSON.stringify({ question: trimmed, stream: true }),
       });
-      const json = (await res.json()) as {
-        userMessage?: AssistantMessageItem;
-        assistantMessage?: AssistantMessageItem;
-        error?: string;
-      };
-      if (!res.ok || !json.userMessage || !json.assistantMessage) {
-        toast.error(json.error ?? "Unable to reach Trip Advisor right now.");
+
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+        toast.error(errJson.error ?? "Unable to reach Trip Advisor right now.");
         return;
       }
 
-      setMessages((prev) => [...prev, json.userMessage!, json.assistantMessage!]);
-      setQuestion("");
+      const contentType = res.headers.get("content-type") ?? "";
+      if (contentType.includes("text/event-stream") && res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let donePayload: StreamDonePayload | null = null;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          const frames = buffer.split("\n\n");
+          buffer = frames.pop() ?? "";
+
+          for (const frame of frames) {
+            for (const line of frame.split("\n")) {
+              if (!line.startsWith("data:")) continue;
+              const raw = line.slice(5).trim();
+              if (!raw) continue;
+              const parsed = JSON.parse(raw) as
+                | { type: "delta"; text: string }
+                | StreamDonePayload
+                | { type: "error"; error: string };
+
+              if (parsed.type === "delta") {
+                setStreamingAnswer((prev) => prev + parsed.text);
+              } else if (parsed.type === "error") {
+                toast.error(parsed.error);
+              } else if (parsed.type === "done") {
+                donePayload = parsed;
+              }
+            }
+          }
+        }
+
+        if (donePayload?.userMessage && donePayload.assistantMessage) {
+          setMessages((prev) => [
+            ...prev,
+            donePayload!.userMessage,
+            donePayload!.assistantMessage,
+          ]);
+          setPendingProposal(donePayload.proposal ?? null);
+          setProviderBadge(
+            donePayload.fallbackUsed
+              ? "Grounded Deterministic Fallback"
+              : `${(donePayload.providerUsed ?? "ai").toUpperCase()} · Grounded`
+          );
+          setQuestion("");
+        }
+      } else {
+        const json = (await res.json()) as {
+          userMessage?: AssistantMessageItem;
+          assistantMessage?: AssistantMessageItem;
+          proposal?: AiAdvisorProposalPayload | null;
+          providerUsed?: string;
+          fallbackUsed?: boolean;
+          error?: string;
+        };
+        if (!json.userMessage || !json.assistantMessage) {
+          toast.error(json.error ?? "Unable to reach Trip Advisor right now.");
+          return;
+        }
+        setMessages((prev) => [...prev, json.userMessage!, json.assistantMessage!]);
+        setPendingProposal(json.proposal ?? null);
+        setProviderBadge(
+          json.fallbackUsed
+            ? "Grounded Deterministic Fallback"
+            : `${(json.providerUsed ?? "ai").toUpperCase()} · Grounded`
+        );
+        setQuestion("");
+      }
     } catch {
       toast.error("Network error while contacting Trip Advisor.");
     } finally {
       setSending(false);
+      setStreamingAnswer("");
+    }
+  }
+
+  async function handleApplyProposal() {
+    if (!pendingProposal || applying) return;
+    setApplying(true);
+    try {
+      const res = await fetch(`/api/trips/${tripId}/assistant/apply`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ proposal: pendingProposal }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        appliedCount?: number;
+        summary?: string;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        toast.error(json.error ?? "Could not apply suggested changes.");
+        return;
+      }
+
+      toast.success(`Applied ${json.appliedCount ?? 1} update(s): ${pendingProposal.summary}`);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `applied-${Date.now()}`,
+          role: "ASSISTANT",
+          content: `Applied confirmed update: ${pendingProposal.summary}. Your itinerary and budget now reflect these changes.`,
+          createdAt: new Date().toISOString(),
+        },
+      ]);
+      setPendingProposal(null);
+      router.refresh();
+    } catch {
+      toast.error("Network error while saving advisor updates.");
+    } finally {
+      setApplying(false);
     }
   }
 
@@ -68,25 +208,25 @@ export function TravelAssistantPanel({
           <CardHeader>
             <div className="flex items-center gap-2">
               <Compass className="h-5 w-5 text-primary" />
-              <CardTitle className="text-lg">Rule-Based Trip Advisor</CardTitle>
+              <CardTitle className="text-lg">Grounded AI Trip Advisor</CardTitle>
             </div>
             <CardDescription>
-              Inspects your saved {destinationName} schedule &amp; 7-category budget transparently—free
-              of paid AI subscriptions.
+              Grounded strictly in your saved {destinationName} schedule &amp; 7-category budget,
+              with zero-cost automatic failover.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
               <span>
-                Read-only &amp; factual: never alters your saved itinerary automatically and clearly
-                flags anything needing external verification.
+                Safe &amp; reviewable: never mutates saved plans silently. Edits like &ldquo;Make
+                Day 2 cheaper&rdquo; show a preview diff for your confirmation first.
               </span>
             </div>
 
             <div className="space-y-2">
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Quick Questions
+                Quick Prompts &amp; Adjustments
               </p>
               <div className="flex flex-col gap-2">
                 {STARTER_PROMPTS.map((prompt) => (
@@ -108,17 +248,18 @@ export function TravelAssistantPanel({
 
       <Card className="flex flex-col lg:col-span-8">
         <CardHeader className="border-b border-border pb-4">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-lg">Trip Guidance Q&amp;A</CardTitle>
-            <Badge variant="outline">Internal Logic · Read-Only</Badge>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="text-lg">Trip Guidance &amp; Plan Diffs</CardTitle>
+            <Badge variant="outline">{providerBadge}</Badge>
           </div>
         </CardHeader>
 
         <CardContent className="flex flex-1 flex-col justify-between gap-4 pt-5">
           <div className="max-h-[440px] space-y-4 overflow-y-auto pr-1">
-            {messages.length === 0 ? (
+            {messages.length === 0 && !streamingAnswer ? (
               <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-                Ask about pacing, cost drivers, starting order, or packing guidance for{" "}
+                Ask about pacing, cost drivers, or request targeted edits like{" "}
+                <strong>&ldquo;Make Day 2 cheaper&rdquo;</strong> for{" "}
                 <strong>{destinationName}</strong>.
               </div>
             ) : (
@@ -139,7 +280,117 @@ export function TravelAssistantPanel({
                 </div>
               ))
             )}
+
+            {streamingAnswer ? (
+              <div className="mr-auto max-w-[95%] rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm text-foreground">
+                <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-primary">
+                  <Sparkles className="h-3.5 w-3.5 animate-pulse" />
+                  TravelMate Advisor (Streaming)
+                </p>
+                <p className="whitespace-pre-wrap leading-relaxed">{streamingAnswer}</p>
+              </div>
+            ) : null}
           </div>
+
+          {pendingProposal ? (
+            <div
+              data-testid="advisor-proposal-diff"
+              className="space-y-3 rounded-xl border border-amber-300 bg-amber-50/80 p-4 text-sm text-amber-950"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-semibold">Proposed Changes Preview (Unapplied)</p>
+                  <p className="text-xs text-amber-900">{pendingProposal.summary}</p>
+                </div>
+                <Badge variant="outline" className="border-amber-400 bg-white text-amber-950">
+                  Est. Delta:{" "}
+                  {pendingProposal.estimatedBudgetDelta <= 0
+                    ? `${pendingProposal.estimatedBudgetDelta}`
+                    : `+${pendingProposal.estimatedBudgetDelta}`}
+                </Badge>
+              </div>
+
+              <div className="space-y-2">
+                {pendingProposal.operations.map((op, index) => (
+                  <div
+                    key={`${op.op}-${index}`}
+                    className="rounded-lg border border-amber-200 bg-white/90 px-3 py-2 text-xs"
+                  >
+                    {op.op === "UPDATE_ACTIVITY" ? (
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5 font-medium">
+                          <Badge variant="secondary" className="text-[10px]">
+                            Day {op.dayNumber}
+                          </Badge>
+                          <span className="line-through text-muted-foreground">
+                            {op.previousTitle} ({op.previousCost})
+                          </span>
+                          <ArrowRight className="h-3 w-3 text-emerald-700" />
+                          <span className="text-emerald-800">
+                            {op.newTitle} ({op.newEstimatedCost})
+                          </span>
+                        </div>
+                        <p className="text-muted-foreground">{op.newDescription}</p>
+                      </div>
+                    ) : op.op === "ADD_ACTIVITY" ? (
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5 font-medium text-emerald-800">
+                          <Badge variant="secondary" className="text-[10px]">
+                            + Day {op.dayNumber} · {op.startTime}–{op.endTime}
+                          </Badge>
+                          <span>
+                            {op.title} (Est. {op.estimatedCost})
+                          </span>
+                        </div>
+                        <p className="text-muted-foreground">{op.description}</p>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-1.5 font-medium">
+                        <span>{op.category}:</span>
+                        <span className="line-through text-muted-foreground">
+                          {op.previousAmount}
+                        </span>
+                        <ArrowRight className="h-3 w-3 text-emerald-700" />
+                        <span className="text-emerald-800">{op.newEstimatedAmount}</span>
+                        <span className="text-muted-foreground">({op.newNotes})</span>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={applying}
+                  onClick={() => setPendingProposal(null)}
+                >
+                  <X className="h-4 w-4" />
+                  Dismiss
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={applying}
+                  onClick={() => void handleApplyProposal()}
+                >
+                  {applying ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    <>
+                      <Check className="h-4 w-4" />
+                      Apply Changes
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+          ) : null}
 
           <form
             onSubmit={(e) => {
@@ -151,7 +402,7 @@ export function TravelAssistantPanel({
             <Textarea
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Ask about your itinerary pacing, expenses, food strategy, or packing checklist..."
+              placeholder='Ask about your itinerary or try "Make Day 2 cheaper" / "Add a relaxed evening"...'
               rows={2}
               maxLength={600}
             />

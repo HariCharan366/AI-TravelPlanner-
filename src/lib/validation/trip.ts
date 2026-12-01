@@ -222,6 +222,7 @@ export const assistantQuestionSchema = z.object({
     .trim()
     .min(2, "Please enter a question about your trip.")
     .max(600, "Question must be 600 characters or fewer."),
+  stream: z.boolean().optional(),
 });
 
 export type CreateTripInput = z.infer<typeof createTripSchema>;
