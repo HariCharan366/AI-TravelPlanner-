@@ -26,6 +26,7 @@ What happens under the hood when a traveler generates a multi-day budget trip?
 4. **Live Free Data & Polish**: Cached Open-Meteo weather pacing hints, Frankfurter ECB FX rates, Leaflet + OpenStreetMap route maps, Recharts analytics, dark mode, `.ics` & PDF export, and revocable `/share/[token]` links.
 5. **Verified Engineering**: **55 automated tests passing** (Vitest + Playwright E2E) with GitHub Actions PostgreSQL CI & Docker support.
 
+Live Demo: https://travelplanner-ai-seven.vercel.app
 Repo: https://github.com/HariCharan366/AI-TravelPlanner-
 
 #NextJS #TypeScript #PostgreSQL #Prisma #GenerativeAI #FullStackEngineering #SoftwareEngineering

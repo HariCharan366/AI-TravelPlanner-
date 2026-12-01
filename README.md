@@ -1,10 +1,13 @@
 # TravelMate AI — 100% Free Smart Trip Planner
 
 [![CI](https://github.com/HariCharan366/AI-TravelPlanner-/actions/workflows/ci.yml/badge.svg)](https://github.com/HariCharan366/AI-TravelPlanner-/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Vercel_Hobby-0f766e)](https://travelplanner-ai-seven.vercel.app)
 ![Next.js 16](https://img.shields.io/badge/Next.js-16.4-black)
 ![React 19](https://img.shields.io/badge/React-19.3-149eca)
 ![TypeScript Strict](https://img.shields.io/badge/TypeScript-Strict-3178c6)
 ![Prisma 7 + PostgreSQL](https://img.shields.io/badge/Prisma_7-PostgreSQL-2d3748)
+
+**Live App:** https://travelplanner-ai-seven.vercel.app
 
 An AI-powered, budget-aware, end-to-end travel planning platform built on **100% permanent free-tier infrastructure** (zero credit cards, zero paid subscriptions). Connects a multi-provider free LLM orchestration pipeline (with strict Zod v4 validation, Critic re-plan loop, and instant deterministic rule-based fallback) with live Open-Meteo weather forecasts, Frankfurter ECB currency conversion, embedded OpenStreetMap Leaflet route maps, interactive Recharts budget analytics, revocable public share links, PDF & `.ics` calendar exports.
 
