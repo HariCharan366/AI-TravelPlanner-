@@ -31,6 +31,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  ...(process.env.NEXT_STANDALONE === "1" ? { output: "standalone" as const } : {}),
   serverExternalPackages: ["@node-rs/argon2", "pg"],
   poweredByHeader: false,
   async headers() {

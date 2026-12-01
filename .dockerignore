@@ -1,0 +1,10 @@
+.git
+.next
+node_modules
+.tmp
+.env
+.env.*
+!.env.example
+test-results
+playwright-report
+coverage

@@ -11,6 +11,7 @@ import {
   wrapUntrustedUserData,
 } from "@/lib/ai/safety";
 import { aiResearcherOutputSchema, type AiItineraryPlan } from "@/lib/ai/schemas";
+import { checkRateLimit, clearRateLimits } from "@/lib/auth/rate-limit";
 
 const { mockGetCache, mockReserveQuota, mockSaveCache } = vi.hoisted(() => ({
   mockGetCache: vi.fn(),
@@ -452,5 +453,92 @@ describe("AI Layer — Safety, Zod Retry, Multi-Provider Failover & Critic Loop"
     expect(aiRes.telemetry.criticPassed).toBe(true);
     expect(aiRes.telemetry.retriesCount).toBe(1);
     expect(mockSaveCache).toHaveBeenCalledTimes(1);
+  });
+
+  it("enforces per-user AI rate limiting and daily global quota guardrails cleanly", async () => {
+    clearRateLimits();
+    for (let i = 0; i < 3; i++) {
+      expect(checkRateLimit({ key: "ai-test-user", limit: 3, windowMs: 60_000 }).allowed).toBe(true);
+    }
+    const blocked = checkRateLimit({ key: "ai-test-user", limit: 3, windowMs: 60_000 });
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfterSeconds).toBeGreaterThanOrEqual(1);
+
+    process.env.GEMINI_API_KEY = "gemini-k";
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const rateBlocked = await runMultiStepAiTripPipeline({
+      input: {
+        destinationName: "Jaipur, India",
+        destinationPlaceId: "curated:jaipur-india",
+        originName: "Delhi",
+        originPlaceId: "",
+        departureDate: "2026-12-10",
+        returnDate: "2026-12-11",
+        travellersCount: 2,
+        totalBudget: 12000,
+        currency: "INR",
+        travelStyle: "BUDGET",
+        interests: ["History"],
+        additionalPreferences: "",
+      },
+      displayDestination: "Jaipur, India",
+      durationDays: 2,
+      curatedDest: null,
+      publicLandmarks: [],
+      journeyWindow: {
+        hasIntercityTravel: false,
+        oneWayTravelMinutes: 0,
+        roundTripTravelMinutes: 0,
+        feasibilityStatus: "COMFORTABLE",
+        summaryLine: "Local itinerary",
+        day1ArrivalStartTime: "09:00",
+        lastDayReturnCutoffTime: "20:00",
+      },
+      budgetConstrained: true,
+      perUserAiRateAllowed: false,
+      recommendedTransportTotal: 1500,
+    });
+    expect(rateBlocked.usedFallback).toBe(true);
+    expect(rateBlocked.telemetry.errorCode).toBe("USER_AI_RATE_LIMITED");
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    mockReserveQuota.mockResolvedValueOnce({ allowed: false, usedToday: 120, dailyLimit: 120 });
+    const quotaBlocked = await runMultiStepAiTripPipeline({
+      input: {
+        destinationName: "Jaipur, India",
+        destinationPlaceId: "curated:jaipur-india",
+        originName: "Delhi",
+        originPlaceId: "",
+        departureDate: "2026-12-10",
+        returnDate: "2026-12-11",
+        travellersCount: 2,
+        totalBudget: 12000,
+        currency: "INR",
+        travelStyle: "BUDGET",
+        interests: ["History"],
+        additionalPreferences: "",
+      },
+      displayDestination: "Jaipur, India",
+      durationDays: 2,
+      curatedDest: null,
+      publicLandmarks: [],
+      journeyWindow: {
+        hasIntercityTravel: false,
+        oneWayTravelMinutes: 0,
+        roundTripTravelMinutes: 0,
+        feasibilityStatus: "COMFORTABLE",
+        summaryLine: "Local itinerary",
+        day1ArrivalStartTime: "09:00",
+        lastDayReturnCutoffTime: "20:00",
+      },
+      budgetConstrained: true,
+      perUserAiRateAllowed: true,
+      recommendedTransportTotal: 1500,
+    });
+    expect(quotaBlocked.usedFallback).toBe(true);
+    expect(quotaBlocked.telemetry.errorCode).toBe("DAILY_GLOBAL_AI_QUOTA_REACHED");
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
