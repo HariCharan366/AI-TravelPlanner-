@@ -1237,7 +1237,45 @@ function buildExpensesForTrip(params: {
   };
 }
 
+const inFlightTripGenerations = new Map<string, Promise<GeneratedTripResult>>();
+
+function buildTripRequestFingerprint(userId: string, input: CreateTripInput): string {
+  const sortedInterests = [...input.interests].map((s) => s.toLowerCase()).sort().join(",");
+  return [
+    userId,
+    input.destinationName.trim().toLowerCase(),
+    input.destinationPlaceId?.trim().toLowerCase() ?? "",
+    input.originName?.trim().toLowerCase() ?? "",
+    input.departureDate,
+    input.returnDate,
+    String(input.travellersCount),
+    String(input.totalBudget),
+    input.currency,
+    input.travelStyle,
+    sortedInterests,
+    input.additionalPreferences?.trim().toLowerCase() ?? "",
+  ].join("|");
+}
+
 export async function generateAndSaveTrip(params: {
+  userId: string;
+  input: CreateTripInput;
+}): Promise<GeneratedTripResult> {
+  const fingerprint = buildTripRequestFingerprint(params.userId, params.input);
+  const inFlight = inFlightTripGenerations.get(fingerprint);
+  if (inFlight) {
+    const firstResult = await inFlight;
+    return { tripId: firstResult.tripId, warnings: [], deduplicated: true };
+  }
+
+  const runPromise = generateAndSaveTripInternal(params).finally(() => {
+    inFlightTripGenerations.delete(fingerprint);
+  });
+  inFlightTripGenerations.set(fingerprint, runPromise);
+  return runPromise;
+}
+
+async function generateAndSaveTripInternal(params: {
   userId: string;
   input: CreateTripInput;
 }): Promise<GeneratedTripResult> {
@@ -1263,6 +1301,58 @@ export async function generateAndSaveTrip(params: {
   const returnDate = parseIsoDateOnly(input.returnDate);
   const durationDays = calculateDurationDays(departureDate, returnDate);
   const tripDates = buildTripDateList(departureDate, durationDays);
+
+  // Prevent accidental double-submits (back button, slow redirect, double trigger) within 2 minutes
+  const recentCandidates = await prisma.trip.findMany({
+    where: {
+      userId,
+      departureDate,
+      returnDate,
+      travellersCount: input.travellersCount,
+      totalBudget: input.totalBudget,
+      currency: input.currency,
+      travelStyle: input.travelStyle,
+      createdAt: { gte: new Date(Date.now() - 120_000) },
+    },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      destinationName: true,
+      destinationPlaceId: true,
+      originName: true,
+      interests: true,
+      additionalPreferences: true,
+    },
+    take: 5,
+  });
+
+  const inputCity = (input.destinationName.split(",")[0] ?? input.destinationName).trim().toLowerCase();
+  const inputInterestsKey = [...input.interests].map((s) => s.toLowerCase()).sort().join(",");
+  const inputOriginKey = (input.originName ?? "").trim().toLowerCase();
+  const inputPrefsKey = (input.additionalPreferences ?? "").trim().toLowerCase();
+
+  const matchingRecent = recentCandidates.find((row) => {
+    const rowCity = (row.destinationName.split(",")[0] ?? row.destinationName).trim().toLowerCase();
+    const samePlaceId =
+      Boolean(input.destinationPlaceId) && row.destinationPlaceId === input.destinationPlaceId;
+    const sameDestination =
+      row.destinationName.trim().toLowerCase() === input.destinationName.trim().toLowerCase() ||
+      rowCity === inputCity ||
+      samePlaceId;
+    const rowInterestsKey = [...row.interests].map((s) => s.toLowerCase()).sort().join(",");
+    const rowOriginKey = (row.originName ?? "").trim().toLowerCase();
+    const rowPrefsKey = (row.additionalPreferences ?? "").trim().toLowerCase();
+    return (
+      sameDestination &&
+      rowInterestsKey === inputInterestsKey &&
+      rowOriginKey === inputOriginKey &&
+      rowPrefsKey === inputPrefsKey
+    );
+  });
+
+  if (matchingRecent) {
+    return { tripId: matchingRecent.id, warnings: [], deduplicated: true };
+  }
 
   const userPreferences = await prisma.userPreference.findUnique({
     where: { userId },
@@ -1606,103 +1696,123 @@ export async function generateAndSaveTrip(params: {
         budgetConstrained ? "Budget " : ""
       }${input.interests[0] ?? "Travel"} Plan`;
 
-  const created = await prisma.$transaction(async (tx) => {
-    return tx.trip.create({
-      data: {
-        userId,
-        idempotencyKey: input.idempotencyKey || null,
-        title: tripTitle,
-        destinationName: displayDestination,
-        destinationPlaceId: normalizedPlaceId,
-        originName: input.originName || null,
-        originPlaceId: input.originPlaceId || null,
-        departureDate,
-        returnDate,
-        durationDays,
-        travellersCount: input.travellersCount,
-        totalBudget: input.totalBudget,
-        currency: summaryCalc.currency,
-        travelStyle: input.travelStyle,
-        interests: input.interests,
-        additionalPreferences: input.additionalPreferences || null,
-        overviewDescription,
-        status: "SAVED",
-        practicalTips,
-        excludedExpenses: summaryCalc.excludedExpenses,
-        days: {
-          create: plannedDays.map((day) => ({
-            dayNumber: day.dayNumber,
-            date: day.date,
-            title: day.title,
-            summary: day.summary,
-            practicalTip: day.practicalTip,
-            activities: {
-              create: day.activities.map((act) => ({
-                orderIndex: act.orderIndex,
-                period: act.period,
-                category: act.category,
-                title: act.title,
-                description: act.description,
-                startTime: act.startTime,
-                endTime: act.endTime,
-                durationMinutes: act.durationMinutes,
-                estimatedCost: act.estimatedCost,
-                costBasis: act.costBasis,
-                travelMinutesFromPrev: act.travelMinutesFromPrev,
-                travelDistanceMeters: act.travelDistanceMeters,
-                googlePlaceId: act.googlePlaceId,
-                sourceType: act.sourceType,
-                isVerifiedPlace: act.isVerifiedPlace,
-                cuisineType: act.cuisineType,
-              })),
+  try {
+    const created = await prisma.$transaction(async (tx) => {
+      return tx.trip.create({
+        data: {
+          userId,
+          idempotencyKey: input.idempotencyKey || null,
+          title: tripTitle,
+          destinationName: displayDestination,
+          destinationPlaceId: normalizedPlaceId,
+          originName: input.originName || null,
+          originPlaceId: input.originPlaceId || null,
+          departureDate,
+          returnDate,
+          durationDays,
+          travellersCount: input.travellersCount,
+          totalBudget: input.totalBudget,
+          currency: summaryCalc.currency,
+          travelStyle: input.travelStyle,
+          interests: input.interests,
+          additionalPreferences: input.additionalPreferences || null,
+          overviewDescription,
+          status: "SAVED",
+          practicalTips,
+          excludedExpenses: summaryCalc.excludedExpenses,
+          days: {
+            create: plannedDays.map((day) => ({
+              dayNumber: day.dayNumber,
+              date: day.date,
+              title: day.title,
+              summary: day.summary,
+              practicalTip: day.practicalTip,
+              activities: {
+                create: day.activities.map((act) => ({
+                  orderIndex: act.orderIndex,
+                  period: act.period,
+                  category: act.category,
+                  title: act.title,
+                  description: act.description,
+                  startTime: act.startTime,
+                  endTime: act.endTime,
+                  durationMinutes: act.durationMinutes,
+                  estimatedCost: act.estimatedCost,
+                  costBasis: act.costBasis,
+                  travelMinutesFromPrev: act.travelMinutesFromPrev,
+                  travelDistanceMeters: act.travelDistanceMeters,
+                  googlePlaceId: act.googlePlaceId,
+                  sourceType: act.sourceType,
+                  isVerifiedPlace: act.isVerifiedPlace,
+                  cuisineType: act.cuisineType,
+                })),
+              },
+            })),
+          },
+          expenses: {
+            create: expenses.map((exp) => ({
+              category: exp.category,
+              estimatedAmount: exp.estimatedAmount,
+              currency: summaryCalc.currency,
+              notes: exp.notes,
+            })),
+          },
+          generationMetadata: {
+            create: {
+              generationType: "FULL_TRIP",
+              model: aiPlanOverride
+                ? aiResult.telemetry.modelUsed
+                : INTERNAL_PLANNER_VERSION,
+              promptVersion: aiPlanOverride
+                ? aiResult.telemetry.promptVersion
+                : "budget-aware-rule-v3",
+              providerUsed: aiPlanOverride ? aiResult.telemetry.providerUsed : "rule-based",
+              retriesCount: aiResult.telemetry.retriesCount,
+              criticPassed: aiResult.telemetry.criticPassed,
+              fallbackUsed: !aiPlanOverride,
+              cacheHit: aiResult.telemetry.cacheHit,
+              criticIssues: aiResult.telemetry.criticIssues,
+              placesRetrievedCount: curatedDest
+                ? curatedDest.attractions.length
+                : publicLandmarks.length,
+              verifiedActivitiesCount: verifiedCount,
+              unverifiedActivitiesCount: unverifiedCount,
+              routesComputedCount: 0,
+              warnings,
+              latencyMs: Date.now() - startedAt,
+              status: warnings.length > 0 ? "PARTIAL" : "SUCCESS",
+              errorCode: aiPlanOverride ? null : aiResult.telemetry.errorCode,
             },
-          })),
-        },
-        expenses: {
-          create: expenses.map((exp) => ({
-            category: exp.category,
-            estimatedAmount: exp.estimatedAmount,
-            currency: summaryCalc.currency,
-            notes: exp.notes,
-          })),
-        },
-        generationMetadata: {
-          create: {
-            generationType: "FULL_TRIP",
-            model: aiPlanOverride
-              ? aiResult.telemetry.modelUsed
-              : INTERNAL_PLANNER_VERSION,
-            promptVersion: aiPlanOverride
-              ? aiResult.telemetry.promptVersion
-              : "budget-aware-rule-v3",
-            providerUsed: aiPlanOverride ? aiResult.telemetry.providerUsed : "rule-based",
-            retriesCount: aiResult.telemetry.retriesCount,
-            criticPassed: aiResult.telemetry.criticPassed,
-            fallbackUsed: !aiPlanOverride,
-            cacheHit: aiResult.telemetry.cacheHit,
-            criticIssues: aiResult.telemetry.criticIssues,
-            placesRetrievedCount: curatedDest
-              ? curatedDest.attractions.length
-              : publicLandmarks.length,
-            verifiedActivitiesCount: verifiedCount,
-            unverifiedActivitiesCount: unverifiedCount,
-            routesComputedCount: 0,
-            warnings,
-            latencyMs: Date.now() - startedAt,
-            status: warnings.length > 0 ? "PARTIAL" : "SUCCESS",
-            errorCode: aiPlanOverride ? null : aiResult.telemetry.errorCode,
           },
         },
-      },
-      select: { id: true },
+        select: { id: true },
+      });
     });
-  });
 
-  return {
-    tripId: created.id,
-    warnings,
-    deduplicated: false,
-  };
+    return {
+      tripId: created.id,
+      warnings,
+      deduplicated: false,
+    };
+  } catch (err) {
+    const prismaCode =
+      err && typeof err === "object" && "code" in err ? (err as { code?: string }).code : undefined;
+    if (prismaCode === "P2002" && input.idempotencyKey) {
+      const raced = await prisma.trip.findUnique({
+        where: {
+          userId_idempotencyKey: {
+            userId,
+            idempotencyKey: input.idempotencyKey,
+          },
+        },
+        select: { id: true },
+      });
+      if (raced) {
+        return { tripId: raced.id, warnings: [], deduplicated: true };
+      }
+    }
+    throw err;
+  }
 }
 
 export function generateSingleDayPreview(params: {

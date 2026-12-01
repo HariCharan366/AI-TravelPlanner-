@@ -326,4 +326,55 @@ describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel",
       vi.unstubAllGlobals();
     }
   });
+
+  it("locks CreateTripForm submission synchronously on double-click and stays disabled during redirect", async () => {
+    let resolveFetch!: (value: Response) => void;
+    const postSpy = vi.fn().mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        })
+    );
+    vi.stubGlobal("fetch", postSpy);
+
+    try {
+      render(
+        <CreateTripForm
+          defaults={{
+            currency: "INR",
+            travelStyle: "MODERATE",
+            interests: ["History", "Culture"],
+            additionalNotes: "",
+          }}
+        />
+      );
+
+      fireEvent.change(screen.getByLabelText(/^Destination/i), { target: { value: "Goa, India" } });
+      fireEvent.change(screen.getByLabelText(/Departure Date/i), { target: { value: "2026-12-02" } });
+      fireEvent.change(screen.getByLabelText(/Return Date/i), { target: { value: "2026-12-04" } });
+      fireEvent.change(screen.getByLabelText(/Number of Travellers/i), { target: { value: "2" } });
+      fireEvent.change(screen.getByLabelText(/Total Trip Budget/i), { target: { value: "50000" } });
+
+      const form = screen.getByRole("button", { name: /Generate Trip Itinerary/i }).closest("form")!;
+      // Simulate rapid double submission before React re-renders disabled state
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+
+      expect(postSpy).toHaveBeenCalledTimes(1);
+
+      resolveFetch({
+        ok: true,
+        json: async () => ({ ok: true, tripId: "goa-single-id", warnings: [] }),
+      } as Response);
+
+      await waitFor(() => {
+        expect(screen.getByRole("button", { name: /Building Free Trip Plan/i })).toBeDisabled();
+      });
+      // Button stays locked while router navigates so a late click cannot create a duplicate trip
+      fireEvent.submit(form);
+      expect(postSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

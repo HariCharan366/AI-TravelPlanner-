@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -95,13 +95,14 @@ export function CreateTripForm({
   const [recommendations, setRecommendations] = useState<DestinationRecommendation[]>([]);
   const [loadingRecs, setLoadingRecs] = useState(false);
 
-  const [idempotencyKey, setIdempotencyKey] = useState(() =>
+  const [idempotencyKey] = useState(() =>
     typeof crypto !== "undefined" && "randomUUID" in crypto
       ? crypto.randomUUID()
       : `trip-${Date.now()}`
   );
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
 
   const durationResult = useMemo(() => {
     if (!departureDate || !returnDate) {
@@ -186,7 +187,7 @@ export function CreateTripForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (submitting) return;
+    if (submitLockRef.current || submitting) return;
     setError(null);
 
     if (!destinationName.trim() || destinationName.trim().length < 2) {
@@ -237,7 +238,9 @@ export function CreateTripForm({
       return;
     }
 
+    submitLockRef.current = true;
     setSubmitting(true);
+    let navigated = false;
     try {
       const res = await fetch("/api/trips", {
         method: "POST",
@@ -264,17 +267,16 @@ export function CreateTripForm({
         toast.success("Your itinerary and 7-category budget plan have been saved.");
       }
 
-      setIdempotencyKey(
-        typeof crypto !== "undefined" && "randomUUID" in crypto
-          ? crypto.randomUUID()
-          : `trip-${Date.now()}`
-      );
+      navigated = true;
       router.push(`/trips/${json.tripId}`);
       router.refresh();
     } catch {
       setError("Network interruption while generating your trip. Press Generate Trip to retry.");
     } finally {
-      setSubmitting(false);
+      if (!navigated) {
+        submitLockRef.current = false;
+        setSubmitting(false);
+      }
     }
   }
 

@@ -75,6 +75,30 @@ describe.skipIf(!hasDatabase)("Free Trip Generation PostgreSQL persistence & ide
     const second = await generateAndSaveTrip({ userId, input });
     expect(second.deduplicated).toBe(true);
     expect(second.tripId).toBe(first.tripId);
+
+    // Repeating with a DIFFERENT idempotencyKey within 2 minutes OR concurrently still deduplicates
+    const [concurrentA, concurrentB] = await Promise.all([
+      generateAndSaveTrip({
+        userId,
+        input: { ...input, idempotencyKey: `idem-concurrent-a-${Date.now()}` },
+      }),
+      generateAndSaveTrip({
+        userId,
+        input: { ...input, idempotencyKey: `idem-concurrent-b-${Date.now()}` },
+      }),
+    ]);
+    expect(concurrentA.tripId).toBe(first.tripId);
+    expect(concurrentB.tripId).toBe(first.tripId);
+    expect(concurrentA.deduplicated).toBe(true);
+    expect(concurrentB.deduplicated).toBe(true);
+
+    const matchingCount = await prisma.trip.count({
+      where: {
+        userId,
+        destinationPlaceId: "curated:jaipur-india",
+      },
+    });
+    expect(matchingCount).toBe(1);
   });
 
   it("keeps tight ₹5,000 Guntur 3-day trip within budget, resolves plain city name, and records inter-stop distances", async () => {
