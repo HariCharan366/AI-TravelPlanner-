@@ -1,30 +1,35 @@
-# TravelMate AI — Free Full-Stack Architecture Specification
+# TravelMate AI Architecture
 
-## 1. Technology Stack
-| Layer | Choice | Notes |
-| --- | --- | --- |
-| Framework | Next.js 16 (App Router), React 19, TypeScript (strict) | Server Components for auth/data loading; Client Components for interactive planning, budget edits, and PDF export |
-| Styling & UI | Tailwind CSS v4, Radix UI primitives, Lucide Icons | Responsive website UI across desktop, tablet, and mobile browsers (never a PWA or mobile app) |
-| Validation | Zod v4 | Shared client/server schemas for auth, trips, expenses, activities, and destination recommendations |
-| Database & ORM | PostgreSQL + Prisma 7 (`@prisma/adapter-pg`) | Persistent user accounts, sessions, preferences, trips, 7-category expenses, days, activities, notes, and advisor history |
-| Planner & Recommendations | Internal TypeScript rule engine (`src/lib/planner/*`) | Uses curated static destination dataset (`destinations.ts`), interest/budget scoring (`recommendations.ts`), and non-overlapping daily scheduler (`generator.ts`) |
-| Navigation Links | Standard Google Maps URLs (`src/lib/maps/links.ts`) | Zero API keys, zero Google Cloud billing, zero fabricated live routes or traffic |
-| PDF Export & Sharing | Client-side `jspdf` + Web Share / clipboard fallback | Generates downloadable `.pdf` schedules and shareable text summaries |
-| Authentication | Argon2id (`@node-rs/argon2`) + DB Sessions | Signed HTTP-only `SameSite=Lax` cookies, SHA-256 reset tokens, `src/proxy.ts` CSRF checks, rate limiting |
+## High-Level System Overview
 
----
+TravelMate AI follows a **hybrid AI + deterministic architecture** built on Next.js 16 App Router, React 19, TypeScript (strict), Tailwind CSS v4, and Prisma 7 with PostgreSQL.
 
-## 2. API Endpoints
-- `GET /api/health` — Database reachability and free service readiness flags
-- `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/session`
-- `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `POST /api/auth/verify-email`, `POST /api/auth/resend-verification`
-- `GET / PATCH /api/user/profile`, `GET / PUT /api/user/preferences`
-- `GET /api/destinations/search` — Searches structured destination guides cleanly
-- `POST /api/destinations/recommend` — Scores curated destinations by budget, duration, travellers, style, and interests
-- `GET / POST /api/trips` — Lists user trips and creates new itineraries via internal planner + PostgreSQL transaction
-- `GET / PATCH / DELETE /api/trips/[tripId]` — Ownership-enforced trip CRUD
-- `POST /api/trips/[tripId]/days/[dayId]/regenerate` — Rule-based single-day preview & apply preserving other days
-- `POST /api/trips/[tripId]/activities`, `PATCH / DELETE /api/trips/[tripId]/activities/[activityId]`, `PUT /api/trips/[tripId]/activities/reorder`
-- `PATCH /api/trips/[tripId]/expenses` — Updates any of the 7 budget categories (`ACCOMMODATION`, `LOCAL_TRANSPORT`, `FOOD`, `ATTRACTIONS`, `ACTIVITIES`, `SHOPPING`, `MISCELLANEOUS`)
-- `POST /api/trips/[tripId]/notes`, `DELETE /api/trips/[tripId]/notes/[noteId]`
-- `GET / POST /api/trips/[tripId]/assistant` — Read-only rule-based Trip Advisor Q&A grounded in saved trip facts
+1. **Request Security & Routing (`src/proxy.ts` + `next.config.ts`)**
+   - Uses Next.js 16 `src/proxy.ts` (`proxy` handler) to enforce CSRF protection (`Origin` / `Sec-Fetch-Site`) on mutating API requests and optimistic cookie checks on protected dashboard/trip routes.
+   - Authoritative session validation (`requireApiUser` / `requirePageUser`) and ownership verification (`assertTripOwnership`) run inside every protected server route using SHA-256 hashed session tokens stored in PostgreSQL (`Session`).
+   - Strict CSP headers allow `'self'` scripts/connections and permit `https://tile.openstreetmap.org` / `https://*.tile.openstreetmap.org` strictly for Leaflet map tiles. All LLM, Nominatim, Open-Meteo, and Frankfurter requests happen server-side so secrets stay strictly in server memory and upstream rate limits / caches are shared cleanly across users.
+
+2. **Multi-Provider Free AI Pipeline (`src/lib/ai/`)**
+   - **`providers/adapters.ts`**: Iterates configured zero-cost providers (`gemini` -> `groq` -> `openrouter` with `:free` suffix enforcement -> `cloudflare`) using `AbortSignal.timeout(AI_TIMEOUT_MS)` and automatic failover on HTTP `429`, `5xx`, auth error, or timeout.
+   - **`schemas.ts`**: Enforces strict Zod v4 structured output contracts. Invalid JSON triggers one targeted retry appending the exact Zod issue paths before failing over.
+   - **`pipeline.ts` & `critic.ts`**:
+     1. SHA-256 cache lookup in PostgreSQL (`AiResponseCache`, 24h TTL).
+     2. Per-user sliding-window rate limit (`ai-gen:userId`) + shared PostgreSQL daily counter (`AiUsageDailyCounter`).
+     3. Stage 1 Researcher -> Stage 2 Builder -> Stage 3 Budget Optimizer -> Stage 4 Deterministic Critic (checks exact day count, budget ceiling, 7-category completeness, duplicate sights, time overlaps, <= 6 stops/660min daily load, transit windows, avoided terms) + 1 targeted Re-Plan pass.
+     4. Telemetry stored per generation inside `TripGenerationMetadata` (`providerUsed`, `retriesCount`, `criticPassed`, `fallbackUsed`, `cacheHit`, `criticIssues`).
+   - **`safety.ts`**: Strips emails/API keys before outbound prompts, neutralizes injection tokens (`ignore previous instructions`, role markers), and wraps user-entered destination/preference fields in `<UNTRUSTED_USER_DATA>`.
+
+3. **Grounded Streaming Trip Advisor (`src/lib/ai/advisor.ts` & `/api/trips/[tripId]/assistant`)**
+   - Reads only the owner's saved trip snapshot (`loadGroundedTripSnapshot`), emits real-time Server-Sent Events (`text/event-stream`) when requested, or falls back to deterministic grounded analysis.
+   - For modification intents (`"Make Day 2 cheaper"`, `"Swap an activity"`, `"Add a relaxed evening"`), emits an explicit `proposal` payload (`AiAdvisorProposalPayload`) validated strictly against saved `dayId` / `activityId` records.
+   - Changes persist in PostgreSQL only after the user clicks **Apply Changes**, which hits `POST /api/trips/[tripId]/assistant/apply` (`applyAdvisorProposalToTrip`) inside a Prisma `$transaction`.
+
+4. **Live Free Data & PostgreSQL TTL Caching (`src/lib/live/`)**
+   - **`cache.ts`**: Shared Postgres `ExternalApiCache` table + `scheduleNominatimRequest` serializing OpenStreetMap Nominatim calls to `>= 1,100ms` spacing cleanly + bounded `AbortSignal.timeout` + single transient retry.
+   - **`weather.ts`**: Integrates Open-Meteo `forecast` (<= 15 days out, 6h TTL) and `archive` (> 15 days seasonal same-date reference, 7d TTL), decoding WMO weather codes into indoor/outdoor planning hints.
+   - **`currency.ts`**: Fetches keyless ECB daily rates via Frankfurter.dev (24h TTL) with deterministic offline reference table fallback (`fallbackUsed: true`).
+
+5. **Product Export, Share & Visual Analytics**
+   - **Maps**: Imperative `LeafletRouteMap` dynamically loaded with `ssr: false`, displaying numbered stop pins & sequential routes alongside external Google Maps links.
+   - **Analytics**: Recharts `BudgetCharts` (category donut + daily stacked breakdown) synchronized live with `BudgetManager`.
+   - **Sharing & Exports**: Revocable cryptographic `shareToken` (`POST/DELETE /api/trips/[tripId]/share`) backing `/share/[token]` (notes & account info excluded), plus RFC 5545 `.ics` export (`src/lib/export/ics.ts`) and client-side `jsPDF` generation (`src/lib/export/pdf.ts`).
