@@ -1,11 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { validateAndCritiqueItinerary } from "@/lib/ai/critic";
 import {
+  buildGeminiResponseJsonSchema,
+  clearProviderHealthCooldowns,
+  extractJsonText,
   generateJsonWithFailover,
   getConfiguredAiProviders,
+  parseAndValidate,
   streamTextWithFailover,
 } from "@/lib/ai/providers/adapters";
 import { runMultiStepAiTripPipeline } from "@/lib/ai/pipeline";
+import {
+  classifyHttpFailureReason,
+  classifyRuntimeErrorReason,
+  describeAiReasonCode,
+  sanitizeAiErrorText,
+  type AiFailureReasonCode,
+} from "@/lib/ai/reason-codes";
 import {
   sanitizeUserTextForPrompt,
   stripEmailsAndSecrets,
@@ -107,17 +118,27 @@ describe("AI Layer — Safety, Zod Retry, Multi-Provider Failover & Critic Loop"
   const envBackup = { ...process.env };
 
   beforeEach(() => {
+    clearProviderHealthCooldowns();
     mockGetCache.mockResolvedValue({ hit: false });
-    mockReserveQuota.mockResolvedValue({ allowed: true, usedToday: 1, dailyLimit: 200 });
+    mockReserveQuota.mockResolvedValue({
+      allowed: true,
+      reasonCode: "ok",
+      usedToday: 1,
+      dailyLimit: 200,
+    });
     mockSaveCache.mockResolvedValue(undefined);
     delete process.env.GEMINI_API_KEY;
     delete process.env.GEMINI_MODEL;
     delete process.env.GEMINI_FALLBACK_MODEL;
+    delete process.env.GEMINI_FALLBACK_MODELS;
     delete process.env.GROQ_API_KEY;
+    delete process.env.GROQ_MODEL;
+    delete process.env.GROQ_FALLBACK_MODELS;
     delete process.env.OPENROUTER_API_KEY;
     delete process.env.CLOUDFLARE_ACCOUNT_ID;
     delete process.env.CLOUDFLARE_API_TOKEN;
     delete process.env.OPENROUTER_MODEL;
+    delete process.env.AI_HEALTH_SECRET;
   });
 
   afterEach(() => {
@@ -210,14 +231,22 @@ describe("AI Layer — Safety, Zod Retry, Multi-Provider Failover & Critic Loop"
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("uses gemini-3.8-flash by default with gemini-3.5-flash-lite fallback on 404 or 429, and fails over across providers", async () => {
+  it("uses verified Gemini & Groq free-tier defaults, falls back on 404/429/401, cools exhausted providers, and streams SSE", async () => {
     process.env.GEMINI_API_KEY = "gemini-k";
     process.env.GROQ_API_KEY = "groq-k";
     process.env.OPENROUTER_API_KEY = "or-k";
 
     const providers = getConfiguredAiProviders();
-    expect(providers[0]?.model).toBe("gemini-3.8-flash");
-    expect(providers[0]?.fallbackModels).toEqual(["gemini-3.5-flash-lite"]);
+    expect(providers[0]?.model).toBe("gemini-3.5-flash-lite");
+    expect(providers[0]?.fallbackModels).toEqual([
+      "gemini-3.1-flash-lite",
+      "gemini-flash-lite-latest",
+    ]);
+    expect(providers[1]?.model).toBe("openai/gpt-oss-120b");
+    expect(providers[1]?.fallbackModels).toEqual([
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+    ]);
 
     const researcherPayload = {
       mustVisitThemes: ["Royal Forts", "Local Spices"],
@@ -226,14 +255,50 @@ describe("AI Layer — Safety, Zod Retry, Multi-Provider Failover & Critic Loop"
       foodFocus: ["Pyaaz Kachori"],
     };
 
-    // Case A: Gemini primary returns 404 -> falls back to gemini-3.5-flash-lite and succeeds
+    // Case A: Gemini primary works directly and sends stripped structural responseJsonSchema
+    const mockGeminiOk = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        candidates: [
+          {
+            finishReason: "STOP",
+            content: { parts: [{ text: JSON.stringify(researcherPayload) }] },
+          },
+        ],
+      }),
+    });
+    vi.stubGlobal("fetch", mockGeminiOk);
+    const resGemini = await generateJsonWithFailover({
+      systemPrompt: "Test",
+      userPrompt: "Test",
+      schema: aiResearcherOutputSchema,
+    });
+    expect(resGemini.ok).toBe(true);
+    if (resGemini.ok) {
+      expect(resGemini.providerUsed).toBe("gemini");
+      expect(resGemini.modelUsed).toBe("gemini-3.5-flash-lite");
+    }
+    const reqInit = mockGeminiOk.mock.calls[0]?.[1] as { body?: string; headers?: Record<string, string> };
+    expect(reqInit.headers?.["x-goog-api-key"]).toBe("gemini-k");
+    const parsedReqBody = JSON.parse(reqInit.body ?? "{}") as {
+      generationConfig?: { responseJsonSchema?: Record<string, unknown> };
+    };
+    expect(parsedReqBody.generationConfig?.responseJsonSchema).toBeTruthy();
+
+    // Case B: Gemini primary 404 -> falls back to gemini-3.1-flash-lite and succeeds
+    clearProviderHealthCooldowns();
     const mock404 = vi
       .fn()
-      .mockResolvedValueOnce({ ok: false, status: 404 })
+      .mockResolvedValueOnce({ ok: false, status: 404, text: async () => "Model not found" })
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({
-          candidates: [{ content: { parts: [{ text: JSON.stringify(researcherPayload) }] } }],
+          candidates: [
+            {
+              finishReason: "STOP",
+              content: { parts: [{ text: JSON.stringify(researcherPayload) }] },
+            },
+          ],
         }),
       });
     vi.stubGlobal("fetch", mock404);
@@ -246,17 +311,19 @@ describe("AI Layer — Safety, Zod Retry, Multi-Provider Failover & Critic Loop"
     expect(res404.ok).toBe(true);
     if (res404.ok) {
       expect(res404.providerUsed).toBe("gemini");
-      expect(res404.modelUsed).toBe("gemini-3.5-flash-lite");
+      expect(res404.modelUsed).toBe("gemini-3.1-flash-lite");
     }
-    expect(String(mock404.mock.calls[0]?.[0])).toContain("gemini-3.8-flash");
-    expect(String(mock404.mock.calls[1]?.[0])).toContain("gemini-3.5-flash-lite");
+    expect(String(mock404.mock.calls[0]?.[0])).toContain("gemini-3.5-flash-lite");
+    expect(String(mock404.mock.calls[1]?.[0])).toContain("gemini-3.1-flash-lite");
 
-    // Case B: Gemini primary returns 429 -> falls back to gemini-3.5-flash-lite; if that also 429s -> Groq (503) -> OpenRouter (:free)
+    // Case C: Gemini all 3 models 429 (quota_exceeded) -> Groq 404 on gpt-oss-120b -> succeeds on openai/gpt-oss-20b with "json" prompt guard
+    clearProviderHealthCooldowns();
     const mockChain = vi
       .fn()
-      .mockResolvedValueOnce({ ok: false, status: 429 })
-      .mockResolvedValueOnce({ ok: false, status: 429 })
-      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValueOnce({ ok: false, status: 429, text: async () => "RESOURCE_EXHAUSTED quota exceeded" })
+      .mockResolvedValueOnce({ ok: false, status: 429, text: async () => "RESOURCE_EXHAUSTED quota exceeded" })
+      .mockResolvedValueOnce({ ok: false, status: 429, text: async () => "RESOURCE_EXHAUSTED quota exceeded" })
+      .mockResolvedValueOnce({ ok: false, status: 404, text: async () => "model decommissioned" })
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({
@@ -273,46 +340,75 @@ describe("AI Layer — Safety, Zod Retry, Multi-Provider Failover & Critic Loop"
 
     expect(resChain.ok).toBe(true);
     if (resChain.ok) {
-      expect(resChain.providerUsed).toBe("openrouter");
-      expect(resChain.attempts.map((a) => `${a.provider}:${a.ok}`)).toEqual([
-        "gemini:false",
-        "groq:false",
-        "openrouter:true",
-      ]);
+      expect(resChain.providerUsed).toBe("groq");
+      expect(resChain.modelUsed).toBe("openai/gpt-oss-20b");
     }
+    const groqReq = JSON.parse((mockChain.mock.calls[3]?.[1] as { body?: string }).body ?? "{}") as {
+      messages?: Array<{ content: string }>;
+      response_format?: { type: string };
+    };
+    expect(groqReq.response_format?.type).toBe("json_object");
+    expect(groqReq.messages?.[0]?.content.toLowerCase()).toContain("json");
 
-    // Case C: Non-404/429 error (500) skips second Gemini model and fails over straight to Groq
-    const mock500 = vi
+    // Case C2: Gemini is now in cooldown so next call skips Gemini directly without wasted HTTP calls!
+    const mockCooldownFollowup = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        choices: [{ message: { content: JSON.stringify(researcherPayload) } }],
+      }),
+    });
+    vi.stubGlobal("fetch", mockCooldownFollowup);
+    const resCooldown = await generateJsonWithFailover({
+      systemPrompt: "Test",
+      userPrompt: "Test",
+      schema: aiResearcherOutputSchema,
+    });
+    expect(resCooldown.ok).toBe(true);
+    expect(mockCooldownFollowup).toHaveBeenCalledTimes(1);
+    expect(String(mockCooldownFollowup.mock.calls[0]?.[0])).toContain("groq.com");
+
+    // Case D: HTTP 401/403 skips remaining models on same provider immediately and switches to Groq
+    clearProviderHealthCooldowns();
+    const mock401 = vi
       .fn()
-      .mockResolvedValueOnce({ ok: false, status: 500 })
+      .mockResolvedValueOnce({ ok: false, status: 401, text: async () => "API key invalid" })
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({
           choices: [{ message: { content: JSON.stringify(researcherPayload) } }],
         }),
       });
-    vi.stubGlobal("fetch", mock500);
+    vi.stubGlobal("fetch", mock401);
 
-    const res500 = await generateJsonWithFailover({
+    const res401 = await generateJsonWithFailover({
       systemPrompt: "Test",
       userPrompt: "Test",
       schema: aiResearcherOutputSchema,
     });
-    expect(res500.ok).toBe(true);
-    if (res500.ok) {
-      expect(res500.providerUsed).toBe("groq");
+    expect(res401.ok).toBe(true);
+    if (res401.ok) {
+      expect(res401.providerUsed).toBe("groq");
     }
-    expect(mock500).toHaveBeenCalledTimes(2);
+    expect(mock401).toHaveBeenCalledTimes(2);
 
-    // Case D: Streaming falls back from gemini-3.8-flash (429) to gemini-3.5-flash-lite
+    // Case E: Streaming falls back from gemini-3.5-flash-lite (429) to gemini-3.1-flash-lite and flushes trailing SSE chunk
+    clearProviderHealthCooldowns();
     const encoder = new TextEncoder();
     const sseBody = new ReadableStream({
       start(controller) {
         controller.enqueue(
           encoder.encode(
             `data: ${JSON.stringify({
-              candidates: [{ content: { parts: [{ text: "Hello from lite" }] } }],
+              candidates: [{ content: { parts: [{ text: "Hello " }] } }],
             })}\n\n`
+          )
+        );
+        // Trailing data line without trailing newline should still flush cleanly
+        controller.enqueue(
+          encoder.encode(
+            `data: ${JSON.stringify({
+              candidates: [{ content: { parts: [{ text: "from 3.1 lite" }] } }],
+            })}`
           )
         );
         controller.close();
@@ -320,7 +416,7 @@ describe("AI Layer — Safety, Zod Retry, Multi-Provider Failover & Critic Loop"
     });
     const mockStreamFallback = vi
       .fn()
-      .mockResolvedValueOnce({ ok: false, status: 429 })
+      .mockResolvedValueOnce({ ok: false, status: 429, text: async () => "rate limit" })
       .mockResolvedValueOnce({ ok: true, body: sseBody });
     vi.stubGlobal("fetch", mockStreamFallback);
 
@@ -333,9 +429,99 @@ describe("AI Layer — Safety, Zod Retry, Multi-Provider Failover & Critic Loop"
     expect(streamRes.ok).toBe(true);
     if (streamRes.ok) {
       expect(streamRes.providerUsed).toBe("gemini");
-      expect(streamRes.modelUsed).toBe("gemini-3.5-flash-lite");
-      expect(chunks.join("")).toBe("Hello from lite");
+      expect(streamRes.modelUsed).toBe("gemini-3.1-flash-lite");
+      expect(chunks.join("")).toBe("Hello from 3.1 lite");
     }
+  });
+
+  it("extracts JSON from prose/markdown fences, distinguishes invalid_json vs schema_invalid, simplifies Gemini schemas, and enforces timeouts/budgets", async () => {
+    const fenced = 'Here is your plan:\n```json\n{"mustVisitThemes":["Fort"]}\n```\nEnjoy!';
+    expect(extractJsonText(fenced)).toBe('{"mustVisitThemes":["Fort"]}');
+
+    const badJson = parseAndValidate("{broken json", aiResearcherOutputSchema);
+    expect(badJson.ok).toBe(false);
+    if (!badJson.ok) expect(badJson.reasonCode).toBe("invalid_json");
+
+    const badSchema = parseAndValidate(
+      JSON.stringify({ mustVisitThemes: ["OnlyOne"] }),
+      aiResearcherOutputSchema
+    );
+    expect(badSchema.ok).toBe(false);
+    if (!badSchema.ok) expect(badSchema.reasonCode).toBe("schema_invalid");
+
+    const simplified = buildGeminiResponseJsonSchema(aiResearcherOutputSchema) as Record<string, unknown>;
+    expect(JSON.stringify(simplified)).not.toContain("minLength");
+    expect(JSON.stringify(simplified)).not.toContain("$schema");
+
+    // Timeout error maps cleanly to reasonCode="timeout" and respects deadlineAt budget
+    process.env.GEMINI_API_KEY = "gemini-k";
+    process.env.GROQ_API_KEY = "groq-k";
+    const timeoutErr = Object.assign(new Error("The operation timed out."), { name: "TimeoutError" });
+    const fetchTimeout = vi.fn().mockRejectedValue(timeoutErr);
+    vi.stubGlobal("fetch", fetchTimeout);
+
+    const timeoutRes = await generateJsonWithFailover({
+      systemPrompt: "Test",
+      userPrompt: "Test",
+      schema: aiResearcherOutputSchema,
+      deadlineAt: Date.now() + 2500,
+    });
+    expect(timeoutRes.ok).toBe(false);
+    if (!timeoutRes.ok) {
+      expect(timeoutRes.reasonCode).toBe("timeout");
+    }
+
+    // Immediate deadline expiration returns timeout without calling any upstream
+    clearProviderHealthCooldowns();
+    const expiredSpy = vi.fn();
+    vi.stubGlobal("fetch", expiredSpy);
+    const expiredRes = await generateJsonWithFailover({
+      systemPrompt: "Test",
+      userPrompt: "Test",
+      schema: aiResearcherOutputSchema,
+      deadlineAt: Date.now() - 100,
+    });
+    expect(expiredRes.ok).toBe(false);
+    if (!expiredRes.ok) {
+      expect(expiredRes.reasonCode).toBe("timeout");
+    }
+    expect(expiredSpy).not.toHaveBeenCalled();
+  });
+
+  it("classifies all 12 AI failure reason codes and redacts secrets cleanly", () => {
+    const allCodes: AiFailureReasonCode[] = [
+      "missing_key",
+      "http_401",
+      "http_403",
+      "http_404",
+      "http_429",
+      "timeout",
+      "invalid_json",
+      "schema_invalid",
+      "quota_exceeded",
+      "daily_limit_reached",
+      "quota_db_error",
+      "provider_unavailable",
+    ];
+    for (const code of allCodes) {
+      expect(describeAiReasonCode(code).length).toBeGreaterThan(10);
+    }
+    expect(classifyHttpFailureReason(401)).toBe("http_401");
+    expect(classifyHttpFailureReason(403)).toBe("http_403");
+    expect(classifyHttpFailureReason(404)).toBe("http_404");
+    expect(classifyHttpFailureReason(429, "rate limited")).toBe("http_429");
+    expect(classifyHttpFailureReason(429, "RESOURCE_EXHAUSTED quota exceeded")).toBe("quota_exceeded");
+    expect(classifyHttpFailureReason(504)).toBe("timeout");
+    expect(classifyHttpFailureReason(502)).toBe("provider_unavailable");
+    expect(classifyRuntimeErrorReason(Object.assign(new Error("aborted"), { name: "AbortError" }))).toBe("timeout");
+
+    const sanitized = sanitizeAiErrorText(
+      "Bearer secret.jwt AIzaSyFakeKey1234567890 gsk_fakekey1234567890 postgresql://user:pass@host/db"
+    );
+    expect(sanitized).not.toContain("secret.jwt");
+    expect(sanitized).not.toContain("AIzaSyFakeKey");
+    expect(sanitized).not.toContain("gsk_fakekey");
+    expect(sanitized).not.toContain("user:pass");
   });
 
   it("detects budget overrun, duplicates, time overlaps, overload, and avoided preferences in Critic", () => {
@@ -590,7 +776,12 @@ describe("AI Layer — Safety, Zod Retry, Multi-Provider Failover & Critic Loop"
     expect(rateBlocked.telemetry.errorCode).toBe("USER_AI_RATE_LIMITED");
     expect(fetchSpy).not.toHaveBeenCalled();
 
-    mockReserveQuota.mockResolvedValueOnce({ allowed: false, usedToday: 120, dailyLimit: 120 });
+    mockReserveQuota.mockResolvedValueOnce({
+      allowed: false,
+      reasonCode: "daily_limit_reached",
+      usedToday: 120,
+      dailyLimit: 120,
+    });
     const quotaBlocked = await runMultiStepAiTripPipeline({
       input: {
         destinationName: "Jaipur, India",
@@ -624,7 +815,53 @@ describe("AI Layer — Safety, Zod Retry, Multi-Provider Failover & Critic Loop"
       recommendedTransportTotal: 1500,
     });
     expect(quotaBlocked.usedFallback).toBe(true);
-    expect(quotaBlocked.telemetry.errorCode).toBe("DAILY_GLOBAL_AI_QUOTA_REACHED");
+    expect(quotaBlocked.telemetry.reasonCode).toBe("daily_limit_reached");
+    expect(quotaBlocked.telemetry.errorCode).toBe("daily_limit_reached");
+    expect(quotaBlocked.telemetry.fallbackReason).toMatch(/daily shared ai safety/i);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    mockReserveQuota.mockResolvedValueOnce({
+      allowed: false,
+      reasonCode: "quota_db_error",
+      usedToday: 0,
+      dailyLimit: 120,
+      errorDetail: "quota_db_error: connection timeout",
+    });
+    const dbErrorBlocked = await runMultiStepAiTripPipeline({
+      input: {
+        destinationName: "Jaipur, India",
+        destinationPlaceId: "curated:jaipur-india",
+        originName: "Delhi",
+        originPlaceId: "",
+        departureDate: "2026-12-10",
+        returnDate: "2026-12-11",
+        travellersCount: 2,
+        totalBudget: 12000,
+        currency: "INR",
+        travelStyle: "BUDGET",
+        interests: ["History"],
+        additionalPreferences: "",
+      },
+      displayDestination: "Jaipur, India",
+      durationDays: 2,
+      curatedDest: null,
+      publicLandmarks: [],
+      journeyWindow: {
+        hasIntercityTravel: false,
+        oneWayTravelMinutes: 0,
+        roundTripTravelMinutes: 0,
+        feasibilityStatus: "COMFORTABLE",
+        summaryLine: "Local itinerary",
+        day1ArrivalStartTime: "09:00",
+        lastDayReturnCutoffTime: "20:00",
+      },
+      budgetConstrained: true,
+      perUserAiRateAllowed: true,
+      recommendedTransportTotal: 1500,
+    });
+    expect(dbErrorBlocked.usedFallback).toBe(true);
+    expect(dbErrorBlocked.telemetry.reasonCode).toBe("quota_db_error");
+    expect(dbErrorBlocked.telemetry.fallbackReason).toMatch(/database unavailable/i);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

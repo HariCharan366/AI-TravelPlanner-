@@ -71,6 +71,9 @@ describe.skipIf(!hasDatabase)("Free Trip Generation PostgreSQL persistence & ide
     expect(savedTrip?.days).toHaveLength(2);
     expect(savedTrip?.expenses).toHaveLength(7);
     expect(savedTrip?.generationMetadata[0]?.model).toBe(INTERNAL_PLANNER_VERSION);
+    expect(savedTrip?.generationMetadata[0]?.providerUsed).toBe("rule-based");
+    expect(savedTrip?.generationMetadata[0]?.fallbackUsed).toBe(true);
+    expect(savedTrip?.generationMetadata[0]?.errorCode).toBe("missing_key");
 
     const allAttractionRefs = savedTrip!.days
       .flatMap((d) => d.activities)
