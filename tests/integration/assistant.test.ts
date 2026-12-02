@@ -26,8 +26,14 @@ describe.skipIf(!hasDatabase)("Rule-Based Trip Advisor Q&A", () => {
   let ownerId = "";
   let intruderId = "";
   let tripId = "";
+  const savedEnv = { ...process.env };
 
   beforeAll(async () => {
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.GROQ_API_KEY;
+    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.CLOUDFLARE_ACCOUNT_ID;
+    delete process.env.CLOUDFLARE_API_TOKEN;
     const pw = await hashPassword("AssistantTest#1");
     const owner = await prisma.user.create({
       data: {
@@ -99,6 +105,7 @@ describe.skipIf(!hasDatabase)("Rule-Based Trip Advisor Q&A", () => {
   });
 
   afterAll(async () => {
+    process.env = { ...savedEnv };
     if (ownerId) await prisma.user.delete({ where: { id: ownerId } }).catch(() => { });
     if (intruderId) await prisma.user.delete({ where: { id: intruderId } }).catch(() => { });
     await closePrismaForTests();

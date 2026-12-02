@@ -11,7 +11,8 @@ const serverEnvSchema = z.object({
   E2E_OUTBOX_PATH: z.string().optional(),
   // Optional permanent-free LLM providers (app stays 100% usable with zero keys)
   GEMINI_API_KEY: z.string().min(1).optional(),
-  GEMINI_MODEL: z.string().min(1).default("gemini-2.5-flash"),
+  GEMINI_MODEL: z.string().min(1).default("gemini-3.8-flash"),
+  GEMINI_FALLBACK_MODEL: z.string().min(1).default("gemini-3.5-flash-lite"),
   GROQ_API_KEY: z.string().min(1).optional(),
   GROQ_MODEL: z.string().min(1).default("llama-3.3-70b-versatile"),
   OPENROUTER_API_KEY: z.string().min(1).optional(),
@@ -48,6 +49,7 @@ export function getServerEnv(): ServerEnv {
     E2E_OUTBOX_PATH: process.env.E2E_OUTBOX_PATH || undefined,
     GEMINI_API_KEY: process.env.GEMINI_API_KEY || undefined,
     GEMINI_MODEL: process.env.GEMINI_MODEL || undefined,
+    GEMINI_FALLBACK_MODEL: process.env.GEMINI_FALLBACK_MODEL || undefined,
     GROQ_API_KEY: process.env.GROQ_API_KEY || undefined,
     GROQ_MODEL: process.env.GROQ_MODEL || undefined,
     OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY || undefined,

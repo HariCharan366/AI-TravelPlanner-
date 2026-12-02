@@ -6,6 +6,7 @@ export type FreeAiProviderId = "gemini" | "groq" | "openrouter" | "cloudflare";
 export interface ProviderConfig {
   id: FreeAiProviderId;
   model: string;
+  fallbackModels?: string[];
   apiKey: string;
   accountId?: string;
 }
@@ -30,13 +31,21 @@ export class ProviderRequestError extends Error {
 }
 
 export function getConfiguredAiProviders(): ProviderConfig[] {
+  if (process.env.DISABLE_EXTERNAL_AI === "1") {
+    return [];
+  }
   const env = getServerEnv();
   const list: ProviderConfig[] = [];
 
   if (env.GEMINI_API_KEY) {
+    const geminiFallbackModels =
+      env.GEMINI_FALLBACK_MODEL && env.GEMINI_FALLBACK_MODEL !== env.GEMINI_MODEL
+        ? [env.GEMINI_FALLBACK_MODEL]
+        : [];
     list.push({
       id: "gemini",
       model: env.GEMINI_MODEL,
+      fallbackModels: geminiFallbackModels,
       apiKey: env.GEMINI_API_KEY,
     });
   }
@@ -199,6 +208,35 @@ async function callSingleProviderText(params: {
   return text;
 }
 
+async function executeWithModelFallback<T>(
+  provider: ProviderConfig,
+  fn: (effectiveProvider: ProviderConfig) => Promise<T>,
+  onAttemptModel?: (model: string) => void
+): Promise<{ value: T; modelUsed: string }> {
+  const candidateModels = [
+    provider.model,
+    ...(provider.fallbackModels ?? []).filter((m) => Boolean(m) && m !== provider.model),
+  ];
+
+  let lastError: unknown;
+  for (let i = 0; i < candidateModels.length; i++) {
+    const model = candidateModels[i]!;
+    onAttemptModel?.(model);
+    try {
+      const value = await fn({ ...provider, model });
+      return { value, modelUsed: model };
+    } catch (err) {
+      lastError = err;
+      const statusCode = err instanceof ProviderRequestError ? err.statusCode : undefined;
+      const shouldTryFallback = statusCode === 404 || statusCode === 429;
+      if (!shouldTryFallback || i === candidateModels.length - 1) {
+        throw err;
+      }
+    }
+  }
+  throw lastError;
+}
+
 export async function generateJsonWithFailover<T>(params: {
   systemPrompt: string;
   userPrompt: string;
@@ -240,21 +278,29 @@ export async function generateJsonWithFailover<T>(params: {
 
   for (const provider of providers) {
     const start = Date.now();
+    let currentModel = provider.model;
     try {
-      const firstRaw = await callSingleProviderText({
+      const firstAttempt = await executeWithModelFallback(
         provider,
-        systemPrompt: params.systemPrompt,
-        userPrompt: params.userPrompt,
-        expectJson: true,
-        timeoutMs,
-        maxTokens,
-      });
+        (effectiveProvider) =>
+          callSingleProviderText({
+            provider: effectiveProvider,
+            systemPrompt: params.systemPrompt,
+            userPrompt: params.userPrompt,
+            expectJson: true,
+            timeoutMs,
+            maxTokens,
+          }),
+        (model) => {
+          currentModel = model;
+        }
+      );
 
-      const firstParsedResult = parseAndValidate(firstRaw, params.schema);
+      const firstParsedResult = parseAndValidate(firstAttempt.value, params.schema);
       if (firstParsedResult.ok) {
         attempts.push({
           provider: provider.id,
-          model: provider.model,
+          model: firstAttempt.modelUsed,
           ok: true,
           latencyMs: Date.now() - start,
         });
@@ -262,7 +308,7 @@ export async function generateJsonWithFailover<T>(params: {
           ok: true,
           data: firstParsedResult.data,
           providerUsed: provider.id,
-          modelUsed: provider.model,
+          modelUsed: firstAttempt.modelUsed,
           retriesCount,
           attempts,
         };
@@ -277,19 +323,36 @@ export async function generateJsonWithFailover<T>(params: {
         "Fix ONLY those schema issues and return strictly valid JSON matching the exact schema with no extra markdown.",
       ].join("\n");
 
-      const secondRaw = await callSingleProviderText({
-        provider,
-        systemPrompt: params.systemPrompt,
-        userPrompt: retryPrompt,
-        expectJson: true,
-        timeoutMs,
-        maxTokens,
-      });
-      const secondParsedResult = parseAndValidate(secondRaw, params.schema);
+      const remainingFallbacks = (provider.fallbackModels ?? []).filter(
+        (m) => Boolean(m) && m !== firstAttempt.modelUsed
+      );
+      const retryProvider: ProviderConfig = {
+        ...provider,
+        model: firstAttempt.modelUsed,
+        fallbackModels:
+          firstAttempt.modelUsed === provider.model ? remainingFallbacks : [],
+      };
+
+      const secondAttempt = await executeWithModelFallback(
+        retryProvider,
+        (effectiveProvider) =>
+          callSingleProviderText({
+            provider: effectiveProvider,
+            systemPrompt: params.systemPrompt,
+            userPrompt: retryPrompt,
+            expectJson: true,
+            timeoutMs,
+            maxTokens,
+          }),
+        (model) => {
+          currentModel = model;
+        }
+      );
+      const secondParsedResult = parseAndValidate(secondAttempt.value, params.schema);
       if (secondParsedResult.ok) {
         attempts.push({
           provider: provider.id,
-          model: provider.model,
+          model: secondAttempt.modelUsed,
           ok: true,
           latencyMs: Date.now() - start,
         });
@@ -297,7 +360,7 @@ export async function generateJsonWithFailover<T>(params: {
           ok: true,
           data: secondParsedResult.data,
           providerUsed: provider.id,
-          modelUsed: provider.model,
+          modelUsed: secondAttempt.modelUsed,
           retriesCount,
           attempts,
         };
@@ -305,7 +368,7 @@ export async function generateJsonWithFailover<T>(params: {
 
       attempts.push({
         provider: provider.id,
-        model: provider.model,
+        model: secondAttempt.modelUsed,
         ok: false,
         error: `Validation failed after retry: ${secondParsedResult.errorSummary}`,
         latencyMs: Date.now() - start,
@@ -315,7 +378,7 @@ export async function generateJsonWithFailover<T>(params: {
       const msg = err instanceof Error ? err.message : "Unknown upstream AI failure";
       attempts.push({
         provider: provider.id,
-        model: provider.model,
+        model: currentModel,
         ok: false,
         statusCode,
         error: msg,
@@ -377,19 +440,23 @@ export async function streamTextWithFailover(params: {
 
   for (const provider of providers) {
     try {
-      const fullText = await streamSingleProvider({
+      const { value: fullText, modelUsed } = await executeWithModelFallback(
         provider,
-        systemPrompt: params.systemPrompt,
-        userPrompt: params.userPrompt,
-        onDelta: params.onDelta,
-        timeoutMs,
-      });
+        (effectiveProvider) =>
+          streamSingleProvider({
+            provider: effectiveProvider,
+            systemPrompt: params.systemPrompt,
+            userPrompt: params.userPrompt,
+            onDelta: params.onDelta,
+            timeoutMs,
+          })
+      );
       if (fullText.trim()) {
         return {
           ok: true,
           fullText,
           providerUsed: provider.id,
-          modelUsed: provider.model,
+          modelUsed,
         };
       }
     } catch {

@@ -10,7 +10,7 @@ TravelMate AI follows a **hybrid AI + deterministic architecture** built on Next
    - Strict CSP headers allow `'self'` scripts/connections and permit `https://tile.openstreetmap.org` / `https://*.tile.openstreetmap.org` strictly for Leaflet map tiles. All LLM, Nominatim, Open-Meteo, and Frankfurter requests happen server-side so secrets stay strictly in server memory and upstream rate limits / caches are shared cleanly across users.
 
 2. **Multi-Provider Free AI Pipeline (`src/lib/ai/`)**
-   - **`providers/adapters.ts`**: Iterates configured zero-cost providers (`gemini` -> `groq` -> `openrouter` with `:free` suffix enforcement -> `cloudflare`) using `AbortSignal.timeout(AI_TIMEOUT_MS)` and automatic failover on HTTP `429`, `5xx`, auth error, or timeout.
+   - **`providers/adapters.ts`**: Iterates configured zero-cost providers (`gemini` [`gemini-3.8-flash` -> `gemini-3.5-flash-lite` on `404`/`429`] -> `groq` -> `openrouter` with `:free` suffix enforcement -> `cloudflare`) using `AbortSignal.timeout(AI_TIMEOUT_MS)` and automatic failover on HTTP `429`, `5xx`, auth error, or timeout.
    - **`schemas.ts`**: Enforces strict Zod v4 structured output contracts. Invalid JSON triggers one targeted retry appending the exact Zod issue paths before failing over.
    - **`pipeline.ts` & `critic.ts`**:
      1. SHA-256 cache lookup in PostgreSQL (`AiResponseCache`, 24h TTL).

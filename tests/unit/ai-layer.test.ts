@@ -3,6 +3,7 @@ import { validateAndCritiqueItinerary } from "@/lib/ai/critic";
 import {
   generateJsonWithFailover,
   getConfiguredAiProviders,
+  streamTextWithFailover,
 } from "@/lib/ai/providers/adapters";
 import { runMultiStepAiTripPipeline } from "@/lib/ai/pipeline";
 import {
@@ -110,6 +111,8 @@ describe("AI Layer — Safety, Zod Retry, Multi-Provider Failover & Critic Loop"
     mockReserveQuota.mockResolvedValue({ allowed: true, usedToday: 1, dailyLimit: 200 });
     mockSaveCache.mockResolvedValue(undefined);
     delete process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_MODEL;
+    delete process.env.GEMINI_FALLBACK_MODEL;
     delete process.env.GROQ_API_KEY;
     delete process.env.OPENROUTER_API_KEY;
     delete process.env.CLOUDFLARE_ACCOUNT_ID;
@@ -207,48 +210,131 @@ describe("AI Layer — Safety, Zod Retry, Multi-Provider Failover & Critic Loop"
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("fails over cleanly from Gemini (429) -> Groq (503) -> OpenRouter (:free) and gracefully gives up when all fail", async () => {
+  it("uses gemini-3.8-flash by default with gemini-3.5-flash-lite fallback on 404 or 429, and fails over across providers", async () => {
     process.env.GEMINI_API_KEY = "gemini-k";
     process.env.GROQ_API_KEY = "groq-k";
     process.env.OPENROUTER_API_KEY = "or-k";
 
-    const fetchMock = vi
+    const providers = getConfiguredAiProviders();
+    expect(providers[0]?.model).toBe("gemini-3.8-flash");
+    expect(providers[0]?.fallbackModels).toEqual(["gemini-3.5-flash-lite"]);
+
+    const researcherPayload = {
+      mustVisitThemes: ["Royal Forts", "Local Spices"],
+      recommendedNeighborhoods: ["Bani Park"],
+      localTransitNote: "Shared autos and Jaipur Metro Yellow/Pink line.",
+      foodFocus: ["Pyaaz Kachori"],
+    };
+
+    // Case A: Gemini primary returns 404 -> falls back to gemini-3.5-flash-lite and succeeds
+    const mock404 = vi
       .fn()
+      .mockResolvedValueOnce({ ok: false, status: 404 })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          candidates: [{ content: { parts: [{ text: JSON.stringify(researcherPayload) }] } }],
+        }),
+      });
+    vi.stubGlobal("fetch", mock404);
+
+    const res404 = await generateJsonWithFailover({
+      systemPrompt: "Test",
+      userPrompt: "Test",
+      schema: aiResearcherOutputSchema,
+    });
+    expect(res404.ok).toBe(true);
+    if (res404.ok) {
+      expect(res404.providerUsed).toBe("gemini");
+      expect(res404.modelUsed).toBe("gemini-3.5-flash-lite");
+    }
+    expect(String(mock404.mock.calls[0]?.[0])).toContain("gemini-3.8-flash");
+    expect(String(mock404.mock.calls[1]?.[0])).toContain("gemini-3.5-flash-lite");
+
+    // Case B: Gemini primary returns 429 -> falls back to gemini-3.5-flash-lite; if that also 429s -> Groq (503) -> OpenRouter (:free)
+    const mockChain = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 429 })
       .mockResolvedValueOnce({ ok: false, status: 429 })
       .mockResolvedValueOnce({ ok: false, status: 503 })
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({
-          choices: [
-            {
-              message: {
-                content: JSON.stringify({
-                  mustVisitThemes: ["Royal Forts", "Local Spices"],
-                  recommendedNeighborhoods: ["Bani Park"],
-                  localTransitNote: "Shared autos and Jaipur Metro Yellow/Pink line.",
-                  foodFocus: ["Pyaaz Kachori"],
-                }),
-              },
-            },
-          ],
+          choices: [{ message: { content: JSON.stringify(researcherPayload) } }],
         }),
       });
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", mockChain);
 
-    const res = await generateJsonWithFailover({
+    const resChain = await generateJsonWithFailover({
       systemPrompt: "Test",
       userPrompt: "Test",
       schema: aiResearcherOutputSchema,
     });
 
-    expect(res.ok).toBe(true);
-    if (res.ok) {
-      expect(res.providerUsed).toBe("openrouter");
-      expect(res.attempts.map((a) => `${a.provider}:${a.ok}`)).toEqual([
+    expect(resChain.ok).toBe(true);
+    if (resChain.ok) {
+      expect(resChain.providerUsed).toBe("openrouter");
+      expect(resChain.attempts.map((a) => `${a.provider}:${a.ok}`)).toEqual([
         "gemini:false",
         "groq:false",
         "openrouter:true",
       ]);
+    }
+
+    // Case C: Non-404/429 error (500) skips second Gemini model and fails over straight to Groq
+    const mock500 = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 500 })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          choices: [{ message: { content: JSON.stringify(researcherPayload) } }],
+        }),
+      });
+    vi.stubGlobal("fetch", mock500);
+
+    const res500 = await generateJsonWithFailover({
+      systemPrompt: "Test",
+      userPrompt: "Test",
+      schema: aiResearcherOutputSchema,
+    });
+    expect(res500.ok).toBe(true);
+    if (res500.ok) {
+      expect(res500.providerUsed).toBe("groq");
+    }
+    expect(mock500).toHaveBeenCalledTimes(2);
+
+    // Case D: Streaming falls back from gemini-3.8-flash (429) to gemini-3.5-flash-lite
+    const encoder = new TextEncoder();
+    const sseBody = new ReadableStream({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            `data: ${JSON.stringify({
+              candidates: [{ content: { parts: [{ text: "Hello from lite" }] } }],
+            })}\n\n`
+          )
+        );
+        controller.close();
+      },
+    });
+    const mockStreamFallback = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 429 })
+      .mockResolvedValueOnce({ ok: true, body: sseBody });
+    vi.stubGlobal("fetch", mockStreamFallback);
+
+    const chunks: string[] = [];
+    const streamRes = await streamTextWithFailover({
+      systemPrompt: "Stream test",
+      userPrompt: "Hi",
+      onDelta: (c) => chunks.push(c),
+    });
+    expect(streamRes.ok).toBe(true);
+    if (streamRes.ok) {
+      expect(streamRes.providerUsed).toBe("gemini");
+      expect(streamRes.modelUsed).toBe("gemini-3.5-flash-lite");
+      expect(chunks.join("")).toBe("Hello from lite");
     }
   });
 

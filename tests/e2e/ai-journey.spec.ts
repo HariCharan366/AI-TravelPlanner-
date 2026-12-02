@@ -49,7 +49,7 @@ test.describe("AI Journey E2E — Mocked Gemini Stream + Real DB Diff Apply", ()
       const rawText = await realResp.text();
       const upgraded = rawText
         .replace(/"providerUsed":"rule-based"/g, '"providerUsed":"gemini"')
-        .replace(/"modelUsed":"TravelMate-GroundedFallback-v1"/g, '"modelUsed":"gemini-2.5-flash"')
+        .replace(/"modelUsed":"TravelMate-GroundedFallback-v1"/g, '"modelUsed":"gemini-3.8-flash"')
         .replace(/"fallbackUsed":true/g, '"fallbackUsed":false');
 
       await route.fulfill({

@@ -8,8 +8,14 @@ const hasDatabase = Boolean(process.env.DATABASE_URL);
 describe.skipIf(!hasDatabase)("Free Trip Generation PostgreSQL persistence & idempotency", () => {
   const testEmail = `trip-gen-${Date.now()}@example.com`;
   let userId = "";
+  const savedEnv = { ...process.env };
 
   beforeAll(async () => {
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.GROQ_API_KEY;
+    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.CLOUDFLARE_ACCOUNT_ID;
+    delete process.env.CLOUDFLARE_API_TOKEN;
     const user = await prisma.user.create({
       data: {
         name: "Trip Generator Test User",
@@ -22,6 +28,7 @@ describe.skipIf(!hasDatabase)("Free Trip Generation PostgreSQL persistence & ide
   });
 
   afterAll(async () => {
+    process.env = { ...savedEnv };
     if (userId) {
       await prisma.user.delete({ where: { id: userId } }).catch(() => { });
     }

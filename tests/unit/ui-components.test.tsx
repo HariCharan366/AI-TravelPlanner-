@@ -472,7 +472,7 @@ describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel",
         metadata={{
           generationType: "FULL_TRIP",
           providerUsed: "gemini",
-          model: "gemini-2.5-flash",
+          model: "gemini-3.8-flash",
           fallbackUsed: false,
           cacheHit: true,
           criticPassed: true,
