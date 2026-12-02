@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requirePageUser } from "@/lib/auth/guards";
+import { selectPrimaryGenerationMetadata } from "@/lib/ai/engine-label";
 import { calculateBudgetSummary } from "@/lib/budget/calculator";
 import { findCuratedDestination } from "@/lib/planner/destinations";
 import {
@@ -41,6 +42,19 @@ export default async function TripDetailsPage({
       },
       assistantMessages: {
         orderBy: { createdAt: "asc" },
+      },
+      generationMetadata: {
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: {
+          generationType: true,
+          providerUsed: true,
+          model: true,
+          fallbackUsed: true,
+          cacheHit: true,
+          criticPassed: true,
+          retriesCount: true,
+        },
       },
     },
   });
@@ -153,6 +167,7 @@ export default async function TripDetailsPage({
         initialWeather,
         lifestyleGuide,
         expectedTravelPlan,
+        generationMetadata: selectPrimaryGenerationMetadata(trip.generationMetadata),
         days: trip.days.map((d) => ({
           id: d.id,
           dayNumber: d.dayNumber,

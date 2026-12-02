@@ -63,6 +63,7 @@ import {
 import { BudgetManager } from "@/components/trips/budget-manager";
 import { ActivityEditorDialog, RegenerateDayDialog } from "@/components/trips/activity-modals";
 import { PlacesDirectory } from "@/components/trips/places-directory";
+import { GenerationEngineBadge } from "@/components/trips/generation-engine-badge";
 import { StayAndFoodGuideCard } from "@/components/trips/stay-and-food-guide-card";
 import { WeatherForecastStrip } from "@/components/trips/weather-forecast-strip";
 import type {
@@ -594,6 +595,7 @@ export function TripWorkspace({
               {trip.originName ? <span>· Origin: {trip.originName}</span> : null}
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <GenerationEngineBadge metadata={trip.generationMetadata} />
               <Badge variant="outline">{trip.travelStyle}</Badge>
               <Badge variant={budgetSummary.isOverBudget ? "unverified" : "verified"}>
                 {budgetSummary.budgetStatusLabel}

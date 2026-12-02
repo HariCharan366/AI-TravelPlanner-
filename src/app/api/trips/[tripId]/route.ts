@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { assertTripOwnership, requireApiUser } from "@/lib/auth/guards";
+import { selectPrimaryGenerationMetadata } from "@/lib/ai/engine-label";
 import { calculateBudgetSummary } from "@/lib/budget/calculator";
 import { findCuratedDestination } from "@/lib/planner/destinations";
 import { getDestinationLifestyleGuide } from "@/lib/planner/guide-enrichment";
@@ -28,7 +29,19 @@ export async function GET(
       expenses: true,
       notes: { orderBy: { createdAt: "desc" } },
       assistantMessages: { orderBy: { createdAt: "asc" } },
-      generationMetadata: { orderBy: { createdAt: "desc" }, take: 3 },
+      generationMetadata: {
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: {
+          generationType: true,
+          providerUsed: true,
+          model: true,
+          fallbackUsed: true,
+          cacheHit: true,
+          criticPassed: true,
+          retriesCount: true,
+        },
+      },
     },
   });
 
@@ -120,6 +133,7 @@ export async function GET(
       bestSeason: curatedDest?.bestSeason ?? null,
       lifestyleGuide,
       expectedTravelPlan,
+      generationMetadata: selectPrimaryGenerationMetadata(trip.generationMetadata),
       days: trip.days.map((d) => ({
         id: d.id,
         dayNumber: d.dayNumber,

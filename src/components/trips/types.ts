@@ -1,4 +1,5 @@
 import type { BudgetSummary } from "@/lib/budget/calculator";
+import type { TripGenerationSummary } from "@/lib/ai/engine-label";
 import type { TripWeatherSummary } from "@/lib/live/weather";
 import type { DestinationLifestyleGuide } from "@/lib/planner/guide-enrichment";
 import type { ExpectedTravelCalculation } from "@/lib/planner/transit-and-costs";
@@ -83,6 +84,7 @@ export interface TripWorkspaceData {
   initialWeather?: TripWeatherSummary | null;
   lifestyleGuide?: DestinationLifestyleGuide;
   expectedTravelPlan?: ExpectedTravelCalculation;
+  generationMetadata?: TripGenerationSummary | null;
   days: TripDayItem[];
   notes: TripNoteItem[];
   assistantMessages: AssistantMessageItem[];
