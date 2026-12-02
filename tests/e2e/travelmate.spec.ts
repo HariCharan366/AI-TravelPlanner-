@@ -239,8 +239,14 @@ test.describe("TravelMate AI — Completely Free End-to-End User Journey", () =>
     await page.getByRole("button", { name: /Apply Changes/i }).click();
     await expect(page.getByText(/Applied confirmed update:/i).first()).toBeVisible();
 
-    // 11. Refresh + logout + re-login persistence
+    // 11. Refresh preserves active tab & persisted Postgres state + logout + re-login
     await page.reload();
+    await expect(page.getByRole("tab", { name: /Trip Advisor Q&A/i })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+    await expect(page.getByText(/Applied confirmed update:/i).first()).toBeVisible();
+    await page.getByRole("tab", { name: /Itinerary & Maps/i }).click();
     await expect(page.getByText(/Refreshed:/i).first()).toBeVisible();
 
     await page.getByRole("button", { name: new RegExp(userA.name, "i") }).click();
