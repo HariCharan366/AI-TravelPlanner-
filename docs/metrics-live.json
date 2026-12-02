@@ -1,0 +1,567 @@
+{
+  "runDate": "2026-12-02T20:34:32.083Z",
+  "mode": "live",
+  "configuredProviders": [
+    {
+      "id": "gemini",
+      "model": "gemini-3.8-flash"
+    }
+  ],
+  "totalRequests": 20,
+  "firstPassValidCount": 0,
+  "firstPassValidityRatePercent": 0,
+  "validAfterRetryOrReplanCount": 7,
+  "validityAfterRetryReplanPercent": 35,
+  "recoveredViaRetryOrReplanCount": 7,
+  "averageLatencyMs": 10766,
+  "p95LatencyMs": 14501,
+  "minLatencyMs": 1258,
+  "maxLatencyMs": 14702,
+  "providerDistribution": {
+    "rule-based": 13,
+    "gemini": 7
+  },
+  "fallbackCount": 13,
+  "fallbackRatePercent": 65,
+  "failureCount": 13,
+  "failures": [
+    {
+      "index": 1,
+      "id": "jaipur-culture-2d",
+      "destinationName": "Jaipur, Rajasthan, India",
+      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ],
+      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
+    },
+    {
+      "index": 2,
+      "id": "goa-culture-3d",
+      "destinationName": "Goa, India",
+      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ],
+      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
+    },
+    {
+      "index": 3,
+      "id": "guntur-tight-3d",
+      "destinationName": "Guntur, Andhra Pradesh, India",
+      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ],
+      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
+    },
+    {
+      "index": 7,
+      "id": "udaipur-lakes-3d",
+      "destinationName": "Udaipur, Rajasthan, India",
+      "errorCode": "HTTP_503",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ],
+      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
+    },
+    {
+      "index": 8,
+      "id": "mysuru-family-2d",
+      "destinationName": "Mysuru, Karnataka, India",
+      "errorCode": "HTTP_429",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ],
+      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
+    },
+    {
+      "index": 10,
+      "id": "bangkok-budget-4d",
+      "destinationName": "Bangkok, Thailand",
+      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ],
+      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
+    },
+    {
+      "index": 11,
+      "id": "bali-nature-4d",
+      "destinationName": "Ubud, Bali, Indonesia",
+      "errorCode": "HTTP_503",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ],
+      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
+    },
+    {
+      "index": 13,
+      "id": "dubai-luxury-4d",
+      "destinationName": "Dubai, UAE",
+      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ],
+      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
+    },
+    {
+      "index": 14,
+      "id": "paris-art-4d",
+      "destinationName": "Paris, France",
+      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ],
+      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
+    },
+    {
+      "index": 16,
+      "id": "london-solo-3d",
+      "destinationName": "London, United Kingdom",
+      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ],
+      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
+    },
+    {
+      "index": 18,
+      "id": "manali-mountains-4d",
+      "destinationName": "Manali, Himachal Pradesh, India",
+      "errorCode": "HTTP_503",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ],
+      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
+    },
+    {
+      "index": 19,
+      "id": "rishikesh-river-2d",
+      "destinationName": "Rishikesh, Uttarakhand, India",
+      "errorCode": "HTTP_429",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ],
+      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
+    },
+    {
+      "index": 20,
+      "id": "hanoi-osm-3d",
+      "destinationName": "Hanoi, Vietnam",
+      "errorCode": "HTTP_429",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ],
+      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
+    }
+  ],
+  "cases": [
+    {
+      "index": 1,
+      "id": "jaipur-culture-2d",
+      "destinationName": "Jaipur, Rajasthan, India",
+      "durationDays": 2,
+      "totalBudget": 25000,
+      "currency": "INR",
+      "latencyMs": 10610,
+      "providerUsed": "rule-based",
+      "model": "TravelMate-RuleEngine-v2",
+      "retriesCount": 1,
+      "criticPassed": false,
+      "fallbackUsed": true,
+      "cacheHit": false,
+      "firstPassValid": false,
+      "validAfterRetryOrReplan": false,
+      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ]
+    },
+    {
+      "index": 2,
+      "id": "goa-culture-3d",
+      "destinationName": "Goa, India",
+      "durationDays": 3,
+      "totalBudget": 48000,
+      "currency": "INR",
+      "latencyMs": 11612,
+      "providerUsed": "rule-based",
+      "model": "TravelMate-RuleEngine-v2",
+      "retriesCount": 1,
+      "criticPassed": false,
+      "fallbackUsed": true,
+      "cacheHit": false,
+      "firstPassValid": false,
+      "validAfterRetryOrReplan": false,
+      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ]
+    },
+    {
+      "index": 3,
+      "id": "guntur-tight-3d",
+      "destinationName": "Guntur, Andhra Pradesh, India",
+      "durationDays": 3,
+      "totalBudget": 5000,
+      "currency": "INR",
+      "latencyMs": 13267,
+      "providerUsed": "rule-based",
+      "model": "TravelMate-RuleEngine-v2",
+      "retriesCount": 1,
+      "criticPassed": false,
+      "fallbackUsed": true,
+      "cacheHit": false,
+      "firstPassValid": false,
+      "validAfterRetryOrReplan": false,
+      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ]
+    },
+    {
+      "index": 4,
+      "id": "vijayawada-heritage-2d",
+      "destinationName": "Vijayawada, Andhra Pradesh, India",
+      "durationDays": 2,
+      "totalBudget": 6500,
+      "currency": "INR",
+      "latencyMs": 11674,
+      "providerUsed": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "retriesCount": 1,
+      "criticPassed": true,
+      "fallbackUsed": false,
+      "cacheHit": false,
+      "firstPassValid": false,
+      "validAfterRetryOrReplan": true,
+      "errorCode": null,
+      "criticIssues": []
+    },
+    {
+      "index": 5,
+      "id": "kochi-coastal-3d",
+      "destinationName": "Kochi, Kerala, India",
+      "durationDays": 3,
+      "totalBudget": 32000,
+      "currency": "INR",
+      "latencyMs": 12097,
+      "providerUsed": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "retriesCount": 1,
+      "criticPassed": true,
+      "fallbackUsed": false,
+      "cacheHit": false,
+      "firstPassValid": false,
+      "validAfterRetryOrReplan": true,
+      "errorCode": null,
+      "criticIssues": []
+    },
+    {
+      "index": 6,
+      "id": "varanasi-ghats-3d",
+      "destinationName": "Varanasi, Uttar Pradesh, India",
+      "durationDays": 3,
+      "totalBudget": 19000,
+      "currency": "INR",
+      "latencyMs": 14501,
+      "providerUsed": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "retriesCount": 1,
+      "criticPassed": true,
+      "fallbackUsed": false,
+      "cacheHit": false,
+      "firstPassValid": false,
+      "validAfterRetryOrReplan": true,
+      "errorCode": null,
+      "criticIssues": []
+    },
+    {
+      "index": 7,
+      "id": "udaipur-lakes-3d",
+      "destinationName": "Udaipur, Rajasthan, India",
+      "durationDays": 3,
+      "totalBudget": 42000,
+      "currency": "INR",
+      "latencyMs": 14702,
+      "providerUsed": "rule-based",
+      "model": "TravelMate-RuleEngine-v2",
+      "retriesCount": 1,
+      "criticPassed": false,
+      "fallbackUsed": true,
+      "cacheHit": false,
+      "firstPassValid": false,
+      "validAfterRetryOrReplan": false,
+      "errorCode": "HTTP_503",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ]
+    },
+    {
+      "index": 8,
+      "id": "mysuru-family-2d",
+      "destinationName": "Mysuru, Karnataka, India",
+      "durationDays": 2,
+      "totalBudget": 24000,
+      "currency": "INR",
+      "latencyMs": 6621,
+      "providerUsed": "rule-based",
+      "model": "TravelMate-RuleEngine-v2",
+      "retriesCount": 1,
+      "criticPassed": false,
+      "fallbackUsed": true,
+      "cacheHit": false,
+      "firstPassValid": false,
+      "validAfterRetryOrReplan": false,
+      "errorCode": "HTTP_429",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ]
+    },
+    {
+      "index": 9,
+      "id": "kyoto-heritage-3d",
+      "destinationName": "Kyoto, Japan",
+      "durationDays": 3,
+      "totalBudget": 110000,
+      "currency": "INR",
+      "latencyMs": 12297,
+      "providerUsed": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "retriesCount": 1,
+      "criticPassed": true,
+      "fallbackUsed": false,
+      "cacheHit": false,
+      "firstPassValid": false,
+      "validAfterRetryOrReplan": true,
+      "errorCode": null,
+      "criticIssues": []
+    },
+    {
+      "index": 10,
+      "id": "bangkok-budget-4d",
+      "destinationName": "Bangkok, Thailand",
+      "durationDays": 4,
+      "totalBudget": 950,
+      "currency": "USD",
+      "latencyMs": 13735,
+      "providerUsed": "rule-based",
+      "model": "TravelMate-RuleEngine-v2",
+      "retriesCount": 1,
+      "criticPassed": false,
+      "fallbackUsed": true,
+      "cacheHit": false,
+      "firstPassValid": false,
+      "validAfterRetryOrReplan": false,
+      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ]
+    },
+    {
+      "index": 11,
+      "id": "bali-nature-4d",
+      "destinationName": "Ubud, Bali, Indonesia",
+      "durationDays": 4,
+      "totalBudget": 1200,
+      "currency": "USD",
+      "latencyMs": 9432,
+      "providerUsed": "rule-based",
+      "model": "TravelMate-RuleEngine-v2",
+      "retriesCount": 1,
+      "criticPassed": false,
+      "fallbackUsed": true,
+      "cacheHit": false,
+      "firstPassValid": false,
+      "validAfterRetryOrReplan": false,
+      "errorCode": "HTTP_503",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ]
+    },
+    {
+      "index": 12,
+      "id": "singapore-urban-3d",
+      "destinationName": "Singapore",
+      "durationDays": 3,
+      "totalBudget": 1800,
+      "currency": "SGD",
+      "latencyMs": 13827,
+      "providerUsed": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "retriesCount": 1,
+      "criticPassed": true,
+      "fallbackUsed": false,
+      "cacheHit": false,
+      "firstPassValid": false,
+      "validAfterRetryOrReplan": true,
+      "errorCode": null,
+      "criticIssues": []
+    },
+    {
+      "index": 13,
+      "id": "dubai-luxury-4d",
+      "destinationName": "Dubai, UAE",
+      "durationDays": 4,
+      "totalBudget": 2600,
+      "currency": "USD",
+      "latencyMs": 12878,
+      "providerUsed": "rule-based",
+      "model": "TravelMate-RuleEngine-v2",
+      "retriesCount": 1,
+      "criticPassed": false,
+      "fallbackUsed": true,
+      "cacheHit": false,
+      "firstPassValid": false,
+      "validAfterRetryOrReplan": false,
+      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ]
+    },
+    {
+      "index": 14,
+      "id": "paris-art-4d",
+      "destinationName": "Paris, France",
+      "durationDays": 4,
+      "totalBudget": 2200,
+      "currency": "EUR",
+      "latencyMs": 13618,
+      "providerUsed": "rule-based",
+      "model": "TravelMate-RuleEngine-v2",
+      "retriesCount": 1,
+      "criticPassed": false,
+      "fallbackUsed": true,
+      "cacheHit": false,
+      "firstPassValid": false,
+      "validAfterRetryOrReplan": false,
+      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ]
+    },
+    {
+      "index": 15,
+      "id": "rome-ancient-3d",
+      "destinationName": "Rome, Italy",
+      "durationDays": 3,
+      "totalBudget": 1650,
+      "currency": "EUR",
+      "latencyMs": 8439,
+      "providerUsed": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "retriesCount": 1,
+      "criticPassed": true,
+      "fallbackUsed": false,
+      "cacheHit": false,
+      "firstPassValid": false,
+      "validAfterRetryOrReplan": true,
+      "errorCode": null,
+      "criticIssues": []
+    },
+    {
+      "index": 16,
+      "id": "london-solo-3d",
+      "destinationName": "London, United Kingdom",
+      "durationDays": 3,
+      "totalBudget": 1100,
+      "currency": "GBP",
+      "latencyMs": 10546,
+      "providerUsed": "rule-based",
+      "model": "TravelMate-RuleEngine-v2",
+      "retriesCount": 1,
+      "criticPassed": false,
+      "fallbackUsed": true,
+      "cacheHit": false,
+      "firstPassValid": false,
+      "validAfterRetryOrReplan": false,
+      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ]
+    },
+    {
+      "index": 17,
+      "id": "lisbon-osm-3d",
+      "destinationName": "Lisbon, Portugal",
+      "durationDays": 3,
+      "totalBudget": 1300,
+      "currency": "EUR",
+      "latencyMs": 12949,
+      "providerUsed": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "retriesCount": 1,
+      "criticPassed": true,
+      "fallbackUsed": false,
+      "cacheHit": false,
+      "firstPassValid": false,
+      "validAfterRetryOrReplan": true,
+      "errorCode": null,
+      "criticIssues": []
+    },
+    {
+      "index": 18,
+      "id": "manali-mountains-4d",
+      "destinationName": "Manali, Himachal Pradesh, India",
+      "durationDays": 4,
+      "totalBudget": 40000,
+      "currency": "INR",
+      "latencyMs": 8576,
+      "providerUsed": "rule-based",
+      "model": "TravelMate-RuleEngine-v2",
+      "retriesCount": 1,
+      "criticPassed": false,
+      "fallbackUsed": true,
+      "cacheHit": false,
+      "firstPassValid": false,
+      "validAfterRetryOrReplan": false,
+      "errorCode": "HTTP_503",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ]
+    },
+    {
+      "index": 19,
+      "id": "rishikesh-river-2d",
+      "destinationName": "Rishikesh, Uttarakhand, India",
+      "durationDays": 2,
+      "totalBudget": 12000,
+      "currency": "INR",
+      "latencyMs": 1258,
+      "providerUsed": "rule-based",
+      "model": "TravelMate-RuleEngine-v2",
+      "retriesCount": 0,
+      "criticPassed": false,
+      "fallbackUsed": true,
+      "cacheHit": false,
+      "firstPassValid": false,
+      "validAfterRetryOrReplan": false,
+      "errorCode": "HTTP_429",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ]
+    },
+    {
+      "index": 20,
+      "id": "hanoi-osm-3d",
+      "destinationName": "Hanoi, Vietnam",
+      "durationDays": 3,
+      "totalBudget": 750,
+      "currency": "USD",
+      "latencyMs": 2683,
+      "providerUsed": "rule-based",
+      "model": "TravelMate-RuleEngine-v2",
+      "retriesCount": 0,
+      "criticPassed": false,
+      "fallbackUsed": true,
+      "cacheHit": false,
+      "firstPassValid": false,
+      "validAfterRetryOrReplan": false,
+      "errorCode": "HTTP_429",
+      "criticIssues": [
+        "All configured AI providers failed or timed out during Itinerary Builder"
+      ]
+    }
+  ]
+}

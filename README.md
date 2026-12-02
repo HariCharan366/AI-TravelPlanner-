@@ -185,14 +185,18 @@ All metrics below come directly from running the repo's real test suites and ben
 - **Automated Test Suite**: **62 / 62 tests passing**
   - **59 Vitest tests across 13 suites**: AI validation/failover/rate-limiting (`7`), live Weather/Currency/Nominatim adapters (`5`), UI components (`11`), calendar `.ics`/PDF/dark mode (`5`), budget math (`7`), planner logic (`6`), validation & authz (`4`), Postgres integration flows (`14`).
   - **3 Playwright Chromium E2E journeys**: Full registration -> destination recommender -> trip generation -> AI engine transparency badge -> weather/Leaflet map -> Recharts dark mode -> currency switcher -> `.ics` & PDF export -> public `/share/[token]` -> SSE mocked-Gemini streaming diff apply -> ownership checks -> cleanup.
-- **Vitest V8 Code Coverage** (`src/lib/**`, `src/app/api/**`, `src/proxy.ts`):
-  - **Lines**: **75.77%**
-  - **Statements**: **73.34%**
-  - **Functions**: **72.12%**
+- **Vitest V8 Code Coverage** (covered workspace files in `src/`):
+  - **Lines**: **77.17%**
+  - **Statements**: **74.76%**
+  - **Functions**: **73.28%**
 - **Measured Latency & Fault-Injection (`npx tsx scripts/measure-metrics.ts`)**:
   - **Zero-Key End-to-End PostgreSQL Benchmark (`N = 5` trips)**: **125ms** average generation + transaction write latency (`61–290ms`), **100%** built-in fallback availability, **100%** budget-cap adherence.
   - **Fault-Injection Test (`N = 10`, Mocked HTTP Provider — NOT Live LLM Performance)**: Runs `runMultiStepAiTripPipeline` against mocked `fetch` responses injecting 6 valid outputs, 2 Zod schema faults, 1 over-budget Critic rejection, and 1 HTTP `429` exhaustion -> **60%** valid first pass, **90%** valid after Zod retry + Critic Re-Plan loop, **10%** safe fallback on simulated `429`, **30ms** average orchestration overhead.
-  - **Live Multi-Provider AI Benchmark (`npm run metrics:live`)**: Pending live `.env` API key(s) (`GEMINI_API_KEY`, `GROQ_API_KEY`, etc.) to record real 20-request validity, p95 latency, provider mix, and fallback rates into [`docs/metrics-live.json`](docs/metrics-live.json).
+- **Live Free-Tier AI Benchmark (`npm run metrics:live` -> [`docs/metrics-live.json`](docs/metrics-live.json))**:
+  - **Run Date**: `2026-12-02` (`2026-12-02T20:34:32.083Z`, `N = 20` varied destinations/budgets/durations/interests run sequentially with only `GEMINI_API_KEY` set locally — `gemini-3.8-flash` primary with `gemini-3.5-flash-lite` `404`/`429` fallback, and no Groq/OpenRouter/Cloudflare failover keys configured).
+  - **First-Pass Validity**: **0%** (`0 / 20`) | **Validity After Retry / Re-Plan**: **35%** (`7 / 20` completed via live `gemini-3.5-flash-lite` after 1 retry)
+  - **Latency**: **10,766ms** average (`1,258–14,702ms`), **14,501ms** p95
+  - **Provider Distribution & Resilience**: `gemini`: **7** (`35%`), `rule-based`: **13** (`65%`); **65%** fallback rate (`13` degraded cleanly to `TravelMate-RuleEngine-v2` with zero crashes: `3` HTTP `429`, `3` HTTP `503`, `7` `ALL_FREE_AI_PROVIDERS_FAILED` Builder timeout/schema exhaustion).
 
 ---
 
