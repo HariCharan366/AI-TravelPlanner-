@@ -864,4 +864,58 @@ describe("AI Layer — Safety, Zod Retry, Multi-Provider Failover & Critic Loop"
     expect(dbErrorBlocked.telemetry.fallbackReason).toMatch(/database unavailable/i);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+
+  it("preserves exact cached model name from AiResponseCache payload when hitting cache", async () => {
+    const cleanPlan = makeValidPlan();
+    mockGetCache.mockResolvedValueOnce({
+      hit: true,
+      providerUsed: "gemini",
+      payload: {
+        plan: cleanPlan,
+        researchSummary: null,
+        modelUsed: "gemini-3.5-flash-lite",
+      },
+    });
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const cachedRes = await runMultiStepAiTripPipeline({
+      input: {
+        destinationName: "Jaipur, India",
+        destinationPlaceId: "curated:jaipur-india",
+        originName: "Delhi",
+        originPlaceId: "",
+        departureDate: "2026-12-10",
+        returnDate: "2026-12-11",
+        travellersCount: 2,
+        totalBudget: 12000,
+        currency: "INR",
+        travelStyle: "BUDGET",
+        interests: ["History"],
+        additionalPreferences: "",
+      },
+      displayDestination: "Jaipur, India",
+      durationDays: 2,
+      curatedDest: null,
+      publicLandmarks: [],
+      journeyWindow: {
+        hasIntercityTravel: false,
+        oneWayTravelMinutes: 0,
+        roundTripTravelMinutes: 0,
+        feasibilityStatus: "COMFORTABLE",
+        summaryLine: "Local itinerary",
+        day1ArrivalStartTime: "09:00",
+        lastDayReturnCutoffTime: "20:00",
+      },
+      budgetConstrained: true,
+      perUserAiRateAllowed: true,
+      recommendedTransportTotal: 1500,
+    });
+
+    expect(cachedRes.usedFallback).toBe(false);
+    expect(cachedRes.telemetry.cacheHit).toBe(true);
+    expect(cachedRes.telemetry.providerUsed).toBe("gemini");
+    expect(cachedRes.telemetry.modelUsed).toBe("gemini-3.5-flash-lite");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });

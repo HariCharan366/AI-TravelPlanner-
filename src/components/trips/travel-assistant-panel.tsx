@@ -122,42 +122,55 @@ export function TravelAssistantPanel({
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
-        let donePayload: StreamDonePayload | null = null;
+        const streamState: { donePayload: StreamDonePayload | null } = {
+          donePayload: null,
+        };
+
+        const processFrame = (frame: string) => {
+          for (const line of frame.split(/\r?\n/)) {
+            if (!line.startsWith("data:")) continue;
+            const raw = line.slice(5).trim();
+            if (!raw) continue;
+            const parsed = JSON.parse(raw) as
+              | { type: "delta"; text: string }
+              | StreamDonePayload
+              | { type: "error"; error: string };
+
+            if (parsed.type === "delta") {
+              setStreamingAnswer((prev) => prev + parsed.text);
+            } else if (parsed.type === "error") {
+              toast.error(parsed.error);
+            } else if (parsed.type === "done") {
+              streamState.donePayload = parsed;
+            }
+          }
+        };
 
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
 
-          const frames = buffer.split("\n\n");
+          const frames = buffer.split(/\r?\n\r?\n/);
           buffer = frames.pop() ?? "";
 
           for (const frame of frames) {
-            for (const line of frame.split("\n")) {
-              if (!line.startsWith("data:")) continue;
-              const raw = line.slice(5).trim();
-              if (!raw) continue;
-              const parsed = JSON.parse(raw) as
-                | { type: "delta"; text: string }
-                | StreamDonePayload
-                | { type: "error"; error: string };
-
-              if (parsed.type === "delta") {
-                setStreamingAnswer((prev) => prev + parsed.text);
-              } else if (parsed.type === "error") {
-                toast.error(parsed.error);
-              } else if (parsed.type === "done") {
-                donePayload = parsed;
-              }
-            }
+            processFrame(frame);
+          }
+        }
+        buffer += decoder.decode();
+        if (buffer.trim()) {
+          for (const trailingFrame of buffer.split(/\r?\n\r?\n/)) {
+            processFrame(trailingFrame);
           }
         }
 
+        const donePayload = streamState.donePayload;
         if (donePayload?.userMessage && donePayload.assistantMessage) {
           setMessages((prev) => [
             ...prev,
-            donePayload!.userMessage,
-            donePayload!.assistantMessage,
+            donePayload.userMessage,
+            donePayload.assistantMessage,
           ]);
           setPendingProposal(donePayload.proposal ?? null);
           setEngineStatus(
@@ -300,6 +313,7 @@ export function TravelAssistantPanel({
               variant={engineStatus.isAi ? "verified" : "outline"}
               data-testid="advisor-engine-badge"
               title={engineStatus.technicalDetail ?? undefined}
+              className="max-w-full whitespace-normal text-left break-words"
             >
               {engineStatus.label}
             </Badge>

@@ -523,7 +523,7 @@ describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel",
 
   it("updates TravelAssistantPanel engine badge and shows fallback diagnostics when fallback occurs", async () => {
     const encoder = new TextEncoder();
-    const makeStream = (payload: Record<string, unknown>) =>
+    const makeStream = (payload: Record<string, unknown>, omitTrailingBoundary = false) =>
       new ReadableStream({
         start(controller) {
           controller.enqueue(
@@ -531,8 +531,9 @@ describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel",
               `event: delta\ndata: ${JSON.stringify({ type: "delta", text: "Visit Amber Fort early." })}\n\n`
             )
           );
+          const suffix = omitTrailingBoundary ? "" : "\n\n";
           controller.enqueue(
-            encoder.encode(`event: done\ndata: ${JSON.stringify(payload)}\n\n`)
+            encoder.encode(`event: done\ndata: ${JSON.stringify(payload)}${suffix}`)
           );
           controller.close();
         },
@@ -568,7 +569,7 @@ describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel",
           fallbackUsed: false,
           reasonCode: null,
           fallbackReason: null,
-        }),
+        }, true),
       });
     vi.stubGlobal("fetch", fetchSpy);
 

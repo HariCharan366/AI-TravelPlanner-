@@ -185,8 +185,8 @@ See `.env.example` for copy-ready defaults:
 
 All metrics below come directly from running the repo's real test suites and benchmark scripts (`scripts/measure-metrics.ts`) against local PostgreSQL:
 
-- **Automated Test Suite**: **68 / 68 tests passing**
-  - **65 Vitest tests across 14 suites**: AI validation/failover/reason codes/rate-limiting (`9`), AI `/api/health/ai` & Postgres quota ledger (`3`), live Weather/Currency/Nominatim adapters (`5`), UI components (`12`), calendar `.ics`/PDF/dark mode (`5`), budget math (`7`), planner logic (`6`), validation & authz (`4`), Postgres integration flows (`14`).
+- **Automated Test Suite**: **69 / 69 tests passing**
+  - **66 Vitest tests across 14 suites**: AI validation/failover/reason codes/cache/rate-limiting (`10`), AI `/api/health/ai` & Postgres quota ledger (`3`), live Weather/Currency/Nominatim adapters (`5`), UI components (`12`), calendar `.ics`/PDF/dark mode (`5`), budget math (`7`), planner logic (`6`), validation & authz (`4`), Postgres integration flows (`14`).
   - **3 Playwright Chromium E2E journeys**: Full registration -> destination recommender -> trip generation -> AI engine transparency badge -> weather/Leaflet map -> Recharts dark mode -> currency switcher -> `.ics` & PDF export -> public `/share/[token]` -> SSE mocked-Gemini streaming diff apply -> ownership checks -> cleanup.
 - **Vitest V8 Code Coverage** (covered workspace files in `src/`):
   - **Lines**: **77.76%**

@@ -340,11 +340,12 @@ export function CreateTripForm({
 
       if (json.warnings && json.warnings.length > 0) {
         toast.warning(json.warnings[0]);
-      } else if (json.fallbackUsed && json.fallbackReason) {
+      }
+      if (json.fallbackUsed && json.fallbackReason) {
         toast.info(`Saved with built-in planner fallback: ${json.fallbackReason}`);
       } else if (json.providerUsed && json.modelUsed) {
         toast.success(`Itinerary saved (${json.providerUsed} / ${json.modelUsed}).`);
-      } else {
+      } else if (!json.warnings || json.warnings.length === 0) {
         toast.success("Your itinerary and 7-category budget plan have been saved.");
       }
 

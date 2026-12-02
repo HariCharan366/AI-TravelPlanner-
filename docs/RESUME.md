@@ -11,7 +11,7 @@
 - **Engineered a grounded Server-Sent Events (SSE) Trip Advisor** in Next.js 16 & Prisma 7 supporting natural-language itinerary edits (`"Make Day 2 cheaper"`, activity swaps, relaxed evening additions) via inspectable unapplied preview diffs committed inside ownership-checked PostgreSQL transactions, protected by PII/key redaction, `<UNTRUSTED_USER_DATA>` prompt-injection fencing, SHA-256 request caching, and global daily Postgres quota counters.
 - **Integrated cached live external data adapters** for keyless Open-Meteo forecasts/seasonal archives (CC-BY 4.0), Frankfurter ECB currency conversion (`24h` Postgres TTL cache), and OpenStreetMap Leaflet day-route maps backed by a serialized `1.1s` Nominatim rate queue and strict CSP image-source policies.
 - **Built interactive UX and sharing features** including AI generation source badges (`TripGenerationMetadata`), Recharts expense analytics (category donut + daily cost stack), RFC 5545 `.ics` calendar & `jsPDF` exports, revocable tokenized public `/share/[token]` read-only views, dark mode, loading skeletons, and Argon2id authentication.
-- **Maintained production CI/CD & verification standards**: **68/68 automated tests passing** (**65** Vitest unit/integration tests across `14` suites achieving **77.76% line coverage** across covered workspace files, plus **3** Playwright Chromium E2E journeys), GitHub Actions Postgres service CI, multi-stage Docker build, and Vercel migration hooks.
+- **Maintained production CI/CD & verification standards**: **69/69 automated tests passing** (**66** Vitest unit/integration tests across `14` suites achieving **77.76% line coverage** before adding cache-model assertions, plus **3** Playwright Chromium E2E journeys), GitHub Actions Postgres service CI, multi-stage Docker build, and Vercel migration hooks.
 
 ---
 
@@ -24,7 +24,7 @@ What happens under the hood when a traveler generates a multi-day budget trip?
 2. **Multi-Provider Failover + Zero-Key Guarantee**: Automatically fails over across Gemini (`gemini-3.5-flash-lite` -> `gemini-3.1-flash-lite` / `gemini-flash-lite-latest`) -> Groq Free (`openai/gpt-oss-120b` -> `openai/gpt-oss-20b`) -> OpenRouter `:free` -> Cloudflare Workers AI -> a built-in planner (`125ms` avg DB persistence; fault-injection tests verify `60% -> 90%` schema/budget recovery; historical pre-fix 20-trip Gemini benchmark (`2026-12-02`) exposed `429`/timeout failure modes that shaped our fallback cooldowns and structural schema adapters).
 3. **Grounded Streaming Diffs**: The SSE Trip Advisor previews proposed edits (`"Make Day 2 cheaper"`) in an interactive diff card before writing anything inside a Prisma transaction.
 4. **Live Free Data & Polish**: Cached Open-Meteo weather pacing hints, Frankfurter ECB FX rates, Leaflet + OpenStreetMap route maps, Recharts analytics, dark mode, `.ics` & PDF export, and revocable `/share/[token]` links.
-5. **Verified Engineering**: **68 automated tests passing** (**65** Vitest + **3** Playwright E2E) with GitHub Actions PostgreSQL CI & Docker support.
+5. **Verified Engineering**: **69 automated tests passing** (**66** Vitest + **3** Playwright E2E) with GitHub Actions PostgreSQL CI & Docker support.
 
 Live Demo: https://travelplanner-ai-seven.vercel.app
 Repo: https://github.com/HariCharan366/AI-TravelPlanner-

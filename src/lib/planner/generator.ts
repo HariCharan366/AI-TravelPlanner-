@@ -39,6 +39,7 @@ import {
 import { estimateDestinationTotalInr } from "@/lib/planner/recommendations";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { runMultiStepAiTripPipeline } from "@/lib/ai/pipeline";
+import { describeAiReasonCode } from "@/lib/ai/reason-codes";
 import type { AiItineraryPlan } from "@/lib/ai/schemas";
 import type {
   ActivityCategory,
@@ -1270,7 +1271,7 @@ export async function generateAndSaveTrip(params: {
   const inFlight = inFlightTripGenerations.get(fingerprint);
   if (inFlight) {
     const firstResult = await inFlight;
-    return { tripId: firstResult.tripId, warnings: [], deduplicated: true };
+    return { ...firstResult, warnings: [], deduplicated: true };
   }
 
   const runPromise = generateAndSaveTripInternal(params).finally(() => {
@@ -1278,6 +1279,41 @@ export async function generateAndSaveTrip(params: {
   });
   inFlightTripGenerations.set(fingerprint, runPromise);
   return runPromise;
+}
+
+async function loadDeduplicatedTripResult(
+  db: Pick<typeof prisma, "tripGenerationMetadata">,
+  tripId: string
+): Promise<GeneratedTripResult> {
+  const meta = await db.tripGenerationMetadata.findFirst({
+    where: { tripId, generationType: "FULL_TRIP" },
+    orderBy: { createdAt: "desc" },
+    select: {
+      providerUsed: true,
+      model: true,
+      fallbackUsed: true,
+      errorCode: true,
+      criticIssues: true,
+    },
+  });
+  if (!meta) {
+    return { tripId, warnings: [], deduplicated: true };
+  }
+  const fallbackReason = meta.fallbackUsed
+    ? meta.criticIssues[0]
+      ? `${describeAiReasonCode(meta.errorCode)} [${meta.criticIssues[0]}]`
+      : describeAiReasonCode(meta.errorCode)
+    : null;
+  return {
+    tripId,
+    warnings: [],
+    deduplicated: true,
+    providerUsed: meta.providerUsed,
+    modelUsed: meta.model,
+    fallbackUsed: meta.fallbackUsed,
+    reasonCode: meta.fallbackUsed ? (meta.errorCode ?? null) : null,
+    fallbackReason,
+  };
 }
 
 async function findRecentMatchingTrip(
@@ -1363,7 +1399,7 @@ async function generateAndSaveTripInternal(params: {
       select: { id: true },
     });
     if (existing) {
-      return { tripId: existing.id, warnings: [], deduplicated: true };
+      return loadDeduplicatedTripResult(prisma, existing.id);
     }
   }
 
@@ -1380,7 +1416,7 @@ async function generateAndSaveTripInternal(params: {
     returnDate,
   });
   if (recentMatchId) {
-    return { tripId: recentMatchId, warnings: [], deduplicated: true };
+    return loadDeduplicatedTripResult(prisma, recentMatchId);
   }
 
   const userPreferences = await prisma.userPreference.findUnique({
@@ -1741,14 +1777,15 @@ async function generateAndSaveTripInternal(params: {
           select: { id: true },
         });
         if (existingByKey) {
+          const deduped = await loadDeduplicatedTripResult(tx, existingByKey.id);
           return {
-            id: existingByKey.id,
+            id: deduped.tripId,
             deduplicated: true,
-            providerUsed: undefined,
-            modelUsed: undefined,
-            fallbackUsed: undefined,
-            reasonCode: null,
-            fallbackReason: null,
+            providerUsed: deduped.providerUsed,
+            modelUsed: deduped.modelUsed,
+            fallbackUsed: deduped.fallbackUsed,
+            reasonCode: deduped.reasonCode ?? null,
+            fallbackReason: deduped.fallbackReason ?? null,
           };
         }
       }
@@ -1760,14 +1797,15 @@ async function generateAndSaveTripInternal(params: {
         returnDate,
       });
       if (concurrentDupId) {
+        const deduped = await loadDeduplicatedTripResult(tx, concurrentDupId);
         return {
-          id: concurrentDupId,
+          id: deduped.tripId,
           deduplicated: true,
-          providerUsed: undefined,
-          modelUsed: undefined,
-          fallbackUsed: undefined,
-          reasonCode: null,
-          fallbackReason: null,
+          providerUsed: deduped.providerUsed,
+          modelUsed: deduped.modelUsed,
+          fallbackUsed: deduped.fallbackUsed,
+          reasonCode: deduped.reasonCode ?? null,
+          fallbackReason: deduped.fallbackReason ?? null,
         };
       }
 
@@ -1897,7 +1935,7 @@ async function generateAndSaveTripInternal(params: {
         select: { id: true },
       });
       if (raced) {
-        return { tripId: raced.id, warnings: [], deduplicated: true };
+        return loadDeduplicatedTripResult(prisma, raced.id);
       }
     }
     throw err;

@@ -25,6 +25,15 @@ test.describe("AI Journey E2E — Mocked Gemini Stream + Real DB Diff Apply", ()
     const health = await page.request.get("/api/health");
     expect(health.status()).toBe(200);
 
+    // Authenticated /api/health/ai returns 200 JSON without leaking keys; unauthenticated returns 401
+    const authHealthAi = await page.request.get("/api/health/ai?probe=0");
+    expect(authHealthAi.status()).toBe(200);
+    const origin = new URL(page.url()).origin;
+    const anonCtx = await page.context().browser()!.newContext();
+    const anonHealthAi = await anonCtx.request.get(`${origin}/api/health/ai`);
+    expect(anonHealthAi.status()).toBe(401);
+    await anonCtx.close();
+
     const dep = new Date();
     dep.setDate(dep.getDate() + 5);
     const ret = new Date(dep);
@@ -73,9 +82,22 @@ test.describe("AI Journey E2E — Mocked Gemini Stream + Real DB Diff Apply", ()
     await page.getByRole("button", { name: /Apply Changes/i }).click();
     await expect(page.getByText(/Applied confirmed update:/i).first()).toBeVisible();
 
-    // Verify change persists cleanly in Postgres after hard browser reload
+    // Verify desktop layout fits cleanly without horizontal overflow
+    const desktopOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(desktopOverflow).toBeLessThanOrEqual(2);
+
+    // Verify change persists cleanly in Postgres after hard browser reload and check mobile layout (375x812)
     await page.reload();
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(page.getByTestId("generation-engine-badge")).toBeVisible();
     await page.getByRole("tab", { name: /Trip Advisor Q&A/i }).click();
+    await expect(page.getByTestId("advisor-engine-badge")).toBeVisible();
     await expect(page.getByText(/Applied confirmed update:/i).first()).toBeVisible();
+    const mobileOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(mobileOverflow).toBeLessThanOrEqual(2);
   });
 });

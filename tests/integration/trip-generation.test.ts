@@ -81,10 +81,14 @@ describe.skipIf(!hasDatabase)("Free Trip Generation PostgreSQL persistence & ide
       .map((a) => a.googlePlaceId);
     expect(new Set(allAttractionRefs).size).toBe(allAttractionRefs.length);
 
-    // Repeating with same idempotencyKey returns existing trip cleanly
+    // Repeating with same idempotencyKey returns existing trip cleanly and preserves generation telemetry
     const second = await generateAndSaveTrip({ userId, input });
     expect(second.deduplicated).toBe(true);
     expect(second.tripId).toBe(first.tripId);
+    expect(second.providerUsed).toBe("rule-based");
+    expect(second.modelUsed).toBe(INTERNAL_PLANNER_VERSION);
+    expect(second.fallbackUsed).toBe(true);
+    expect(second.reasonCode).toBe("missing_key");
 
     // Repeating with a DIFFERENT idempotencyKey within 2 minutes OR concurrently still deduplicates
     const [concurrentA, concurrentB] = await Promise.all([

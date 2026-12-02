@@ -166,6 +166,7 @@ export async function runMultiStepAiTripPipeline(params: {
   const cached = await getCachedAiGeneration<{
     plan: AiItineraryPlan;
     researchSummary: AiResearcherOutput | null;
+    modelUsed?: string;
   }>(cacheKey);
   if (cached.hit) {
     const validCached = aiItineraryPlanSchema.safeParse(cached.payload.plan);
@@ -176,7 +177,7 @@ export async function runMultiStepAiTripPipeline(params: {
         researchSummary: cached.payload.researchSummary,
         telemetry: {
           providerUsed: cached.providerUsed,
-          modelUsed: `${cached.providerUsed}:cached`,
+          modelUsed: cached.payload.modelUsed ?? `${cached.providerUsed}:cached`,
           promptVersion,
           retriesCount: 0,
           criticPassed: true,
@@ -418,6 +419,7 @@ export async function runMultiStepAiTripPipeline(params: {
     payload: {
       plan: candidatePlan,
       researchSummary,
+      modelUsed: activeModel,
     },
     ttlHours: 24,
   });

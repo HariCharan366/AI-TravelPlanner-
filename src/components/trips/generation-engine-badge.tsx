@@ -37,11 +37,12 @@ export function GenerationEngineBadge({
         variant={formatted.isAi ? "verified" : "secondary"}
         data-testid="generation-engine-badge"
         title={formatted.detail}
+        className="max-w-full whitespace-normal text-left break-words"
       >
         {formatted.isAi ? (
-          <Sparkles className="h-3 w-3" />
+          <Sparkles className="h-3 w-3 shrink-0" />
         ) : (
-          <Cpu className="h-3 w-3" />
+          <Cpu className="h-3 w-3 shrink-0" />
         )}
         {formatted.label}
       </Badge>
@@ -49,13 +50,15 @@ export function GenerationEngineBadge({
       {showFallbackDetails && formatted.fallbackUsed && formatted.fallbackExplanation ? (
         <details
           data-testid="generation-fallback-diagnostics"
-          className="rounded-md border border-border bg-secondary/40 px-2.5 py-1.5 text-[11px] text-muted-foreground"
+          className="max-w-full rounded-md border border-border bg-secondary/40 px-2.5 py-1.5 text-[11px] text-muted-foreground"
         >
           <summary className="flex cursor-pointer items-center gap-1 font-medium text-foreground">
-            <AlertCircle className="h-3 w-3 text-amber-600 dark:text-amber-400" />
+            <AlertCircle className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400" />
             {formatted.fallbackExplanation}
           </summary>
-          <p className="mt-1 font-mono text-[10px] leading-relaxed">{formatted.detail}</p>
+          <p className="mt-1 break-words font-mono text-[10px] leading-relaxed">
+            {formatted.detail}
+          </p>
         </details>
       ) : null}
     </div>
