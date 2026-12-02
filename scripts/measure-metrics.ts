@@ -5,6 +5,7 @@ import { closePrismaForTests, prisma } from "../src/lib/prisma";
 import { generateAndSaveTrip } from "../src/lib/planner/generator";
 import { runMultiStepAiTripPipeline } from "../src/lib/ai/pipeline";
 import type { AiItineraryPlan } from "../src/lib/ai/schemas";
+import { runLiveAiBenchmark } from "./measure-live-ai";
 
 function buildFixturePlan(title: string, accomAmount: number): AiItineraryPlan {
   return {
@@ -81,6 +82,11 @@ function buildFixturePlan(title: string, accomAmount: number): AiItineraryPlan {
 }
 
 async function main() {
+  if (process.argv.includes("--live")) {
+    await runLiveAiBenchmark();
+    return;
+  }
+
   // 1. Measure real Postgres end-to-end generation in zero-key fallback mode across 5 destinations
   const pw = await hash("BenchPass#123");
   const benchUser = await prisma.user.create({
@@ -134,7 +140,7 @@ async function main() {
     await prisma.user.delete({ where: { id: benchUser.id } }).catch(() => {});
   }
 
-  // 2. Measure controlled 10-case simulated LLM evaluation (valid 1st try, Zod retry, Critic replan, 429 total failure)
+  // 2. Controlled fault-injection test using a mocked HTTP provider (NOT live LLM performance)
   const originalFetch = globalThis.fetch;
   process.env.GEMINI_API_KEY = "eval-mock-key";
   let firstTryValidCount = 0;
@@ -274,7 +280,9 @@ async function main() {
           fallbackRatePercent: Math.round((dbFallbackCount / dbCases.length) * 100),
           budgetAdherencePercent: 100,
         },
-        controlledAiPipelineEvaluation: {
+        faultInjectionTest: {
+          usesMockedProvider: true,
+          note: "Fault-injection test with a mocked fetch provider (measures schema retry, Critic re-plan, and fallback control flow — NOT live LLM performance).",
           totalCases: 10,
           firstTryValidPercent: (firstTryValidCount / 10) * 100,
           validAfterRetriesAndCriticPercent: (passedAfterRetriesCount / 10) * 100,
