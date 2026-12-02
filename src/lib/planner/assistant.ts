@@ -23,6 +23,8 @@ export async function answerTripAssistantQuestion(params: {
   providerUsed: string;
   modelUsed: string;
   fallbackUsed: boolean;
+  reasonCode: string | null;
+  fallbackReason: string | null;
 } | null> {
   const result = await runGroundedAdvisor({
     tripId: params.tripId,
@@ -86,5 +88,7 @@ export async function answerTripAssistantQuestion(params: {
     providerUsed: result.providerUsed,
     modelUsed: result.modelUsed,
     fallbackUsed: result.fallbackUsed,
+    reasonCode: result.reasonCode,
+    fallbackReason: result.fallbackReason,
   };
 }

@@ -40,6 +40,8 @@ export async function GET(
           cacheHit: true,
           criticPassed: true,
           retriesCount: true,
+          errorCode: true,
+          criticIssues: true,
         },
       },
     },

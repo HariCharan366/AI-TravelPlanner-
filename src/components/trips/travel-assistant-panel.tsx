@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  AlertCircle,
   ArrowRight,
   Check,
   Compass,
@@ -17,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { formatAdvisorEngineStatus } from "@/lib/ai/engine-label";
 import { useSessionDraft } from "@/lib/draft-storage";
 import { cn } from "@/lib/utils";
 import type { AssistantMessageItem } from "@/components/trips/types";
@@ -39,6 +41,16 @@ interface StreamDonePayload {
   providerUsed?: string;
   modelUsed?: string;
   fallbackUsed?: boolean;
+  reasonCode?: string | null;
+  fallbackReason?: string | null;
+}
+
+interface AdvisorBadgeState {
+  label: string;
+  isAi: boolean;
+  fallbackUsed: boolean;
+  explanation: string | null;
+  technicalDetail: string | null;
 }
 
 export function TravelAssistantPanel({
@@ -72,7 +84,13 @@ export function TravelAssistantPanel({
 
   const [sending, setSending] = useState(false);
   const [streamingAnswer, setStreamingAnswer] = useState("");
-  const [providerBadge, setProviderBadge] = useState<string>("Grounded AI · Fallback Ready");
+  const [engineStatus, setEngineStatus] = useState<AdvisorBadgeState>({
+    label: "Free AI + Built-In Fallback Ready",
+    isAi: false,
+    fallbackUsed: false,
+    explanation: null,
+    technicalDetail: null,
+  });
   const [applying, setApplying] = useState(false);
 
   async function submitQuestion(text: string) {
@@ -142,10 +160,14 @@ export function TravelAssistantPanel({
             donePayload!.assistantMessage,
           ]);
           setPendingProposal(donePayload.proposal ?? null);
-          setProviderBadge(
-            donePayload.fallbackUsed
-              ? "Grounded Deterministic Fallback"
-              : `${(donePayload.providerUsed ?? "ai").toUpperCase()} · Grounded`
+          setEngineStatus(
+            formatAdvisorEngineStatus({
+              providerUsed: donePayload.providerUsed,
+              modelUsed: donePayload.modelUsed,
+              fallbackUsed: donePayload.fallbackUsed,
+              reasonCode: donePayload.reasonCode,
+              fallbackReason: donePayload.fallbackReason,
+            })
           );
           setQuestion("");
         }
@@ -155,7 +177,10 @@ export function TravelAssistantPanel({
           assistantMessage?: AssistantMessageItem;
           proposal?: AiAdvisorProposalPayload | null;
           providerUsed?: string;
+          modelUsed?: string;
           fallbackUsed?: boolean;
+          reasonCode?: string | null;
+          fallbackReason?: string | null;
           error?: string;
         };
         if (!json.userMessage || !json.assistantMessage) {
@@ -164,10 +189,14 @@ export function TravelAssistantPanel({
         }
         setMessages((prev) => [...prev, json.userMessage!, json.assistantMessage!]);
         setPendingProposal(json.proposal ?? null);
-        setProviderBadge(
-          json.fallbackUsed
-            ? "Grounded Deterministic Fallback"
-            : `${(json.providerUsed ?? "ai").toUpperCase()} · Grounded`
+        setEngineStatus(
+          formatAdvisorEngineStatus({
+            providerUsed: json.providerUsed,
+            modelUsed: json.modelUsed,
+            fallbackUsed: json.fallbackUsed,
+            reasonCode: json.reasonCode,
+            fallbackReason: json.fallbackReason,
+          })
         );
         setQuestion("");
       }
@@ -264,11 +293,33 @@ export function TravelAssistantPanel({
       </div>
 
       <Card className="flex flex-col lg:col-span-8">
-        <CardHeader className="border-b border-border pb-4">
+        <CardHeader className="space-y-2 border-b border-border pb-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="text-lg">Trip Guidance &amp; Plan Diffs</CardTitle>
-            <Badge variant="outline">{providerBadge}</Badge>
+            <Badge
+              variant={engineStatus.isAi ? "verified" : "outline"}
+              data-testid="advisor-engine-badge"
+              title={engineStatus.technicalDetail ?? undefined}
+            >
+              {engineStatus.label}
+            </Badge>
           </div>
+          {engineStatus.fallbackUsed && engineStatus.explanation ? (
+            <details
+              data-testid="advisor-fallback-diagnostics"
+              className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100"
+            >
+              <summary className="flex cursor-pointer items-center gap-1.5 font-medium">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
+                {engineStatus.explanation}
+              </summary>
+              {engineStatus.technicalDetail ? (
+                <p className="mt-1 font-mono text-[11px] opacity-85">
+                  {engineStatus.technicalDetail}
+                </p>
+              ) : null}
+            </details>
+          ) : null}
         </CardHeader>
 
         <CardContent className="flex flex-1 flex-col justify-between gap-4 pt-5">

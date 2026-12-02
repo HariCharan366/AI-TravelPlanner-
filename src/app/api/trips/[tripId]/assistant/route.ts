@@ -5,6 +5,8 @@ import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { assistantQuestionSchema } from "@/lib/validation/trip";
 import { answerTripAssistantQuestion } from "@/lib/planner/assistant";
 
+export const maxDuration = 45;
+
 export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ tripId: string }> }
@@ -114,6 +116,8 @@ export async function POST(
             providerUsed: result.providerUsed,
             modelUsed: result.modelUsed,
             fallbackUsed: result.fallbackUsed,
+            reasonCode: result.reasonCode,
+            fallbackReason: result.fallbackReason,
           });
         } catch {
           sendEvent({
@@ -164,6 +168,8 @@ export async function POST(
       providerUsed: result.providerUsed,
       modelUsed: result.modelUsed,
       fallbackUsed: result.fallbackUsed,
+      reasonCode: result.reasonCode,
+      fallbackReason: result.fallbackReason,
     });
   } catch (err) {
     console.error("Trip advisor error:", err);

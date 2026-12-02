@@ -325,6 +325,10 @@ export function CreateTripForm({
         tripId?: string;
         error?: string;
         warnings?: string[];
+        providerUsed?: string;
+        modelUsed?: string;
+        fallbackUsed?: boolean;
+        fallbackReason?: string | null;
       };
 
       if (!res.ok || !json.tripId) {
@@ -336,6 +340,10 @@ export function CreateTripForm({
 
       if (json.warnings && json.warnings.length > 0) {
         toast.warning(json.warnings[0]);
+      } else if (json.fallbackUsed && json.fallbackReason) {
+        toast.info(`Saved with built-in planner fallback: ${json.fallbackReason}`);
+      } else if (json.providerUsed && json.modelUsed) {
+        toast.success(`Itinerary saved (${json.providerUsed} / ${json.modelUsed}).`);
       } else {
         toast.success("Your itinerary and 7-category budget plan have been saved.");
       }

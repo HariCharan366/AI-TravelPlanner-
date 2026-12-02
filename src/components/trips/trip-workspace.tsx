@@ -595,7 +595,7 @@ export function TripWorkspace({
               {trip.originName ? <span>· Origin: {trip.originName}</span> : null}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <GenerationEngineBadge metadata={trip.generationMetadata} />
+              <GenerationEngineBadge metadata={trip.generationMetadata} showFallbackDetails />
               <Badge variant="outline">{trip.travelStyle}</Badge>
               <Badge variant={budgetSummary.isOverBudget ? "unverified" : "verified"}>
                 {budgetSummary.budgetStatusLabel}

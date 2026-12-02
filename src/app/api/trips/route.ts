@@ -5,6 +5,8 @@ import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { createTripSchema } from "@/lib/validation/trip";
 import { generateAndSaveTrip } from "@/lib/planner/generator";
 
+export const maxDuration = 45;
+
 export async function GET() {
   const auth = await requireApiUser();
   if (auth.errorResponse) return auth.errorResponse;
@@ -75,6 +77,11 @@ export async function POST(request: NextRequest) {
         tripId: result.tripId,
         warnings: result.warnings,
         deduplicated: result.deduplicated,
+        providerUsed: result.providerUsed,
+        modelUsed: result.modelUsed,
+        fallbackUsed: result.fallbackUsed,
+        reasonCode: result.reasonCode,
+        fallbackReason: result.fallbackReason,
       },
       { status: result.deduplicated ? 200 : 201 }
     );

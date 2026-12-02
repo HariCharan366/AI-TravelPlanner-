@@ -55,6 +55,11 @@ export interface GeneratedTripResult {
   tripId: string;
   warnings: string[];
   deduplicated: boolean;
+  providerUsed?: string;
+  modelUsed?: string;
+  fallbackUsed?: boolean;
+  reasonCode?: string | null;
+  fallbackReason?: string | null;
 }
 
 export interface PlannedActivityDraft {
@@ -1736,7 +1741,15 @@ async function generateAndSaveTripInternal(params: {
           select: { id: true },
         });
         if (existingByKey) {
-          return { id: existingByKey.id, deduplicated: true };
+          return {
+            id: existingByKey.id,
+            deduplicated: true,
+            providerUsed: undefined,
+            modelUsed: undefined,
+            fallbackUsed: undefined,
+            reasonCode: null,
+            fallbackReason: null,
+          };
         }
       }
 
@@ -1747,7 +1760,15 @@ async function generateAndSaveTripInternal(params: {
         returnDate,
       });
       if (concurrentDupId) {
-        return { id: concurrentDupId, deduplicated: true };
+        return {
+          id: concurrentDupId,
+          deduplicated: true,
+          providerUsed: undefined,
+          modelUsed: undefined,
+          fallbackUsed: undefined,
+          reasonCode: null,
+          fallbackReason: null,
+        };
       }
 
       const inserted = await tx.trip.create({
@@ -1833,19 +1854,34 @@ async function generateAndSaveTripInternal(params: {
               warnings,
               latencyMs: Date.now() - startedAt,
               status: warnings.length > 0 ? "PARTIAL" : "SUCCESS",
-              errorCode: aiPlanOverride ? null : aiResult.telemetry.errorCode,
+              errorCode: aiPlanOverride
+                ? null
+                : (aiResult.telemetry.reasonCode ?? aiResult.telemetry.errorCode),
             },
           },
         },
         select: { id: true },
       });
-      return { id: inserted.id, deduplicated: false };
+      return {
+        id: inserted.id,
+        deduplicated: false,
+        providerUsed: aiPlanOverride ? aiResult.telemetry.providerUsed : "rule-based",
+        modelUsed: aiPlanOverride ? aiResult.telemetry.modelUsed : INTERNAL_PLANNER_VERSION,
+        fallbackUsed: !aiPlanOverride,
+        reasonCode: aiPlanOverride ? null : aiResult.telemetry.reasonCode,
+        fallbackReason: aiPlanOverride ? null : aiResult.telemetry.fallbackReason,
+      };
     });
 
     return {
       tripId: txResult.id,
       warnings: txResult.deduplicated ? [] : warnings,
       deduplicated: txResult.deduplicated,
+      providerUsed: txResult.providerUsed,
+      modelUsed: txResult.modelUsed,
+      fallbackUsed: txResult.fallbackUsed,
+      reasonCode: txResult.reasonCode,
+      fallbackReason: txResult.fallbackReason,
     };
   } catch (err) {
     const prismaCode =

@@ -54,6 +54,8 @@ export default async function TripDetailsPage({
           cacheHit: true,
           criticPassed: true,
           retriesCount: true,
+          errorCode: true,
+          criticIssues: true,
         },
       },
     },
