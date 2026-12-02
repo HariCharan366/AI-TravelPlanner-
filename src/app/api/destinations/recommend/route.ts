@@ -33,6 +33,6 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({
     ok: true,
     recommendations,
-    note: "Estimated totals are planning figures calculated from static destination baseline costs and exclude long-distance flights or trains.",
+    note: "Estimated totals are planning figures calculated from built-in destination baseline costs and exclude long-distance flights or trains.",
   });
 }

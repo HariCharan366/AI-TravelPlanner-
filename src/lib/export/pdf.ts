@@ -608,7 +608,7 @@ export function buildTripItineraryPdfDoc(params: {
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7.5);
     doc.setTextColor(148, 163, 184);
-    doc.text("TravelMate AI - Free Smart Trip Planner", margin, pageHeight - 7);
+    doc.text("TravelMate AI - Free AI Trip Planner", margin, pageHeight - 7);
     doc.text(`Page ${p} of ${totalPages}`, pageWidth - margin - 20, pageHeight - 7);
   }
 

@@ -24,7 +24,7 @@ export function buildTripIcsContent(trip: Pick<TripWorkspaceData, "id" | "title"
   const lines: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//TravelMate AI//Free Smart Trip Planner//EN",
+    "PRODID:-//TravelMate AI//Free AI Trip Planner//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     `X-WR-CALNAME:${escapeIcsText(trip.title)}`,

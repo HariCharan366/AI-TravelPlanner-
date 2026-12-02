@@ -31,7 +31,7 @@ export function BrandLogo({
       <span className="flex flex-col justify-center leading-tight">
         <span className="text-base font-bold tracking-tight text-foreground">TravelMate AI</span>
         <span className="text-[11px] font-medium text-muted-foreground">
-          Free Smart Trip Planner
+          Free AI Trip Planner
         </span>
       </span>
     </Link>

@@ -26,58 +26,58 @@ const HOW_IT_WORKS = [
     step: "01",
     title: "Choose or discover your destination",
     description:
-      "Search curated destination guides, type any city worldwide, or request instant free destination recommendations ranked by your budget, days, travellers, and interests.",
+      "Type any city worldwide, pick a curated destination guide, or request budget-matched destination recommendations ranked by days, travellers, and interests.",
   },
   {
     step: "02",
-    title: "Generate transparent day-wise plans",
+    title: "Run the budget-checked AI pipeline",
     description:
-      "Our internal planning engine organizes non-overlapping morning, afternoon, and evening activities, regional food categories, and a 7-category budget breakdown without fabricating venues.",
+      "A 4-stage pipeline (Researcher, Builder, Optimizer, and Critic) builds non-overlapping morning, afternoon, and evening schedules across Gemini, Groq, OpenRouter, or Cloudflare—automatically falling back to our built-in planner if AI is unavailable.",
   },
   {
     step: "03",
-    title: "Navigate, edit, export PDF, and save",
+    title: "Explore route maps, customize, and export",
     description:
-      "Open stops directly in standard Google Maps for live directions, customize expenses, export a full PDF itinerary, share plans, and keep trips saved permanently.",
+      "Check live Open-Meteo weather, inspect numbered stops on the interactive Leaflet map, edit 7-category budgets or currency conversions, preview AI advisor diffs, and export PDF or .ics calendars.",
   },
 ];
 
 const FEATURE_HIGHLIGHTS = [
   {
     icon: ShieldCheck,
-    title: "100% Free & Honest Data",
+    title: "Multi-Provider Free AI + Built-In Fallback",
     description:
-      "No paid APIs, subscriptions, or paywalls. Curated landmarks are separated clearly from general suggestions, and live hours or menus are verified directly in Google Maps.",
+      "Orchestrates free Gemini, Groq, OpenRouter, and Cloudflare models with schema retries, Critic budget checks, and a deterministic built-in planner that works even when AI is offline.",
   },
   {
     icon: CalendarDays,
     title: "Balanced Day-Wise Schedules",
     description:
-      "Every day includes structured morning, afternoon, and evening blocks with non-overlapping times, meal category guidance, and zero duplicate attractions.",
+      "Every day includes structured morning, afternoon, and evening blocks with non-overlapping times, regional meal guidance, and zero duplicate attractions.",
   },
   {
     icon: DollarSign,
-    title: "7-Category Budget Calculator",
+    title: "7-Category Budget Charts & Live FX",
     description:
-      "Calculates Accommodation, Transportation, Food, Attractions, Activities, Shopping, and Miscellaneous estimates—plus daily budgets, per-person totals, and overrun alerts.",
+      "Tracks Accommodation, Local Transport, Food, Attractions, Activities, Shopping, and Miscellaneous costs with Recharts visuals, daily caps, overrun alerts, and ECB currency conversion.",
   },
   {
     icon: Navigation,
-    title: "Free Google Maps Links",
+    title: "Interactive Route Maps & Google Links",
     description:
-      "Launch standard Google Maps search and turn-by-turn directions from your starting location or previous stop with zero API key requirements.",
+      "View numbered day-by-day route pins on an interactive OpenStreetMap Leaflet canvas alongside one-click Google Maps search and directions links with zero map fees.",
   },
   {
     icon: RefreshCw,
-    title: "Single-Day Refresh & Full Editing",
+    title: "Live Weather & Grounded Diff Advisor",
     description:
-      "Add custom stops, reorder activities, save personal notes, or preview an alternative single day while keeping all other days intact.",
+      "Reads Open-Meteo forecasts or seasonal archives for pacing tips, streams grounded Q&A suggestions with preview diffs, and supports single-day refresh or manual stop editing.",
   },
   {
     icon: Download,
-    title: "Free PDF Export & Sharing",
+    title: "Free PDF, .ics Calendar & Share Links",
     description:
-      "Download a clean multi-section PDF itinerary—including daily schedules and budget breakdowns—or share via browser Share / copy summary.",
+      "Download a multi-section PDF itinerary or RFC 5545 .ics calendar file, or enable a revocable public read-only link for co-travellers.",
   },
 ];
 
@@ -95,17 +95,18 @@ export default async function HomePage() {
             <div className="space-y-6 lg:col-span-6">
               <Badge variant="outline" className="px-3 py-1 text-xs font-medium">
                 <Compass className="mr-1 h-3.5 w-3.5 text-primary" />
-                100% Free Forever · No Subscriptions or Paid API Keys
+                Free AI Trip Planner · Live Weather · Interactive Maps · $0 Forever
               </Badge>
 
               <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl lg:leading-[1.12]">
-                Plan realistic trips with free smart recommendations, transparent budgets, and Maps links.
+                Plan budget-validated AI itineraries with live weather, currency rates, and route maps.
               </h1>
 
               <p className="max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-                TravelMate AI combines curated static destination guides, a complete 7-category
-                budget calculator, standard Google Maps directions links, and free PDF exports—so
-                every traveller gets every feature with zero paywalls.
+                TravelMate AI generates day-by-day itineraries with a multi-step AI pipeline that
+                validates every plan against your budget. It adds live weather, currency conversion,
+                an interactive route map, budget charts, and PDF or calendar export, all built on
+                free services. If AI is unavailable, a built-in planner keeps working.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -116,7 +117,7 @@ export default async function HomePage() {
                   </Link>
                 </Button>
                 <Button size="lg" variant="outline" asChild>
-                  <Link href="#sample-itinerary">View Sample Itinerary</Link>
+                  <Link href="#sample-itinerary">View Example Itinerary</Link>
                 </Button>
                 {!user ? (
                   <Button size="lg" variant="ghost" asChild>
@@ -128,15 +129,15 @@ export default async function HomePage() {
               <div className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-3">
                 <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
-                  All features free to everyone
+                  Multi-provider AI + built-in fallback
                 </div>
                 <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
-                  7-category budget calculator
+                  Live weather, FX &amp; budget charts
                 </div>
                 <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
-                  Instant PDF export &amp; DB save
+                  Route maps, PDF &amp; .ics export
                 </div>
               </div>
             </div>
@@ -156,10 +157,10 @@ export default async function HomePage() {
                 <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border bg-card px-5 py-4">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-                      Complete Free Workspace
+                      Budget-Validated AI Workspace
                     </p>
                     <p className="text-sm font-medium text-foreground">
-                      Day-by-day schedule + Google Maps Links + PDF Export
+                      Multi-step AI + Live Weather &amp; Route Map + PDF &amp; .ics Export
                     </p>
                   </div>
                   <Button size="sm" variant="outline" asChild>
@@ -178,12 +179,12 @@ export default async function HomePage() {
               Workflow
             </p>
             <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground">
-              How TravelMate AI builds transparent, free itineraries
+              How TravelMate AI builds validated itineraries on $0 tiers
             </h2>
             <p className="mt-3 text-base text-muted-foreground">
-              Instead of guessing prices or fabricating restaurant names from an opaque external API,
-              TravelMate AI pairs curated public landmark data with clear planning estimates and
-              direct Google Maps navigation links.
+              Every trip passes through a 4-stage AI generation and budget-verification loop backed
+              by live Open-Meteo weather, Frankfurter exchange rates, OpenStreetMap routing, and a
+              deterministic built-in fallback planner.
             </p>
           </div>
 
@@ -243,13 +244,14 @@ export default async function HomePage() {
         <section id="sample-itinerary" className="mx-auto max-w-7xl px-6 py-16 lg:px-8 lg:py-20">
           <div className="mb-10 grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
             <div className="space-y-3 lg:col-span-7">
-              <Badge variant="outline">Illustrative Example</Badge>
+              <Badge variant="outline">Example Itinerary (Preview)</Badge>
               <h2 className="text-3xl font-bold tracking-tight text-foreground">
-                Sample generated itinerary: Kyoto, Japan (2-Day Preview)
+                Example itinerary: Kyoto, Japan (2-Day Preview)
               </h2>
               <p className="text-base text-muted-foreground">
-                Explore how TravelMate AI structures daily periods, non-overlapping times, and
-                external Google Maps search and directions links without requiring paid APIs.
+                Explore an example of how TravelMate AI organizes daily periods, non-overlapping
+                schedules, and external Maps links before opening your live workspace with weather,
+                route maps, budget charts, and AI customization.
               </p>
             </div>
             <div className="lg:col-span-5">
@@ -277,11 +279,11 @@ export default async function HomePage() {
           <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-8 px-6 py-16 lg:flex-row lg:items-center lg:px-8">
             <div className="max-w-2xl space-y-3">
               <h2 className="text-3xl font-bold tracking-tight">
-                Ready to plan your next trip completely free?
+                Ready to plan your next trip with free AI and live travel tools?
               </h2>
               <p className="text-base text-slate-300">
-                Create a free account to discover matching destinations, customize schedules and
-                7-category budgets, export PDFs, and save trips across sessions.
+                Create a free account to generate budget-validated itineraries, view live weather and
+                interactive route maps, customize 7-category charts, and export PDF or .ics files.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">

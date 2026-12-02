@@ -48,7 +48,7 @@ test.describe("TravelMate AI — Completely Free End-to-End User Journey", () =>
     await page.goto("/");
     await expect(
       page.getByRole("heading", {
-        name: /Plan realistic trips with free smart recommendations/i,
+        name: /Plan budget-validated AI itineraries with live weather/i,
       })
     ).toBeVisible();
     const logoImg = page.getByRole("img", { name: "TravelMate AI Logo" }).first();

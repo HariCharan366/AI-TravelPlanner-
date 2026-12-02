@@ -16,13 +16,52 @@ const geistMono = JetBrains_Mono({
   display: "swap",
 });
 
+const appUrl =
+  process.env.APP_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : "http://localhost:3000");
+
+function resolveMetadataBase(): URL {
+  try {
+    return new URL(appUrl);
+  } catch {
+    return new URL("http://localhost:3000");
+  }
+}
+
 export const metadata: Metadata = {
+  metadataBase: resolveMetadataBase(),
   title: {
-    default: "TravelMate AI — Completely Free Smart Trip Planner",
+    default: "TravelMate AI — Free AI Trip Planner & Live Route Maps",
     template: "%s | TravelMate AI",
   },
   description:
-    "Plan realistic, day-by-day travel itineraries for free using curated destination guides, a 7-category budget calculator, standard Google Maps links, and instant PDF exports.",
+    "Generate day-by-day itineraries with a multi-step free AI pipeline that validates every plan against your budget, adds live weather, currency conversion, an interactive route map, budget charts, and PDF or .ics export.",
+  openGraph: {
+    title: "TravelMate AI — Free AI Trip Planner & Live Route Maps",
+    description:
+      "Multi-step free AI itinerary pipeline with budget validation, live weather, currency conversion, interactive route maps, budget charts, and PDF or .ics export.",
+    type: "website",
+    siteName: "TravelMate AI",
+    images: [
+      {
+        url: "/images/hero-destination.jpg",
+        width: 1200,
+        height: 630,
+        alt: "TravelMate AI destination preview",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "TravelMate AI — Free AI Trip Planner & Live Route Maps",
+    description:
+      "Free multi-provider AI trip planner with budget validation, live weather, currency conversion, interactive route maps, and PDF or .ics export.",
+    images: ["/images/hero-destination.jpg"],
+  },
   icons: {
     icon: "/images/logo-mark.png",
     apple: "/images/logo-mark.png",

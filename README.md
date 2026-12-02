@@ -1,4 +1,4 @@
-# TravelMate AI — 100% Free Smart Trip Planner
+# TravelMate AI — Free AI Trip Planner & Live Route Maps
 
 [![CI](https://github.com/HariCharan366/AI-TravelPlanner-/actions/workflows/ci.yml/badge.svg)](https://github.com/HariCharan366/AI-TravelPlanner-/actions/workflows/ci.yml)
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Vercel_Hobby-0f766e)](https://travelplanner-ai-seven.vercel.app)

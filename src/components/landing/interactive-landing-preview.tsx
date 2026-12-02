@@ -115,7 +115,7 @@ export function InteractiveLandingPreview() {
               </button>
             ))}
           </div>
-          <Badge variant="outline">Illustrative Sample</Badge>
+          <Badge variant="outline">Example Itinerary</Badge>
         </div>
 
         <div className="space-y-3">

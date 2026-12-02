@@ -792,9 +792,10 @@ export function CreateTripForm({
               </div>
 
               <div className="rounded-lg border border-border bg-background p-3 text-xs leading-relaxed text-muted-foreground">
-                Builds a structured day-wise itinerary using curated static destination guides and
-                rule-based budget estimates across all 7 categories—no paid APIs, subscriptions, or
-                fabricated restaurant listings.
+                Generates a budget-validated day-wise itinerary using our multi-provider free AI
+                pipeline (Gemini, Groq, OpenRouter, or Cloudflare) with live weather, currency
+                rates, interactive route maps, and 7 budget categories—automatically falling back to
+                our built-in planner if AI is unavailable.
               </div>
 
               <Button type="submit" size="lg" className="w-full" disabled={submitting}>

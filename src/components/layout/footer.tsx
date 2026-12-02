@@ -9,9 +9,9 @@ export function Footer() {
           <div className="space-y-3 md:col-span-2">
             <BrandLogo />
             <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
-              TravelMate AI pairs curated static destination guides with a 7-category budget
-              calculator, standard Google Maps links, and instant PDF exports—completely free to all
-              users.
+              TravelMate AI generates day-by-day itineraries using a multi-step free AI pipeline with
+              budget validation, live weather, currency conversion, interactive route maps, budget
+              charts, PDF and .ics exports, and an automatic built-in fallback planner.
             </p>
             <p className="text-xs text-muted-foreground">
               Costs shown in itineraries are planning estimates rather than guaranteed live prices.
@@ -77,8 +77,8 @@ export function Footer() {
         </div>
 
         <div className="mt-10 flex flex-col items-start justify-between gap-4 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center">
-          <p>&copy; {new Date().getFullYear()} TravelMate AI. Completely free responsive travel planning website.</p>
-          <p>Free Curated Guides &amp; Standard Google Maps Links</p>
+          <p>&copy; {new Date().getFullYear()} TravelMate AI. Free AI travel planning platform ($0 forever).</p>
+          <p>Multi-Provider Free AI · Live Open-Meteo &amp; ECB FX · Interactive Route Maps</p>
         </div>
       </div>
     </footer>

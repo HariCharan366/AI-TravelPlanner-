@@ -1220,7 +1220,7 @@ export function TripWorkspace({
           </div>
         </TabsContent>
 
-        {/* TAB 5: Rule-Based Contextual Trip Advisor */}
+        {/* TAB 5: Grounded AI & Built-In Fallback Trip Advisor */}
         <TabsContent value="assistant">
           {assistantPanelSlot ?? (
             <Card>
