@@ -31,7 +31,7 @@ An AI-powered, budget-aware, end-to-end travel planning platform built on **100%
 
 - **Multi-Step Free AI Trip Generation Pipeline** (`src/lib/ai/`):
   - **4-stage agent flow**: Destination Researcher -> Itinerary Builder -> Budget Optimizer -> Deterministic Critic & single targeted Re-Plan pass.
-  - **Automatic multi-provider failover**: Gemini AI Studio Free (`gemini-3.8-flash` with `gemini-3.5-flash-lite` fallback on `404`/`429`) -> Groq Free (`llama-3.3-70b-versatile`) -> OpenRouter (`:free` models enforced) -> Cloudflare Workers AI -> deterministic Rule-Based Engine (`TravelMate-RuleEngine-v2`).
+  - **Automatic multi-provider failover**: Gemini AI Studio Free (`gemini-3.5-flash-lite` with `gemini-3.1-flash-lite,gemini-flash-lite-latest` fallback on `404`/`429`) -> Groq Free (`openai/gpt-oss-120b` with `openai/gpt-oss-20b,qwen/qwen3.8-27b` fallback) -> OpenRouter (`:free` models enforced) -> Cloudflare Workers AI -> deterministic Rule-Based Engine (`TravelMate-RuleEngine-v2`).
   - **Strict schema & safety**: Zod v4 structured output enforcement with single validation-feedback retry, PII/API-key redaction, `<UNTRUSTED_USER_DATA>` prompt-injection fencing, PostgreSQL SHA-256 request caching, and per-user + global daily quota guardrails.
 - **Grounded SSE Streaming Trip Advisor**:
   - Grounded strictly in the owner's saved itinerary & 7-category budget snapshot.
@@ -53,8 +53,8 @@ Every external integration below has an un-carded permanent free tier (or is key
 
 | Capability | Service / Library | Verified Free Tier Limits | Graceful Degradation / Fallback |
 | --- | --- | --- | --- |
-| **LLM Primary** | Google AI Studio (Gemini Free) | `5–15 RPM`, `500–1,500 RPD` (`gemini-3.8-flash` -> `gemini-3.5-flash-lite` on `404`/`429`) | Automatic model fallback then failover on HTTP `429`/5xx/timeout to Groq |
-| **LLM Failover 1** | Groq Free Tier | `~30 RPM`, `1,000 RPD`, `8K TPM`, `200K TPD` | Failover to OpenRouter `:free` |
+| **LLM Primary** | Google AI Studio (Gemini Free) | `5–15 RPM`, `500–1,500 RPD` (`gemini-3.5-flash-lite` -> `gemini-3.1-flash-lite` / `gemini-flash-lite-latest` on `404`/`429`) | Automatic model fallback + provider health cooldown then failover to Groq |
+| **LLM Failover 1** | Groq Free Tier | `~30 RPM`, `1,000 RPD`, `8K TPM`, `200K TPD` (`openai/gpt-oss-120b` -> `openai/gpt-oss-20b` / `qwen/qwen3.8-27b`) | Model fallback + failover to OpenRouter `:free` |
 | **LLM Failover 2** | OpenRouter `:free` | `20 RPM`, `50 RPD` (daily UTC reset, `:free` enforced) | Failover to Cloudflare Workers AI |
 | **LLM Failover 3** | Cloudflare Workers AI | `10,000 Neurons/day` | Built-in `TravelMate-RuleEngine-v2` (works with **0 API keys**) |
 | **Weather** | Open-Meteo Forecast & Archive | `600 req/min`, `10,000 req/day`, keyless (CC-BY 4.0) | 6h/7d Postgres TTL cache -> calm offline message |
@@ -150,12 +150,14 @@ See `.env.example` for copy-ready defaults:
 | `DATABASE_URL` | Yes | PostgreSQL connection string (Neon free tier or local Postgres) |
 | `SESSION_SECRET` | Prod Yes | >= 32-byte entropy for HMAC-SHA256 session tokens |
 | `APP_URL` | Yes | Canonical app URL (`http://localhost:3000` or Vercel URL) |
-| `GEMINI_API_KEY` | Optional | Google AI Studio free API key (`GEMINI_MODEL=gemini-3.8-flash`, `GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite`) |
-| `GROQ_API_KEY` | Optional | Groq free tier key (`GROQ_MODEL=llama-3.3-70b-versatile`) |
+| `GEMINI_API_KEY` | Optional | Google AI Studio free API key (`GEMINI_MODEL=gemini-3.5-flash-lite`, `GEMINI_FALLBACK_MODELS=gemini-3.1-flash-lite,gemini-flash-lite-latest`) |
+| `GROQ_API_KEY` | Optional | Groq free tier key (`GROQ_MODEL=openai/gpt-oss-120b`, `GROQ_FALLBACK_MODELS=openai/gpt-oss-20b,qwen/qwen3.8-27b`) |
 | `OPENROUTER_API_KEY` | Optional | OpenRouter key (`OPENROUTER_MODEL` enforces `:free` suffix) |
 | `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN` | Optional | Cloudflare Workers AI free 10k neurons/day allocation |
 | `AI_DAILY_GLOBAL_LIMIT` | Optional | Shared daily Postgres request cap (`120`) |
-| `AI_TIMEOUT_MS` | Optional | Per-provider request timeout in ms (`12000`) |
+| `AI_TIMEOUT_MS` | Optional | Per-provider request timeout in ms (`20000`, capped at `30000`) |
+| `AI_OVERALL_BUDGET_MS` | Optional | Total failover/pipeline budget in ms (`28000`, capped at `40000`) |
+| `AI_HEALTH_SECRET` | Optional | Secret header (`x-ai-health-secret`) for non-session `GET /api/health/ai` checks |
 | `EMAIL_PROVIDER` / `RESEND_API_KEY` | Optional | `"console"` by default; `"resend"` optional free tier |
 | `SEED_DEMO` | Optional | `"false"` in production; set `"true"` to explicitly allow seeding `demo.planner@travelmate.local` |
 
@@ -166,6 +168,7 @@ See `.env.example` for copy-ready defaults:
 | Method & Path | Auth / Gate | Purpose |
 | --- | --- | --- |
 | `GET /api/health` | Public | DB readiness + configured AI provider count |
+| `GET /api/health/ai` | Session or `x-ai-health-secret` | Rate-limited live AI quota ledger & provider model probe |
 | `POST /api/auth/{register,login,logout,forgot-password,reset-password}` | Public / Token | Argon2id account management & session cookies |
 | `GET / POST /api/trips` | Session + Owner | List trips; generate AI/fallback itinerary + telemetry |
 | `GET / PATCH / DELETE /api/trips/[tripId]` | Session + Owner | Read, update metadata, or delete a saved trip |
@@ -182,13 +185,13 @@ See `.env.example` for copy-ready defaults:
 
 All metrics below come directly from running the repo's real test suites and benchmark scripts (`scripts/measure-metrics.ts`) against local PostgreSQL:
 
-- **Automated Test Suite**: **62 / 62 tests passing**
-  - **59 Vitest tests across 13 suites**: AI validation/failover/rate-limiting (`7`), live Weather/Currency/Nominatim adapters (`5`), UI components (`11`), calendar `.ics`/PDF/dark mode (`5`), budget math (`7`), planner logic (`6`), validation & authz (`4`), Postgres integration flows (`14`).
+- **Automated Test Suite**: **68 / 68 tests passing**
+  - **65 Vitest tests across 14 suites**: AI validation/failover/reason codes/rate-limiting (`9`), AI `/api/health/ai` & Postgres quota ledger (`3`), live Weather/Currency/Nominatim adapters (`5`), UI components (`12`), calendar `.ics`/PDF/dark mode (`5`), budget math (`7`), planner logic (`6`), validation & authz (`4`), Postgres integration flows (`14`).
   - **3 Playwright Chromium E2E journeys**: Full registration -> destination recommender -> trip generation -> AI engine transparency badge -> weather/Leaflet map -> Recharts dark mode -> currency switcher -> `.ics` & PDF export -> public `/share/[token]` -> SSE mocked-Gemini streaming diff apply -> ownership checks -> cleanup.
 - **Vitest V8 Code Coverage** (covered workspace files in `src/`):
-  - **Lines**: **77.17%**
-  - **Statements**: **74.76%**
-  - **Functions**: **73.28%**
+  - **Lines**: **77.76%**
+  - **Statements**: **75.43%**
+  - **Functions**: **74.62%**
 - **Measured Latency & Fault-Injection (`npx tsx scripts/measure-metrics.ts`)**:
   - **Zero-Key End-to-End PostgreSQL Benchmark (`N = 5` trips)**: **125ms** average generation + transaction write latency (`61–290ms`), **100%** built-in fallback availability, **100%** budget-cap adherence.
   - **Fault-Injection Test (`N = 10`, Mocked HTTP Provider — NOT Live LLM Performance)**: Runs `runMultiStepAiTripPipeline` against mocked `fetch` responses injecting 6 valid outputs, 2 Zod schema faults, 1 over-budget Critic rejection, and 1 HTTP `429` exhaustion -> **60%** valid first pass, **90%** valid after Zod retry + Critic Re-Plan loop, **10%** safe fallback on simulated `429`, **30ms** average orchestration overhead.
