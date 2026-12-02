@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   CalendarDays,
@@ -10,27 +9,15 @@ import {
   MapPin,
   PlusCircle,
   Search,
-  Trash2,
   Users,
   Wallet,
 } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { DeleteTripButton } from "@/components/trips/delete-trip-button";
 import { formatCurrency, formatDateRange } from "@/lib/utils";
 
 export interface TripListItem {
@@ -50,10 +37,8 @@ export interface TripListItem {
 }
 
 export function MyTripsList({ initialTrips }: { initialTrips: TripListItem[] }) {
-  const router = useRouter();
   const [trips, setTrips] = useState(initialTrips);
   const [searchQuery, setSearchQuery] = useState("");
-  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const filteredTrips = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -65,23 +50,8 @@ export function MyTripsList({ initialTrips }: { initialTrips: TripListItem[] }) 
     );
   }, [trips, searchQuery]);
 
-  async function handleDelete(tripId: string) {
-    setDeletingId(tripId);
-    try {
-      const res = await fetch(`/api/trips/${tripId}`, { method: "DELETE" });
-      const json = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        toast.error(json.error ?? "Unable to delete trip.");
-        return;
-      }
-      setTrips((prev) => prev.filter((t) => t.id !== tripId));
-      toast.success("Trip deleted from your account.");
-      router.refresh();
-    } catch {
-      toast.error("Network error while deleting trip.");
-    } finally {
-      setDeletingId(null);
-    }
+  function handleTripDeleted(tripId: string) {
+    setTrips((prev) => prev.filter((t) => t.id !== tripId));
   }
 
   if (trips.length === 0) {
@@ -192,34 +162,11 @@ export function MyTripsList({ initialTrips }: { initialTrips: TripListItem[] }) 
                       </Link>
                     </Button>
 
-                    <AlertDialog>
-                      <AlertDialogTrigger asChild>
-                        <Button
-                          variant="outline"
-                          size="icon"
-                          aria-label={`Delete ${trip.title}`}
-                          disabled={deletingId === trip.id}
-                          className="text-muted-foreground hover:text-destructive"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </AlertDialogTrigger>
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>Delete saved trip?</AlertDialogTitle>
-                          <AlertDialogDescription>
-                            This will permanently delete <strong>{trip.title}</strong>, its
-                            day-by-day itinerary, notes, and budget overrides from your account.
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>Cancel</AlertDialogCancel>
-                          <AlertDialogAction onClick={() => handleDelete(trip.id)}>
-                            Delete Trip
-                          </AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
-                    </AlertDialog>
+                    <DeleteTripButton
+                      tripId={trip.id}
+                      tripTitle={trip.title}
+                      onDeleted={handleTripDeleted}
+                    />
                   </div>
                 </CardContent>
               </Card>

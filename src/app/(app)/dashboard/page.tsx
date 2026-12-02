@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
+import { DeleteTripButton } from "@/components/trips/delete-trip-button";
 import { formatCurrency, formatDateRange } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -216,12 +217,15 @@ export default async function DashboardPage() {
                       </div>
                     </div>
 
-                    <Button className="w-full" variant="outline" asChild>
-                      <Link href={`/trips/${trip.id}`}>
-                        Open Trip Workspace
-                        <ArrowRight className="h-4 w-4" />
-                      </Link>
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      <Button className="flex-1" variant="outline" asChild>
+                        <Link href={`/trips/${trip.id}`}>
+                          Open Trip Workspace
+                          <ArrowRight className="h-4 w-4" />
+                        </Link>
+                      </Button>
+                      <DeleteTripButton tripId={trip.id} tripTitle={trip.title} />
+                    </div>
                   </CardContent>
                 </Card>
               );

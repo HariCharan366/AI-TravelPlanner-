@@ -67,6 +67,7 @@ interface CreateTripDraft {
   interests: string[];
   additionalPreferences: string;
   recommendations: DestinationRecommendation[];
+  idempotencyKey?: string;
 }
 
 const STYLE_DETAILS: Record<TravelStyle, { label: string; description: string }> = {
@@ -161,11 +162,12 @@ export function CreateTripForm({
 
   const [loadingRecs, setLoadingRecs] = useState(false);
 
-  const [idempotencyKey] = useState(() =>
+  const [fallbackKey] = useState(() =>
     typeof crypto !== "undefined" && "randomUUID" in crypto
       ? crypto.randomUUID()
       : `trip-${Date.now()}`
   );
+  const idempotencyKey = formDraft.idempotencyKey || fallbackKey;
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const submitLockRef = useRef(false);
@@ -302,6 +304,11 @@ export function CreateTripForm({
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Please complete all required trip details.");
       return;
+    }
+
+    // Persist idempotencyKey alongside form draft so mid-submit reloads resend the same key
+    if (!formDraft.idempotencyKey) {
+      updateDraft({ idempotencyKey });
     }
 
     submitLockRef.current = true;

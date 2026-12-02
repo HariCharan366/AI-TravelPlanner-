@@ -1275,6 +1275,71 @@ export async function generateAndSaveTrip(params: {
   return runPromise;
 }
 
+async function findRecentMatchingTrip(
+  db: Pick<typeof prisma, "trip">,
+  params: {
+    userId: string;
+    input: CreateTripInput;
+    departureDate: Date;
+    returnDate: Date;
+    windowMs?: number;
+  }
+): Promise<string | null> {
+  const { userId, input, departureDate, returnDate, windowMs = 5 * 60 * 1000 } = params;
+  const recentCandidates = await db.trip.findMany({
+    where: {
+      userId,
+      departureDate,
+      returnDate,
+      travellersCount: input.travellersCount,
+      totalBudget: input.totalBudget,
+      currency: input.currency,
+      travelStyle: input.travelStyle,
+      createdAt: { gte: new Date(Date.now() - windowMs) },
+    },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      destinationName: true,
+      destinationPlaceId: true,
+      originName: true,
+      interests: true,
+      additionalPreferences: true,
+    },
+    take: 5,
+  });
+
+  const inputCity = (input.destinationName.split(",")[0] ?? input.destinationName)
+    .trim()
+    .toLowerCase();
+  const inputInterestsKey = [...input.interests].map((s) => s.toLowerCase()).sort().join(",");
+  const inputOriginKey = (input.originName ?? "").trim().toLowerCase();
+  const inputPrefsKey = (input.additionalPreferences ?? "").trim().toLowerCase();
+
+  const matchingRecent = recentCandidates.find((row) => {
+    const rowCity = (row.destinationName.split(",")[0] ?? row.destinationName)
+      .trim()
+      .toLowerCase();
+    const samePlaceId =
+      Boolean(input.destinationPlaceId) && row.destinationPlaceId === input.destinationPlaceId;
+    const sameDestination =
+      row.destinationName.trim().toLowerCase() === input.destinationName.trim().toLowerCase() ||
+      rowCity === inputCity ||
+      samePlaceId;
+    const rowInterestsKey = [...row.interests].map((s) => s.toLowerCase()).sort().join(",");
+    const rowOriginKey = (row.originName ?? "").trim().toLowerCase();
+    const rowPrefsKey = (row.additionalPreferences ?? "").trim().toLowerCase();
+    return (
+      sameDestination &&
+      rowInterestsKey === inputInterestsKey &&
+      rowOriginKey === inputOriginKey &&
+      rowPrefsKey === inputPrefsKey
+    );
+  });
+
+  return matchingRecent?.id ?? null;
+}
+
 async function generateAndSaveTripInternal(params: {
   userId: string;
   input: CreateTripInput;
@@ -1302,56 +1367,15 @@ async function generateAndSaveTripInternal(params: {
   const durationDays = calculateDurationDays(departureDate, returnDate);
   const tripDates = buildTripDateList(departureDate, durationDays);
 
-  // Prevent accidental double-submits (back button, slow redirect, double trigger) within 2 minutes
-  const recentCandidates = await prisma.trip.findMany({
-    where: {
-      userId,
-      departureDate,
-      returnDate,
-      travellersCount: input.travellersCount,
-      totalBudget: input.totalBudget,
-      currency: input.currency,
-      travelStyle: input.travelStyle,
-      createdAt: { gte: new Date(Date.now() - 120_000) },
-    },
-    orderBy: { createdAt: "desc" },
-    select: {
-      id: true,
-      destinationName: true,
-      destinationPlaceId: true,
-      originName: true,
-      interests: true,
-      additionalPreferences: true,
-    },
-    take: 5,
+  // Prevent accidental double-submits (back button, slow redirect, double trigger) within 5 minutes
+  const recentMatchId = await findRecentMatchingTrip(prisma, {
+    userId,
+    input,
+    departureDate,
+    returnDate,
   });
-
-  const inputCity = (input.destinationName.split(",")[0] ?? input.destinationName).trim().toLowerCase();
-  const inputInterestsKey = [...input.interests].map((s) => s.toLowerCase()).sort().join(",");
-  const inputOriginKey = (input.originName ?? "").trim().toLowerCase();
-  const inputPrefsKey = (input.additionalPreferences ?? "").trim().toLowerCase();
-
-  const matchingRecent = recentCandidates.find((row) => {
-    const rowCity = (row.destinationName.split(",")[0] ?? row.destinationName).trim().toLowerCase();
-    const samePlaceId =
-      Boolean(input.destinationPlaceId) && row.destinationPlaceId === input.destinationPlaceId;
-    const sameDestination =
-      row.destinationName.trim().toLowerCase() === input.destinationName.trim().toLowerCase() ||
-      rowCity === inputCity ||
-      samePlaceId;
-    const rowInterestsKey = [...row.interests].map((s) => s.toLowerCase()).sort().join(",");
-    const rowOriginKey = (row.originName ?? "").trim().toLowerCase();
-    const rowPrefsKey = (row.additionalPreferences ?? "").trim().toLowerCase();
-    return (
-      sameDestination &&
-      rowInterestsKey === inputInterestsKey &&
-      rowOriginKey === inputOriginKey &&
-      rowPrefsKey === inputPrefsKey
-    );
-  });
-
-  if (matchingRecent) {
-    return { tripId: matchingRecent.id, warnings: [], deduplicated: true };
+  if (recentMatchId) {
+    return { tripId: recentMatchId, warnings: [], deduplicated: true };
   }
 
   const userPreferences = await prisma.userPreference.findUnique({
@@ -1697,8 +1721,36 @@ async function generateAndSaveTripInternal(params: {
       }${input.interests[0] ?? "Travel"} Plan`;
 
   try {
-    const created = await prisma.$transaction(async (tx) => {
-      return tx.trip.create({
+    const txResult = await prisma.$transaction(async (tx) => {
+      // Per-user transaction advisory lock serializes concurrent Vercel lambdas before insert
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+
+      if (input.idempotencyKey) {
+        const existingByKey = await tx.trip.findUnique({
+          where: {
+            userId_idempotencyKey: {
+              userId,
+              idempotencyKey: input.idempotencyKey,
+            },
+          },
+          select: { id: true },
+        });
+        if (existingByKey) {
+          return { id: existingByKey.id, deduplicated: true };
+        }
+      }
+
+      const concurrentDupId = await findRecentMatchingTrip(tx, {
+        userId,
+        input,
+        departureDate,
+        returnDate,
+      });
+      if (concurrentDupId) {
+        return { id: concurrentDupId, deduplicated: true };
+      }
+
+      const inserted = await tx.trip.create({
         data: {
           userId,
           idempotencyKey: input.idempotencyKey || null,
@@ -1787,12 +1839,13 @@ async function generateAndSaveTripInternal(params: {
         },
         select: { id: true },
       });
+      return { id: inserted.id, deduplicated: false };
     });
 
     return {
-      tripId: created.id,
-      warnings,
-      deduplicated: false,
+      tripId: txResult.id,
+      warnings: txResult.deduplicated ? [] : warnings,
+      deduplicated: txResult.deduplicated,
     };
   } catch (err) {
     const prismaCode =

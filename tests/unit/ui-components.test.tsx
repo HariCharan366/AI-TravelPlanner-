@@ -334,13 +334,24 @@ describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel",
 
   it("locks CreateTripForm submission synchronously on double-click and stays disabled during redirect", async () => {
     let resolveFetch!: (value: Response) => void;
-    const postSpy = vi.fn().mockImplementation(
-      () =>
-        new Promise<Response>((resolve) => {
+    let tripCreateCalls = 0;
+    const fetchSpy = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/destinations/search")) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ destinations: [] }),
+        } as Response);
+      }
+      if (url === "/api/trips") {
+        tripCreateCalls += 1;
+        return new Promise<Response>((resolve) => {
           resolveFetch = resolve;
-        })
-    );
-    vi.stubGlobal("fetch", postSpy);
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({}) } as Response);
+    });
+    vi.stubGlobal("fetch", fetchSpy);
 
     try {
       render(
@@ -365,7 +376,7 @@ describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel",
       fireEvent.submit(form);
       fireEvent.submit(form);
 
-      expect(postSpy).toHaveBeenCalledTimes(1);
+      expect(tripCreateCalls).toBe(1);
 
       resolveFetch({
         ok: true,
@@ -377,7 +388,7 @@ describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel",
       });
       // Button stays locked while router navigates so a late click cannot create a duplicate trip
       fireEvent.submit(form);
-      expect(postSpy).toHaveBeenCalledTimes(1);
+      expect(tripCreateCalls).toBe(1);
     } finally {
       vi.unstubAllGlobals();
     }
