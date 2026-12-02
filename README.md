@@ -125,10 +125,11 @@ npx tsx prisma/seed.ts
 npm run dev
 ```
 
-Open `http://localhost:3000`. Wait—want to explore populated trips right away? Sign in with the seeded demo account from `prisma/seed.ts`:
+Open `http://localhost:3000`. In development (`NODE_ENV !== "production"`), or when explicitly enabled with `SEED_DEMO=true`, `prisma/seed.ts` seeds a sample account and three starter trips:
 - **Email**: `demo.planner@travelmate.local`
 - **Password**: `DemoPlanner!2026`
-- Also includes a live public shared demo itinerary at `/share/demo-guntur-share-preview`.
+- Also includes a local public shared demo itinerary at `/share/demo-guntur-share-preview`.
+- In production (`NODE_ENV=production`), `prisma/seed.ts` skips seeding `demo.planner@travelmate.local` unless `SEED_DEMO=true` is explicitly set.
 
 ### 2. Local Container Stack (Docker Compose)
 
@@ -156,6 +157,7 @@ See `.env.example` for copy-ready defaults:
 | `AI_DAILY_GLOBAL_LIMIT` | Optional | Shared daily Postgres request cap (`120`) |
 | `AI_TIMEOUT_MS` | Optional | Per-provider request timeout in ms (`12000`) |
 | `EMAIL_PROVIDER` / `RESEND_API_KEY` | Optional | `"console"` by default; `"resend"` optional free tier |
+| `SEED_DEMO` | Optional | `"false"` in production; set `"true"` to explicitly allow seeding `demo.planner@travelmate.local` |
 
 ---
 
@@ -178,18 +180,29 @@ See `.env.example` for copy-ready defaults:
 
 ## Measured Verification & Benchmark Results
 
-All metrics below come directly from running the repo's real test suites and benchmark script (`scripts/measure-metrics.ts`) against local PostgreSQL 16/17:
+All metrics below come directly from running the repo's real test suites and benchmark scripts (`scripts/measure-metrics.ts`) against local PostgreSQL:
 
-- **Automated Test Suite**: **55 / 55 tests passing**
-  - **52 Vitest tests across 13 suites**: AI validation/failover/rate-limiting (`7`), live Weather/Currency/Nominatim adapters (`4`), UI components (`7`), calendar `.ics` & theme (`3`), budget math (`7`), planner logic (`6`), validation & authz (`4`), Postgres integration flows (`14`).
-  - **3 Playwright Chromium E2E journeys**: Full registration -> destination recommender -> trip generation -> weather/Leaflet map -> Recharts dark mode -> currency switcher -> `.ics` & PDF export -> public `/share/[token]` -> SSE mocked-Gemini streaming diff apply -> ownership checks -> cleanup.
-- **Vitest V8 Code Coverage** (`src/lib/**` and `src/app/api/**`):
-  - **Lines**: **70.06%** (`1,706 / 2,435`)
-  - **Statements**: **67.71%** (`1,768 / 2,611`)
-  - **Functions**: **67.63%** (`234 / 346`)
-- **Measured Latency & Evaluation (`npx tsx scripts/measure-metrics.ts`)**:
-  - **Zero-Key End-to-End PostgreSQL Benchmark (`N = 5` trips)**: **78ms** average generation + transaction write latency (`51–137ms`), **100%** fallback availability, **100%** budget-cap adherence.
-  - **Controlled Fault-Injected AI Pipeline Eval (`N = 10` simulated runs: 6 clean, 2 schema-faulty, 1 over-budget, 1 HTTP 429)**: **60%** valid on first try -> recovered to **90%** via Zod schema retry + Critic re-plan loop; **10%** safe rule-engine fallback on simulated `429` exhaustion; **26ms** average orchestration overhead (excluding upstream network RTT). *(Live external cloud LLM latency and first-pass accuracy depend on connected API keys at runtime.)*
+- **Automated Test Suite**: **62 / 62 tests passing**
+  - **59 Vitest tests across 13 suites**: AI validation/failover/rate-limiting (`7`), live Weather/Currency/Nominatim adapters (`5`), UI components (`11`), calendar `.ics`/PDF/dark mode (`5`), budget math (`7`), planner logic (`6`), validation & authz (`4`), Postgres integration flows (`14`).
+  - **3 Playwright Chromium E2E journeys**: Full registration -> destination recommender -> trip generation -> AI engine transparency badge -> weather/Leaflet map -> Recharts dark mode -> currency switcher -> `.ics` & PDF export -> public `/share/[token]` -> SSE mocked-Gemini streaming diff apply -> ownership checks -> cleanup.
+- **Vitest V8 Code Coverage** (`src/lib/**`, `src/app/api/**`, `src/proxy.ts`):
+  - **Lines**: **75.77%**
+  - **Statements**: **73.34%**
+  - **Functions**: **72.12%**
+- **Measured Latency & Fault-Injection (`npx tsx scripts/measure-metrics.ts`)**:
+  - **Zero-Key End-to-End PostgreSQL Benchmark (`N = 5` trips)**: **125ms** average generation + transaction write latency (`61–290ms`), **100%** built-in fallback availability, **100%** budget-cap adherence.
+  - **Fault-Injection Test (`N = 10`, Mocked HTTP Provider — NOT Live LLM Performance)**: Runs `runMultiStepAiTripPipeline` against mocked `fetch` responses injecting 6 valid outputs, 2 Zod schema faults, 1 over-budget Critic rejection, and 1 HTTP `429` exhaustion -> **60%** valid first pass, **90%** valid after Zod retry + Critic Re-Plan loop, **10%** safe fallback on simulated `429`, **30ms** average orchestration overhead.
+  - **Live Multi-Provider AI Benchmark (`npm run metrics:live`)**: Pending live `.env` API key(s) (`GEMINI_API_KEY`, `GROQ_API_KEY`, etc.) to record real 20-request validity, p95 latency, provider mix, and fallback rates into [`docs/metrics-live.json`](docs/metrics-live.json).
+
+---
+
+## Known Limitations
+
+1. **Small Free LLM Quotas**: Free tiers on Google AI Studio, Groq, OpenRouter (`:free`), and Cloudflare Workers AI enforce strict RPM/RPD caps (paired with TravelMate AI's shared Postgres `AI_DAILY_GLOBAL_LIMIT`); heavy concurrent usage automatically fails over across providers or falls back to the built-in deterministic planner.
+2. **Limited Curated Destination Catalog**: Rich pre-verified attraction, neighborhood lodge zone, and local fare guides cover a finite curated catalog; destinations outside that list rely on live OpenStreetMap Nominatim/Overpass queries and AI synthesis.
+3. **Nominatim 1 req/sec Usage Policy**: Outbound OpenStreetMap Nominatim lookups are strictly serialized through an in-process `1.1s` queue with PostgreSQL TTL caching, which adds ~1 second latency for uncached global destinations under concurrent requests.
+4. **Free Database Cold Starts**: Serverless PostgreSQL free tiers (such as Neon Free) automatically suspend idle compute after inactivity, causing brief wake latency on the first cold request.
+5. **Estimated (Not Live) Pricing**: All 7-category expense totals, daily breakdowns, hotel bands, and activity entry allowances are planning estimates—not live airline, rail, hotel, or ticket inventory quotes. Verify live prices and opening hours before booking.
 
 ---
 

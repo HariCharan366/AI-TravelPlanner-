@@ -4,9 +4,20 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 
+/**
+ * Seeds optional development sample data (`demo.planner@travelmate.local` + 3 demo trips).
+ * Gated strictly so demo credentials ONLY seed when `NODE_ENV !== "production"` or
+ * `SEED_DEMO=true` is explicitly set.
+ */
 async function main() {
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("Refusing to run development seed script in production.");
+  const isProduction = process.env.NODE_ENV === "production";
+  const explicitDemoSeed = process.env.SEED_DEMO === "true";
+
+  if (isProduction && !explicitDemoSeed) {
+    console.log(
+      'Skipping demo account seed (demo.planner@travelmate.local): set NODE_ENV !== "production" or SEED_DEMO=true to seed demo data.'
+    );
+    return;
   }
 
   const connectionString = process.env.DATABASE_URL;
