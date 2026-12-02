@@ -1,6 +1,7 @@
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarDays, Compass, ExternalLink, MapPin, ShieldCheck, Users } from "lucide-react";
+import { CalendarDays, ExternalLink, MapPin, ShieldCheck, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -94,8 +95,16 @@ export default async function PublicSharedTripPage({
     <div className="min-h-screen bg-background">
       <header className="border-b border-border bg-card">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-2 font-semibold text-foreground">
-            <Compass className="h-5 w-5 text-primary" />
+          <div className="flex items-center gap-2.5 font-semibold text-foreground">
+            <span className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full ring-1 ring-amber-500/50">
+              <Image
+                src="/images/Logo.png"
+                alt="TravelMate AI Logo"
+                fill
+                sizes="32px"
+                className="object-cover object-center"
+              />
+            </span>
             <span>TravelMate AI · Shared Read-Only Itinerary</span>
           </div>
           <Button size="sm" asChild>

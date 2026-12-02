@@ -352,7 +352,7 @@ export function CreateTripForm({
       {error ? (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900"
+          className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
         >
           <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
           <span>{error}</span>
@@ -702,7 +702,7 @@ export function CreateTripForm({
                         ))}
                       </ul>
                       {rec.budgetTip ? (
-                        <p className="text-[11px] font-medium text-amber-800">{rec.budgetTip}</p>
+                        <p className="text-[11px] font-medium text-amber-800 dark:text-amber-300">{rec.budgetTip}</p>
                       ) : null}
                     </div>
 

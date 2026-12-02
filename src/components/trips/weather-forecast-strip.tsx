@@ -87,7 +87,7 @@ export function WeatherForecastStrip({
                   </span>
                   <span className="text-muted-foreground">{day.conditionLabel}</span>
                   {day.precipitationMm > 0 ? (
-                    <span className="inline-flex items-center gap-0.5 text-blue-700">
+                    <span className="inline-flex items-center gap-0.5 text-blue-700 dark:text-blue-300">
                       <Umbrella className="h-3 w-3" />
                       {day.precipitationMm}mm
                     </span>

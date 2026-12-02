@@ -1,12 +1,18 @@
+import Image from "next/image";
 import Link from "next/link";
-import { Compass } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export default function NotFound() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-background px-6 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-        <Compass className="h-6 w-6" />
+      <div className="relative h-14 w-14 overflow-hidden rounded-full ring-1 ring-amber-500/50 shadow-sm">
+        <Image
+          src="/images/Logo.png"
+          alt="TravelMate AI Logo"
+          fill
+          sizes="56px"
+          className="object-cover object-center"
+        />
       </div>
       <h1 className="mt-4 text-2xl font-bold tracking-tight text-foreground">
         Page or trip not found

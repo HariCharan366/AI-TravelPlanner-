@@ -49,7 +49,7 @@ export function StayAndFoodGuideCard({
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-semibold text-foreground">{zone.zoneName}</p>
-                <span className="font-medium text-emerald-700">{zone.priceRangeLabel}</span>
+                <span className="font-medium text-emerald-700 dark:text-emerald-300">{zone.priceRangeLabel}</span>
               </div>
               <p className="text-muted-foreground">{zone.livingQualityNote}</p>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">

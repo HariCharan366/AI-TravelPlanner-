@@ -95,7 +95,7 @@ export function TripNavigationPanel({
             <Compass className="h-4 w-4 text-primary" />
             {destinationName}
           </p>
-          <span className="text-[11px] font-medium text-emerald-700">Free Maps Links</span>
+          <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">Free Maps Links</span>
         </div>
 
         <div className="flex flex-wrap gap-2">

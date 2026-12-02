@@ -44,13 +44,18 @@ test.describe("TravelMate AI — Completely Free End-to-End User Journey", () =>
   test("registers, logs in, recommends destinations, generates trip, uses Google Maps links, edits 7-category budget, exports PDF, shares, enforces ownership, and deletes trip", async ({
     page,
   }) => {
-    // 1. Landing Page & Desktop/Tablet/Mobile Web Responsiveness
+    // 1. Landing Page, Custom Brand Logo & Desktop/Tablet/Mobile Web Responsiveness
     await page.goto("/");
     await expect(
       page.getByRole("heading", {
         name: /Plan realistic trips with free smart recommendations/i,
       })
     ).toBeVisible();
+    const logoImg = page.getByRole("img", { name: "TravelMate AI Logo" }).first();
+    await expect(logoImg).toBeVisible();
+    await expect
+      .poll(() => logoImg.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
+      .toBe(true);
 
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: /Skip to main content/i })).toBeFocused();

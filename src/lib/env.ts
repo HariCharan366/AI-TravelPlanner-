@@ -31,9 +31,15 @@ export function getServerEnv(): ServerEnv {
   if (cachedEnv && process.env.NODE_ENV === "production") {
     return cachedEnv;
   }
+  const vercelFallbackUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : "http://localhost:3000";
+
   const parsed = serverEnvSchema.safeParse({
     NODE_ENV: process.env.NODE_ENV,
-    APP_URL: process.env.APP_URL || "http://localhost:3000",
+    APP_URL: process.env.APP_URL || vercelFallbackUrl,
     DATABASE_URL: process.env.DATABASE_URL || undefined,
     SESSION_SECRET: process.env.SESSION_SECRET || undefined,
     EMAIL_PROVIDER: process.env.EMAIL_PROVIDER || "console",

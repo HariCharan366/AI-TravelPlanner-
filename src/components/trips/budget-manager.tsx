@@ -128,7 +128,7 @@ export function BudgetManager({
           setFxData(json.fx);
         }
       })
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => {
         if (inFlightFxBaseRef.current === baseCurrency) {
           inFlightFxBaseRef.current = null;
@@ -195,8 +195,8 @@ export function BudgetManager({
 
   const activeFxRate =
     displayCurrency !== livePreview.currency &&
-    fxData?.base === livePreview.currency &&
-    typeof fxData.rates[displayCurrency] === "number"
+      fxData?.base === livePreview.currency &&
+      typeof fxData.rates[displayCurrency] === "number"
       ? fxData.rates[displayCurrency]
       : null;
 
@@ -296,7 +296,9 @@ export function BudgetManager({
             <CardTitle
               className={cn(
                 "text-2xl",
-                livePreview.isOverBudget ? "text-amber-700" : "text-emerald-700"
+                livePreview.isOverBudget
+                  ? "text-amber-700 dark:text-amber-300"
+                  : "text-emerald-700 dark:text-emerald-300"
               )}
             >
               {livePreview.isOverBudget
@@ -397,7 +399,7 @@ export function BudgetManager({
                 <TrainFront className="h-3.5 w-3.5 text-primary" />
                 {expectedTravelPlan.trainEstimate.label}
               </p>
-              <p className="font-medium text-emerald-700">
+              <p className="font-medium text-emerald-700 dark:text-emerald-300">
                 {expectedTravelPlan.trainEstimate.rangeLabel}
               </p>
               <p className="text-[11px] text-muted-foreground">
@@ -410,7 +412,7 @@ export function BudgetManager({
                 <Bus className="h-3.5 w-3.5 text-primary" />
                 {expectedTravelPlan.busEstimate.label}
               </p>
-              <p className="font-medium text-emerald-700">
+              <p className="font-medium text-emerald-700 dark:text-emerald-300">
                 {expectedTravelPlan.busEstimate.rangeLabel}
               </p>
               <p className="text-[11px] text-muted-foreground">

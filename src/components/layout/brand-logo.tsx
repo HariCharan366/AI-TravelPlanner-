@@ -1,5 +1,5 @@
+import Image from "next/image";
 import Link from "next/link";
-import { Compass } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function BrandLogo({
@@ -17,8 +17,15 @@ export function BrandLogo({
         className
       )}
     >
-      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
-        <Compass className="h-5 w-5" aria-hidden="true" />
+      <span className="relative h-9 w-9 shrink-0 overflow-hidden rounded-full ring-1 ring-amber-500/50 shadow-xs">
+        <Image
+          src="/images/Logo.png"
+          alt="TravelMate AI Logo"
+          fill
+          sizes="36px"
+          priority
+          className="object-cover object-center"
+        />
       </span>
       <span className="flex flex-col leading-none">
         <span className="text-base font-bold tracking-tight text-foreground">TravelMate AI</span>

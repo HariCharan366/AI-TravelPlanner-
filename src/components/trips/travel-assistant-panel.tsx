@@ -347,8 +347,8 @@ export function TravelAssistantPanel({
                           <span className="line-through text-muted-foreground">
                             {op.previousTitle} ({op.previousCost})
                           </span>
-                          <ArrowRight className="h-3 w-3 text-emerald-700" />
-                          <span className="text-emerald-800">
+                          <ArrowRight className="h-3 w-3 text-emerald-700 dark:text-emerald-400" />
+                          <span className="text-emerald-800 dark:text-emerald-300">
                             {op.newTitle} ({op.newEstimatedCost})
                           </span>
                         </div>
@@ -356,7 +356,7 @@ export function TravelAssistantPanel({
                       </div>
                     ) : op.op === "ADD_ACTIVITY" ? (
                       <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5 font-medium text-emerald-800">
+                        <div className="flex flex-wrap items-center gap-1.5 font-medium text-emerald-800 dark:text-emerald-300">
                           <Badge variant="secondary" className="text-[10px]">
                             + Day {op.dayNumber} · {op.startTime}–{op.endTime}
                           </Badge>
@@ -372,8 +372,8 @@ export function TravelAssistantPanel({
                         <span className="line-through text-muted-foreground">
                           {op.previousAmount}
                         </span>
-                        <ArrowRight className="h-3 w-3 text-emerald-700" />
-                        <span className="text-emerald-800">{op.newEstimatedAmount}</span>
+                        <ArrowRight className="h-3 w-3 text-emerald-700 dark:text-emerald-400" />
+                        <span className="text-emerald-800 dark:text-emerald-300">{op.newEstimatedAmount}</span>
                         <span className="text-muted-foreground">({op.newNotes})</span>
                       </div>
                     )}

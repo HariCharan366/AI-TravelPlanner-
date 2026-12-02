@@ -6,6 +6,7 @@ import { TripNavigationPanel } from "@/components/trips/trip-navigation-panel";
 import { StayAndFoodGuideCard } from "@/components/trips/stay-and-food-guide-card";
 import { DestinationSelectorInput } from "@/components/trips/destination-selector-input";
 import { WeatherForecastStrip } from "@/components/trips/weather-forecast-strip";
+import { BrandLogo } from "@/components/layout/brand-logo";
 import { calculateBudgetSummary } from "@/lib/budget/calculator";
 import { calculateExpectedTravelPlan } from "@/lib/planner/transit-and-costs";
 
@@ -414,5 +415,12 @@ describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel",
     expect(screen.getAllByText(/3 days/i).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByRole("button", { name: /^Moderate/i })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: /^Culture$/i })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("renders BrandLogo with the custom Logo.png emblem", () => {
+    render(<BrandLogo />);
+    const img = screen.getByAltText("TravelMate AI Logo");
+    expect(img).toBeInTheDocument();
+    expect(decodeURIComponent(img.getAttribute("src") ?? "")).toContain("/images/Logo.png");
   });
 });

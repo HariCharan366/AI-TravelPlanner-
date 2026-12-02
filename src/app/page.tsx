@@ -142,7 +142,7 @@ export default async function HomePage() {
             </div>
 
             <div className="lg:col-span-6">
-              <div className="overflow-hidden rounded-2xl border border-border bg-slate-100 shadow-lg">
+              <div className="overflow-hidden rounded-2xl border border-border bg-slate-100 dark:bg-slate-900 shadow-lg">
                 <div className="relative aspect-[16/10] w-full">
                   <Image
                     src="/images/hero-destination.jpg"

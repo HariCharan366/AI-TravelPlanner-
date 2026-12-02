@@ -22,7 +22,7 @@ export function ErrorState({
     <div
       role="alert"
       className={cn(
-        "flex flex-col items-start gap-3 rounded-xl border border-red-200 bg-red-50/70 p-5 text-red-900",
+        "flex flex-col items-start gap-3 rounded-xl border border-red-200 bg-red-50/70 p-5 text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200",
         className
       )}
     >
@@ -30,7 +30,7 @@ export function ErrorState({
         <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" />
         <h3 className="text-sm font-semibold">{title}</h3>
       </div>
-      <p className="text-sm text-red-800">{message}</p>
+      <p className="text-sm text-red-800 dark:text-red-300">{message}</p>
       {onRetry ? (
         <Button type="button" variant="outline" size="sm" onClick={onRetry}>
           {retryLabel}

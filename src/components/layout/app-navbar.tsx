@@ -122,7 +122,7 @@ export function AppNavbar({
               <div className="px-2.5 py-2">
                 <p className="truncate text-sm font-semibold text-foreground">{user.name}</p>
                 <p className="truncate text-xs text-muted-foreground">{user.email}</p>
-                <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
+                <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
                   <UserCheck className="h-3 w-3" />
                   Signed In
                 </p>

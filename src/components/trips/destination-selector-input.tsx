@@ -149,7 +149,7 @@ export function DestinationSelectorInput({
           {required ? <span className="ml-1 text-destructive">*</span> : null}
         </Label>
         {isCuratedSelected ? (
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
             <CheckCircle2 className="h-3.5 w-3.5" />
             Curated guide matched
           </span>
@@ -252,7 +252,7 @@ export function DestinationSelectorInput({
                       <span className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-medium text-foreground">{item.fullName}</span>
                         {isCurated ? (
-                          <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
+                          <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                             Curated Guide
                           </span>
                         ) : null}
