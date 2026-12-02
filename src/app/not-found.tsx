@@ -5,13 +5,14 @@ import { Button } from "@/components/ui/button";
 export default function NotFound() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-background px-6 text-center">
-      <div className="relative h-14 w-14 overflow-hidden rounded-full ring-1 ring-amber-500/50 shadow-sm">
+      <div className="relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-[#0d1e38] shadow-sm">
         <Image
-          src="/images/Logo.png"
+          src="/images/logo-mark.png"
           alt="TravelMate AI Logo"
-          fill
-          sizes="56px"
-          className="object-cover object-center"
+          width={96}
+          height={96}
+          sizes="96px"
+          className="h-full w-full object-cover object-center"
         />
       </div>
       <h1 className="mt-4 text-2xl font-bold tracking-tight text-foreground">

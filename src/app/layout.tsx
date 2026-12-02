@@ -24,8 +24,8 @@ export const metadata: Metadata = {
   description:
     "Plan realistic, day-by-day travel itineraries for free using curated destination guides, a 7-category budget calculator, standard Google Maps links, and instant PDF exports.",
   icons: {
-    icon: "/images/Logo.png",
-    apple: "/images/Logo.png",
+    icon: "/images/logo-mark.png",
+    apple: "/images/logo-mark.png",
   },
 };
 

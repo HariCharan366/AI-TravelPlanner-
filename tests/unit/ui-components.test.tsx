@@ -417,10 +417,10 @@ describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel",
     expect(screen.getByRole("button", { name: /^Culture$/i })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("renders BrandLogo with the custom Logo.png emblem", () => {
+  it("renders BrandLogo with the centered crisp logo-mark.png emblem", () => {
     render(<BrandLogo />);
     const img = screen.getByAltText("TravelMate AI Logo");
     expect(img).toBeInTheDocument();
-    expect(decodeURIComponent(img.getAttribute("src") ?? "")).toContain("/images/Logo.png");
+    expect(decodeURIComponent(img.getAttribute("src") ?? "")).toContain("/images/logo-mark.png");
   });
 });

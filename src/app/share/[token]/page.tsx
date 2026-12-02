@@ -96,13 +96,14 @@ export default async function PublicSharedTripPage({
       <header className="border-b border-border bg-card">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-2.5 font-semibold text-foreground">
-            <span className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full ring-1 ring-amber-500/50">
+            <span className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#0d1e38] shadow-xs">
               <Image
-                src="/images/Logo.png"
+                src="/images/logo-mark.png"
                 alt="TravelMate AI Logo"
-                fill
-                sizes="32px"
-                className="object-cover object-center"
+                width={72}
+                height={72}
+                sizes="72px"
+                className="h-full w-full object-cover object-center"
               />
             </span>
             <span>TravelMate AI · Shared Read-Only Itinerary</span>
