@@ -9,6 +9,11 @@ import {
 } from "@/lib/ai/providers/adapters";
 import { reserveGlobalAiQuota } from "@/lib/ai/quota-cache";
 import {
+  describeAiReasonCode,
+  type AiFailureReasonCode,
+} from "@/lib/ai/reason-codes";
+import { getServerEnv } from "@/lib/env";
+import {
   AI_SAFETY_SYSTEM_RULES,
   sanitizeUserTextForPrompt,
   stripEmailsAndSecrets,
@@ -25,6 +30,8 @@ export interface TripAdvisorResult {
   providerUsed: string;
   modelUsed: string;
   fallbackUsed: boolean;
+  reasonCode: AiFailureReasonCode | null;
+  fallbackReason: string | null;
   proposal: AiAdvisorProposalPayload | null;
   verifiedFactsReferenced: string[];
   estimatesOrSuggestions: string[];
@@ -317,10 +324,20 @@ export async function runGroundedAdvisor(params: {
 
   const mutationRequested = isMutationIntent(questionLower);
   const providers = getConfiguredAiProviders();
+  const deadlineAt = Date.now() + getServerEnv().AI_OVERALL_BUDGET_MS;
+  let failureReasonCode: AiFailureReasonCode = "missing_key";
+  let failureDetail = "";
 
   if (providers.length > 0) {
-    const quota = await reserveGlobalAiQuota(1000);
-    if (quota.allowed) {
+    const quota = await reserveGlobalAiQuota(
+      1000,
+      `advisor:${params.tripId}:${params.userId}:${cleanQuestion.slice(0, 48)}`
+    );
+    if (!quota.allowed) {
+      failureReasonCode =
+        quota.reasonCode === "quota_db_error" ? "quota_db_error" : "daily_limit_reached";
+      failureDetail = quota.errorDetail ?? "";
+    } else {
       if (mutationRequested) {
         const aiRes = await generateJsonWithFailover({
           systemPrompt: `${AI_SAFETY_SYSTEM_RULES} You are TravelMate's grounded AI Trip Advisor. Answer using ONLY facts in the provided TRIP_SNAPSHOT. Because the user wants to modify the itinerary or costs, return valid JSON matching { answer: string, proposal: { summary, estimatedBudgetDelta, operations: [...] } | null }. Use ONLY exact dayId and activityId strings from TRIP_SNAPSHOT.`,
@@ -331,7 +348,8 @@ export async function runGroundedAdvisor(params: {
             )}`
           ),
           schema: aiAdvisorStructuredReplySchema,
-          maxTokens: 1200,
+          maxTokens: 2048,
+          deadlineAt,
         });
 
         if (aiRes.ok) {
@@ -346,6 +364,8 @@ export async function runGroundedAdvisor(params: {
             providerUsed: aiRes.providerUsed,
             modelUsed: aiRes.modelUsed,
             fallbackUsed: false,
+            reasonCode: null,
+            fallbackReason: null,
             proposal: validProposal,
             verifiedFactsReferenced,
             estimatesOrSuggestions: validProposal
@@ -354,6 +374,8 @@ export async function runGroundedAdvisor(params: {
             uncertainties,
           };
         }
+        failureReasonCode = aiRes.reasonCode;
+        failureDetail = aiRes.attemptsSummary;
       } else {
         const streamRes = await streamTextWithFailover({
           systemPrompt: `${AI_SAFETY_SYSTEM_RULES} You are TravelMate's grounded AI Trip Advisor. Answer concisely (3-6 sentences) citing ONLY exact places, days, and budget numbers from TRIP_SNAPSHOT. Clearly state when live conditions must be verified externally.`,
@@ -364,6 +386,8 @@ export async function runGroundedAdvisor(params: {
             )}`
           ),
           onDelta: (chunk) => params.onDelta?.(chunk),
+          maxTokens: 2048,
+          deadlineAt,
         });
 
         if (streamRes.ok) {
@@ -372,12 +396,16 @@ export async function runGroundedAdvisor(params: {
             providerUsed: streamRes.providerUsed,
             modelUsed: streamRes.modelUsed,
             fallbackUsed: false,
+            reasonCode: null,
+            fallbackReason: null,
             proposal: null,
             verifiedFactsReferenced,
             estimatesOrSuggestions: [],
             uncertainties,
           };
         }
+        failureReasonCode = streamRes.reasonCode;
+        failureDetail = streamRes.attemptsSummary;
       }
     }
   }
@@ -416,11 +444,17 @@ export async function runGroundedAdvisor(params: {
     }
   }
 
+  const fallbackReason = failureDetail
+    ? `${describeAiReasonCode(failureReasonCode)} [${failureDetail}]`
+    : describeAiReasonCode(failureReasonCode);
+
   return {
     answer,
     providerUsed: "rule-based",
     modelUsed: "TravelMate-GroundedFallback-v1",
     fallbackUsed: true,
+    reasonCode: failureReasonCode,
+    fallbackReason,
     proposal,
     verifiedFactsReferenced,
     estimatesOrSuggestions: proposal ? [proposal.summary] : [],

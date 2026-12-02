@@ -3,6 +3,7 @@ import { validateAndCritiqueItinerary } from "@/lib/ai/critic";
 import {
   generateJsonWithFailover,
   getConfiguredAiProviders,
+  type ProviderAttemptLog,
 } from "@/lib/ai/providers/adapters";
 import {
   computeAiGenerationCacheKey,
@@ -10,6 +11,10 @@ import {
   reserveGlobalAiQuota,
   saveCachedAiGeneration,
 } from "@/lib/ai/quota-cache";
+import {
+  describeAiReasonCode,
+  type AiFailureReasonCode,
+} from "@/lib/ai/reason-codes";
 import {
   AI_SAFETY_SYSTEM_RULES,
   sanitizeUserTextForPrompt,
@@ -23,10 +28,11 @@ import {
   type AiItineraryPlan,
   type AiResearcherOutput,
 } from "@/lib/ai/schemas";
+import { getServerEnv } from "@/lib/env";
 import type { CuratedDestination } from "@/lib/planner/destinations";
 import type { JourneyScheduleWindow } from "@/lib/planner/transit-and-costs";
 import type { PublicLandmarkItem } from "@/lib/planner/public-places";
-import type { CreateTripInput } from "@/lib/validation/trip";
+import { EXPENSE_CATEGORIES, type CreateTripInput } from "@/lib/validation/trip";
 
 export interface AiPipelineTelemetry {
   providerUsed: string;
@@ -38,6 +44,8 @@ export interface AiPipelineTelemetry {
   cacheHit: boolean;
   criticIssues: string[];
   errorCode: string | null;
+  reasonCode: AiFailureReasonCode | null;
+  fallbackReason: string | null;
 }
 
 export type AiPipelineResult =
@@ -66,10 +74,62 @@ function extractAvoidTerms(prefLower: string): string[] {
   return avoided;
 }
 
+function buildFallbackResult(params: {
+  promptVersion: string;
+  retriesCount?: number;
+  criticPassed?: boolean;
+  reasonCode: AiFailureReasonCode;
+  errorCode?: string;
+  criticIssues?: string[];
+  attemptsSummary?: string;
+}): AiPipelineResult {
+  const baseMessage = describeAiReasonCode(params.reasonCode);
+  const fallbackReason = params.attemptsSummary
+    ? `${baseMessage} [${params.attemptsSummary}]`
+    : baseMessage;
+  return {
+    usedFallback: true,
+    telemetry: {
+      providerUsed: "rule-based",
+      modelUsed: "TravelMate-RuleEngine-v2",
+      promptVersion: params.promptVersion,
+      retriesCount: params.retriesCount ?? 0,
+      criticPassed: params.criticPassed ?? false,
+      fallbackUsed: true,
+      cacheHit: false,
+      criticIssues: params.criticIssues ?? (params.attemptsSummary ? [params.attemptsSummary] : []),
+      errorCode: params.errorCode ?? params.reasonCode,
+      reasonCode: params.reasonCode,
+      fallbackReason,
+    },
+  };
+}
+
+function needsBudgetOptimization(params: {
+  plan: AiItineraryPlan;
+  totalBudget: number;
+  budgetConstrained: boolean;
+  recommendedTransportTotal: number;
+}): boolean {
+  const presentCats = new Set(params.plan.expenses.map((e) => e.category));
+  if (EXPENSE_CATEGORIES.some((c) => !presentCats.has(c))) return true;
+  const sum = params.plan.expenses.reduce((s, e) => s + e.estimatedAmount, 0);
+  const ceiling = params.budgetConstrained
+    ? params.totalBudget
+    : params.totalBudget * 1.05;
+  if (sum > ceiling) return true;
+  const transport =
+    params.plan.expenses.find((e) => e.category === "LOCAL_TRANSPORT")?.estimatedAmount ?? 0;
+  if (params.recommendedTransportTotal > 0 && transport < params.recommendedTransportTotal * 0.6) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Multi-step free AI generation pipeline:
- * 1) Destination Researcher -> 2) Itinerary Builder (Zod retry) -> 3) Budget Optimizer
- * -> 4) Critic / Validator (with 1 targeted re-plan pass), plus Postgres cache & daily quota.
+ * 1) Destination Researcher -> 2) Itinerary Builder (Zod retry) -> 3) Conditional Budget Optimizer
+ * -> 4) Critic / Validator (with 1 targeted re-plan pass), plus Postgres cache, execution budget & daily quota.
  */
 export async function runMultiStepAiTripPipeline(params: {
   input: CreateTripInput;
@@ -82,7 +142,10 @@ export async function runMultiStepAiTripPipeline(params: {
   perUserAiRateAllowed: boolean;
   recommendedTransportTotal: number;
 }): Promise<AiPipelineResult> {
-  const promptVersion = "MultiAgent-Critic-v1";
+  const promptVersion = "MultiAgent-Critic-v2";
+  const env = getServerEnv();
+  const deadlineAt = Date.now() + env.AI_OVERALL_BUDGET_MS;
+
   const safeDestination = sanitizeUserTextForPrompt(params.displayDestination, 140);
   const safeOrigin = sanitizeUserTextForPrompt(params.input.originName, 120);
   const safePrefs = sanitizeUserTextForPrompt(params.input.additionalPreferences, 400);
@@ -121,63 +184,44 @@ export async function runMultiStepAiTripPipeline(params: {
           cacheHit: true,
           criticIssues: [],
           errorCode: null,
+          reasonCode: null,
+          fallbackReason: null,
         },
       };
     }
   }
 
-  // 2. Skip live AI gracefully when zero keys are configured or quota/rate limits trigger
+  // 2. Check configured providers, per-user rate limit, and global daily Postgres quota
   const configured = getConfiguredAiProviders();
   if (configured.length === 0) {
-    return {
-      usedFallback: true,
-      telemetry: {
-        providerUsed: "rule-based",
-        modelUsed: "TravelMate-RuleEngine-v2",
-        promptVersion,
-        retriesCount: 0,
-        criticPassed: true,
-        fallbackUsed: true,
-        cacheHit: false,
-        criticIssues: [],
-        errorCode: "NO_AI_KEYS_CONFIGURED",
-      },
-    };
+    return buildFallbackResult({
+      promptVersion,
+      criticPassed: true,
+      reasonCode: "missing_key",
+      errorCode: "NO_AI_KEYS_CONFIGURED",
+    });
   }
 
   if (!params.perUserAiRateAllowed) {
-    return {
-      usedFallback: true,
-      telemetry: {
-        providerUsed: "rule-based",
-        modelUsed: "TravelMate-RuleEngine-v2",
-        promptVersion,
-        retriesCount: 0,
-        criticPassed: true,
-        fallbackUsed: true,
-        cacheHit: false,
-        criticIssues: [],
-        errorCode: "USER_AI_RATE_LIMITED",
-      },
-    };
+    return buildFallbackResult({
+      promptVersion,
+      criticPassed: true,
+      reasonCode: "http_429",
+      errorCode: "USER_AI_RATE_LIMITED",
+      attemptsSummary: "Per-user AI burst limit exceeded; wait briefly and retry.",
+    });
   }
 
-  const quota = await reserveGlobalAiQuota(2200);
+  const quota = await reserveGlobalAiQuota(2200, `trip:${cacheKey}:${params.input.idempotencyKey ?? Date.now()}`);
   if (!quota.allowed) {
-    return {
-      usedFallback: true,
-      telemetry: {
-        providerUsed: "rule-based",
-        modelUsed: "TravelMate-RuleEngine-v2",
-        promptVersion,
-        retriesCount: 0,
-        criticPassed: true,
-        fallbackUsed: true,
-        cacheHit: false,
-        criticIssues: [],
-        errorCode: "DAILY_GLOBAL_AI_QUOTA_REACHED",
-      },
-    };
+    const quotaReason = quota.reasonCode ?? "daily_limit_reached";
+    return buildFallbackResult({
+      promptVersion,
+      criticPassed: true,
+      reasonCode: quotaReason,
+      errorCode: quotaReason,
+      attemptsSummary: quota.errorDetail,
+    });
   }
 
   let totalRetries = 0;
@@ -219,10 +263,26 @@ export async function runMultiStepAiTripPipeline(params: {
       `Research trip context and respond with JSON keys: mustVisitThemes (string[]), recommendedNeighborhoods (string[]), localTransitNote (string), foodFocus (string[]).\n\n${untrustedContext}`
     ),
     schema: aiResearcherOutputSchema,
-    maxTokens: 700,
+    maxTokens: 1200,
+    deadlineAt,
   });
 
   totalRetries += researcherRes.retriesCount;
+  if (!researcherRes.ok) {
+    const fatalAcrossAll =
+      researcherRes.reasonCode === "http_401" ||
+      researcherRes.reasonCode === "http_403" ||
+      researcherRes.reasonCode === "timeout";
+    if (fatalAcrossAll || deadlineAt - Date.now() < 2500) {
+      return buildFallbackResult({
+        promptVersion,
+        retriesCount: totalRetries,
+        reasonCode: researcherRes.reasonCode,
+        errorCode: researcherRes.errorCode,
+        attemptsSummary: researcherRes.attemptsSummary,
+      });
+    }
+  }
   const researchSummary: AiResearcherOutput | null = researcherRes.ok ? researcherRes.data : null;
 
   // STAGE 2: Itinerary Builder
@@ -238,51 +298,61 @@ export async function runMultiStepAiTripPipeline(params: {
     systemPrompt: builderSystemPrompt,
     userPrompt: builderUserPrompt,
     schema: aiItineraryPlanSchema,
-    maxTokens: 2800,
+    maxTokens: 6144,
+    deadlineAt,
   });
   totalRetries += builderRes.retriesCount;
 
   if (!builderRes.ok) {
-    return {
-      usedFallback: true,
-      telemetry: {
-        providerUsed: "rule-based",
-        modelUsed: "TravelMate-RuleEngine-v2",
-        promptVersion,
-        retriesCount: totalRetries,
-        criticPassed: false,
-        fallbackUsed: true,
-        cacheHit: false,
-        criticIssues: ["All configured AI providers failed or timed out during Itinerary Builder"],
-        errorCode: builderRes.errorCode,
-      },
-    };
+    const failedReason: AiFailureReasonCode = builderRes.reasonCode;
+    const attemptLines = collectAttemptDescriptions(
+      !researcherRes.ok ? researcherRes.attempts : [],
+      builderRes.attempts
+    );
+    return buildFallbackResult({
+      promptVersion,
+      retriesCount: totalRetries,
+      reasonCode: failedReason,
+      errorCode: builderRes.errorCode,
+      attemptsSummary: attemptLines || builderRes.attemptsSummary,
+    });
   }
 
   let candidatePlan = builderRes.data;
   let activeProvider = builderRes.providerUsed;
   let activeModel = builderRes.modelUsed;
 
-  // STAGE 3: Budget Optimizer (refines 7-category expenses tightly against totalBudget & transport)
-  const optimizerRes = await generateJsonWithFailover({
-    systemPrompt: `${AI_SAFETY_SYSTEM_RULES} You are Stage 3 (Budget Optimizer). Optimize the 7 expense categories strictly within ${params.input.totalBudget} ${params.input.currency}, respecting minimum estimated transit (${params.recommendedTransportTotal} ${params.input.currency}). Return strictly valid JSON: { expenses: [{ category, estimatedAmount, notes }], budgetTip }.`,
-    userPrompt: stripEmailsAndSecrets(
-      `Optimize these expenses for ${params.durationDays} days and ${params.input.travellersCount} travellers (target <= ${params.input.totalBudget} ${params.input.currency}):\n${JSON.stringify(
-        candidatePlan.expenses
-      )}`
-    ),
-    schema: aiBudgetOptimizationSchema,
-    maxTokens: 900,
-  });
-  totalRetries += optimizerRes.retriesCount;
-  if (optimizerRes.ok) {
-    const optTotal = optimizerRes.data.expenses.reduce((s, e) => s + e.estimatedAmount, 0);
-    if (optTotal <= params.input.totalBudget || !params.budgetConstrained) {
-      candidatePlan = {
-        ...candidatePlan,
-        expenses: optimizerRes.data.expenses,
-        practicalTips: [optimizerRes.data.budgetTip, ...candidatePlan.practicalTips].slice(0, 6),
-      };
+  // STAGE 3: Conditional Budget Optimizer (skip redundant LLM call when Builder already fits budget cleanly)
+  if (
+    deadlineAt - Date.now() >= 4500 &&
+    needsBudgetOptimization({
+      plan: candidatePlan,
+      totalBudget: params.input.totalBudget,
+      budgetConstrained: params.budgetConstrained,
+      recommendedTransportTotal: params.recommendedTransportTotal,
+    })
+  ) {
+    const optimizerRes = await generateJsonWithFailover({
+      systemPrompt: `${AI_SAFETY_SYSTEM_RULES} You are Stage 3 (Budget Optimizer). Optimize the 7 expense categories strictly within ${params.input.totalBudget} ${params.input.currency}, respecting minimum estimated transit (${params.recommendedTransportTotal} ${params.input.currency}). Return strictly valid JSON: { expenses: [{ category, estimatedAmount, notes }], budgetTip }.`,
+      userPrompt: stripEmailsAndSecrets(
+        `Optimize these expenses for ${params.durationDays} days and ${params.input.travellersCount} travellers (target <= ${params.input.totalBudget} ${params.input.currency}):\n${JSON.stringify(
+          candidatePlan.expenses
+        )}`
+      ),
+      schema: aiBudgetOptimizationSchema,
+      maxTokens: 1200,
+      deadlineAt,
+    });
+    totalRetries += optimizerRes.retriesCount;
+    if (optimizerRes.ok) {
+      const optTotal = optimizerRes.data.expenses.reduce((s, e) => s + e.estimatedAmount, 0);
+      if (optTotal <= params.input.totalBudget || !params.budgetConstrained) {
+        candidatePlan = {
+          ...candidatePlan,
+          expenses: optimizerRes.data.expenses,
+          practicalTips: [optimizerRes.data.budgetTip, ...candidatePlan.practicalTips].slice(0, 6),
+        };
+      }
     }
   }
 
@@ -297,7 +367,7 @@ export async function runMultiStepAiTripPipeline(params: {
     avoidTerms,
   });
 
-  if (!critic.passed) {
+  if (!critic.passed && deadlineAt - Date.now() >= 3500) {
     totalRetries += 1;
     const replanPrompt = stripEmailsAndSecrets(
       `${builderUserPrompt}\n\nCRITIC RE-PLAN REQUIRED — Fix ALL of these issues strictly:\n- ${critic.issues.join(
@@ -309,7 +379,8 @@ export async function runMultiStepAiTripPipeline(params: {
       systemPrompt: builderSystemPrompt,
       userPrompt: replanPrompt,
       schema: aiItineraryPlanSchema,
-      maxTokens: 2800,
+      maxTokens: 6144,
+      deadlineAt,
     });
     totalRetries += replanRes.retriesCount;
 
@@ -329,20 +400,15 @@ export async function runMultiStepAiTripPipeline(params: {
   }
 
   if (!critic.passed) {
-    return {
-      usedFallback: true,
-      telemetry: {
-        providerUsed: activeProvider,
-        modelUsed: activeModel,
-        promptVersion,
-        retriesCount: totalRetries,
-        criticPassed: false,
-        fallbackUsed: true,
-        cacheHit: false,
-        criticIssues: critic.issues,
-        errorCode: "CRITIC_VALIDATION_FAILED",
-      },
-    };
+    return buildFallbackResult({
+      promptVersion,
+      retriesCount: totalRetries,
+      criticPassed: false,
+      reasonCode: "schema_invalid",
+      errorCode: "CRITIC_VALIDATION_FAILED",
+      criticIssues: critic.issues,
+      attemptsSummary: `Critic rejected after retry (${critic.issues.slice(0, 2).join("; ")})`,
+    });
   }
 
   // Save valid result in PostgreSQL SHA-256 cache for 24h
@@ -356,7 +422,6 @@ export async function runMultiStepAiTripPipeline(params: {
     ttlHours: 24,
   });
 
-  // Assert zero unexpected Zod drift before handoff
   const verified = z.object({ ok: z.literal(true) }).parse({ ok: true });
   void verified;
 
@@ -374,6 +439,18 @@ export async function runMultiStepAiTripPipeline(params: {
       cacheHit: false,
       criticIssues: [],
       errorCode: null,
+      reasonCode: null,
+      fallbackReason: null,
     },
   };
+}
+
+function collectAttemptDescriptions(
+  ...lists: ProviderAttemptLog[][]
+): string {
+  const flat = lists.flat().filter((a) => !a.ok);
+  if (flat.length === 0) return "";
+  return Array.from(
+    new Set(flat.map((a) => `${a.provider}(${a.model}): ${a.reasonCode}`))
+  ).join("; ");
 }
