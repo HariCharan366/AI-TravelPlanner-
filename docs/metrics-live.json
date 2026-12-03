@@ -1,159 +1,43 @@
 {
-  "runDate": "2026-12-02T20:34:32.083Z",
+  "runDate": "2026-12-03T09:36:48.034Z",
   "mode": "live",
   "configuredProviders": [
     {
       "id": "gemini",
-      "model": "gemini-3.8-flash"
+      "model": "gemini-3.5-flash-lite",
+      "fallbackModels": [
+        "gemini-3.1-flash-lite",
+        "gemini-flash-lite-latest"
+      ]
     }
   ],
   "totalRequests": 20,
-  "firstPassValidCount": 0,
-  "firstPassValidityRatePercent": 0,
-  "validAfterRetryOrReplanCount": 7,
-  "validityAfterRetryReplanPercent": 35,
-  "recoveredViaRetryOrReplanCount": 7,
-  "averageLatencyMs": 10766,
-  "p95LatencyMs": 14501,
-  "minLatencyMs": 1258,
-  "maxLatencyMs": 14702,
+  "firstPassValidCount": 18,
+  "firstPassValidityRatePercent": 90,
+  "validAfterRetryOrReplanCount": 19,
+  "validityAfterRetryReplanPercent": 95,
+  "recoveredViaRetryOrReplanCount": 1,
+  "averageLatencyMs": 12103,
+  "p95LatencyMs": 21355,
+  "minLatencyMs": 6331,
+  "maxLatencyMs": 26225,
   "providerDistribution": {
-    "rule-based": 13,
-    "gemini": 7
+    "gemini": 19,
+    "rule-based": 1
   },
-  "fallbackCount": 13,
-  "fallbackRatePercent": 65,
-  "failureCount": 13,
+  "fallbackCount": 1,
+  "fallbackRatePercent": 5,
+  "failureCount": 1,
   "failures": [
-    {
-      "index": 1,
-      "id": "jaipur-culture-2d",
-      "destinationName": "Jaipur, Rajasthan, India",
-      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ],
-      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
-    },
-    {
-      "index": 2,
-      "id": "goa-culture-3d",
-      "destinationName": "Goa, India",
-      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ],
-      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
-    },
-    {
-      "index": 3,
-      "id": "guntur-tight-3d",
-      "destinationName": "Guntur, Andhra Pradesh, India",
-      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ],
-      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
-    },
-    {
-      "index": 7,
-      "id": "udaipur-lakes-3d",
-      "destinationName": "Udaipur, Rajasthan, India",
-      "errorCode": "HTTP_503",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ],
-      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
-    },
-    {
-      "index": 8,
-      "id": "mysuru-family-2d",
-      "destinationName": "Mysuru, Karnataka, India",
-      "errorCode": "HTTP_429",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ],
-      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
-    },
-    {
-      "index": 10,
-      "id": "bangkok-budget-4d",
-      "destinationName": "Bangkok, Thailand",
-      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ],
-      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
-    },
-    {
-      "index": 11,
-      "id": "bali-nature-4d",
-      "destinationName": "Ubud, Bali, Indonesia",
-      "errorCode": "HTTP_503",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ],
-      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
-    },
-    {
-      "index": 13,
-      "id": "dubai-luxury-4d",
-      "destinationName": "Dubai, UAE",
-      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ],
-      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
-    },
-    {
-      "index": 14,
-      "id": "paris-art-4d",
-      "destinationName": "Paris, France",
-      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ],
-      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
-    },
     {
       "index": 16,
       "id": "london-solo-3d",
       "destinationName": "London, United Kingdom",
-      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
+      "errorCode": "provider_unavailable",
       "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
+        "gemini(gemini-3.5-flash-lite): provider_unavailable; gemini(gemini-3.1-flash-lite): provider_unavailable; gemini(gemini-flash-lite-latest): provider_unavailable"
       ],
-      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
-    },
-    {
-      "index": 18,
-      "id": "manali-mountains-4d",
-      "destinationName": "Manali, Himachal Pradesh, India",
-      "errorCode": "HTTP_503",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ],
-      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
-    },
-    {
-      "index": 19,
-      "id": "rishikesh-river-2d",
-      "destinationName": "Rishikesh, Uttarakhand, India",
-      "errorCode": "HTTP_429",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ],
-      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
-    },
-    {
-      "index": 20,
-      "id": "hanoi-osm-3d",
-      "destinationName": "Hanoi, Vietnam",
-      "errorCode": "HTTP_429",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ],
-      "message": "Fallback after critic issues: All configured AI providers failed or timed out during Itinerary Builder"
+      "message": "Fallback after critic issues: gemini(gemini-3.5-flash-lite): provider_unavailable; gemini(gemini-3.1-flash-lite): provider_unavailable; gemini(gemini-flash-lite-latest): provider_unavailable"
     }
   ],
   "cases": [
@@ -164,19 +48,17 @@
       "durationDays": 2,
       "totalBudget": 25000,
       "currency": "INR",
-      "latencyMs": 10610,
-      "providerUsed": "rule-based",
-      "model": "TravelMate-RuleEngine-v2",
-      "retriesCount": 1,
-      "criticPassed": false,
-      "fallbackUsed": true,
+      "latencyMs": 8653,
+      "providerUsed": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "retriesCount": 0,
+      "criticPassed": true,
+      "fallbackUsed": false,
       "cacheHit": false,
-      "firstPassValid": false,
-      "validAfterRetryOrReplan": false,
-      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ]
+      "firstPassValid": true,
+      "validAfterRetryOrReplan": true,
+      "errorCode": null,
+      "criticIssues": []
     },
     {
       "index": 2,
@@ -185,19 +67,17 @@
       "durationDays": 3,
       "totalBudget": 48000,
       "currency": "INR",
-      "latencyMs": 11612,
-      "providerUsed": "rule-based",
-      "model": "TravelMate-RuleEngine-v2",
+      "latencyMs": 18287,
+      "providerUsed": "gemini",
+      "model": "gemini-3.5-flash-lite",
       "retriesCount": 1,
-      "criticPassed": false,
-      "fallbackUsed": true,
+      "criticPassed": true,
+      "fallbackUsed": false,
       "cacheHit": false,
       "firstPassValid": false,
-      "validAfterRetryOrReplan": false,
-      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ]
+      "validAfterRetryOrReplan": true,
+      "errorCode": null,
+      "criticIssues": []
     },
     {
       "index": 3,
@@ -206,19 +86,17 @@
       "durationDays": 3,
       "totalBudget": 5000,
       "currency": "INR",
-      "latencyMs": 13267,
-      "providerUsed": "rule-based",
-      "model": "TravelMate-RuleEngine-v2",
-      "retriesCount": 1,
-      "criticPassed": false,
-      "fallbackUsed": true,
+      "latencyMs": 6359,
+      "providerUsed": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "retriesCount": 0,
+      "criticPassed": true,
+      "fallbackUsed": false,
       "cacheHit": false,
-      "firstPassValid": false,
-      "validAfterRetryOrReplan": false,
-      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ]
+      "firstPassValid": true,
+      "validAfterRetryOrReplan": true,
+      "errorCode": null,
+      "criticIssues": []
     },
     {
       "index": 4,
@@ -227,14 +105,14 @@
       "durationDays": 2,
       "totalBudget": 6500,
       "currency": "INR",
-      "latencyMs": 11674,
+      "latencyMs": 18172,
       "providerUsed": "gemini",
-      "model": "gemini-3.5-flash-lite",
-      "retriesCount": 1,
+      "model": "gemini-3.1-flash-lite",
+      "retriesCount": 0,
       "criticPassed": true,
       "fallbackUsed": false,
       "cacheHit": false,
-      "firstPassValid": false,
+      "firstPassValid": true,
       "validAfterRetryOrReplan": true,
       "errorCode": null,
       "criticIssues": []
@@ -246,14 +124,14 @@
       "durationDays": 3,
       "totalBudget": 32000,
       "currency": "INR",
-      "latencyMs": 12097,
+      "latencyMs": 20258,
       "providerUsed": "gemini",
       "model": "gemini-3.5-flash-lite",
-      "retriesCount": 1,
+      "retriesCount": 0,
       "criticPassed": true,
       "fallbackUsed": false,
       "cacheHit": false,
-      "firstPassValid": false,
+      "firstPassValid": true,
       "validAfterRetryOrReplan": true,
       "errorCode": null,
       "criticIssues": []
@@ -265,14 +143,14 @@
       "durationDays": 3,
       "totalBudget": 19000,
       "currency": "INR",
-      "latencyMs": 14501,
+      "latencyMs": 6605,
       "providerUsed": "gemini",
-      "model": "gemini-3.5-flash-lite",
-      "retriesCount": 1,
+      "model": "gemini-3.1-flash-lite",
+      "retriesCount": 0,
       "criticPassed": true,
       "fallbackUsed": false,
       "cacheHit": false,
-      "firstPassValid": false,
+      "firstPassValid": true,
       "validAfterRetryOrReplan": true,
       "errorCode": null,
       "criticIssues": []
@@ -284,19 +162,17 @@
       "durationDays": 3,
       "totalBudget": 42000,
       "currency": "INR",
-      "latencyMs": 14702,
-      "providerUsed": "rule-based",
-      "model": "TravelMate-RuleEngine-v2",
-      "retriesCount": 1,
-      "criticPassed": false,
-      "fallbackUsed": true,
+      "latencyMs": 11276,
+      "providerUsed": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "retriesCount": 0,
+      "criticPassed": true,
+      "fallbackUsed": false,
       "cacheHit": false,
-      "firstPassValid": false,
-      "validAfterRetryOrReplan": false,
-      "errorCode": "HTTP_503",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ]
+      "firstPassValid": true,
+      "validAfterRetryOrReplan": true,
+      "errorCode": null,
+      "criticIssues": []
     },
     {
       "index": 8,
@@ -305,19 +181,17 @@
       "durationDays": 2,
       "totalBudget": 24000,
       "currency": "INR",
-      "latencyMs": 6621,
-      "providerUsed": "rule-based",
-      "model": "TravelMate-RuleEngine-v2",
-      "retriesCount": 1,
-      "criticPassed": false,
-      "fallbackUsed": true,
+      "latencyMs": 21355,
+      "providerUsed": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "retriesCount": 0,
+      "criticPassed": true,
+      "fallbackUsed": false,
       "cacheHit": false,
-      "firstPassValid": false,
-      "validAfterRetryOrReplan": false,
-      "errorCode": "HTTP_429",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ]
+      "firstPassValid": true,
+      "validAfterRetryOrReplan": true,
+      "errorCode": null,
+      "criticIssues": []
     },
     {
       "index": 9,
@@ -326,14 +200,14 @@
       "durationDays": 3,
       "totalBudget": 110000,
       "currency": "INR",
-      "latencyMs": 12297,
+      "latencyMs": 26225,
       "providerUsed": "gemini",
       "model": "gemini-3.5-flash-lite",
-      "retriesCount": 1,
+      "retriesCount": 0,
       "criticPassed": true,
       "fallbackUsed": false,
       "cacheHit": false,
-      "firstPassValid": false,
+      "firstPassValid": true,
       "validAfterRetryOrReplan": true,
       "errorCode": null,
       "criticIssues": []
@@ -345,19 +219,17 @@
       "durationDays": 4,
       "totalBudget": 950,
       "currency": "USD",
-      "latencyMs": 13735,
-      "providerUsed": "rule-based",
-      "model": "TravelMate-RuleEngine-v2",
-      "retriesCount": 1,
-      "criticPassed": false,
-      "fallbackUsed": true,
+      "latencyMs": 10281,
+      "providerUsed": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "retriesCount": 0,
+      "criticPassed": true,
+      "fallbackUsed": false,
       "cacheHit": false,
-      "firstPassValid": false,
-      "validAfterRetryOrReplan": false,
-      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ]
+      "firstPassValid": true,
+      "validAfterRetryOrReplan": true,
+      "errorCode": null,
+      "criticIssues": []
     },
     {
       "index": 11,
@@ -366,19 +238,17 @@
       "durationDays": 4,
       "totalBudget": 1200,
       "currency": "USD",
-      "latencyMs": 9432,
-      "providerUsed": "rule-based",
-      "model": "TravelMate-RuleEngine-v2",
-      "retriesCount": 1,
-      "criticPassed": false,
-      "fallbackUsed": true,
+      "latencyMs": 8378,
+      "providerUsed": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "retriesCount": 0,
+      "criticPassed": true,
+      "fallbackUsed": false,
       "cacheHit": false,
-      "firstPassValid": false,
-      "validAfterRetryOrReplan": false,
-      "errorCode": "HTTP_503",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ]
+      "firstPassValid": true,
+      "validAfterRetryOrReplan": true,
+      "errorCode": null,
+      "criticIssues": []
     },
     {
       "index": 12,
@@ -387,14 +257,14 @@
       "durationDays": 3,
       "totalBudget": 1800,
       "currency": "SGD",
-      "latencyMs": 13827,
+      "latencyMs": 10854,
       "providerUsed": "gemini",
       "model": "gemini-3.5-flash-lite",
-      "retriesCount": 1,
+      "retriesCount": 0,
       "criticPassed": true,
       "fallbackUsed": false,
       "cacheHit": false,
-      "firstPassValid": false,
+      "firstPassValid": true,
       "validAfterRetryOrReplan": true,
       "errorCode": null,
       "criticIssues": []
@@ -406,19 +276,17 @@
       "durationDays": 4,
       "totalBudget": 2600,
       "currency": "USD",
-      "latencyMs": 12878,
-      "providerUsed": "rule-based",
-      "model": "TravelMate-RuleEngine-v2",
-      "retriesCount": 1,
-      "criticPassed": false,
-      "fallbackUsed": true,
+      "latencyMs": 11773,
+      "providerUsed": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "retriesCount": 0,
+      "criticPassed": true,
+      "fallbackUsed": false,
       "cacheHit": false,
-      "firstPassValid": false,
-      "validAfterRetryOrReplan": false,
-      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ]
+      "firstPassValid": true,
+      "validAfterRetryOrReplan": true,
+      "errorCode": null,
+      "criticIssues": []
     },
     {
       "index": 14,
@@ -427,19 +295,17 @@
       "durationDays": 4,
       "totalBudget": 2200,
       "currency": "EUR",
-      "latencyMs": 13618,
-      "providerUsed": "rule-based",
-      "model": "TravelMate-RuleEngine-v2",
-      "retriesCount": 1,
-      "criticPassed": false,
-      "fallbackUsed": true,
+      "latencyMs": 8526,
+      "providerUsed": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "retriesCount": 0,
+      "criticPassed": true,
+      "fallbackUsed": false,
       "cacheHit": false,
-      "firstPassValid": false,
-      "validAfterRetryOrReplan": false,
-      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ]
+      "firstPassValid": true,
+      "validAfterRetryOrReplan": true,
+      "errorCode": null,
+      "criticIssues": []
     },
     {
       "index": 15,
@@ -448,14 +314,14 @@
       "durationDays": 3,
       "totalBudget": 1650,
       "currency": "EUR",
-      "latencyMs": 8439,
+      "latencyMs": 6331,
       "providerUsed": "gemini",
       "model": "gemini-3.5-flash-lite",
-      "retriesCount": 1,
+      "retriesCount": 0,
       "criticPassed": true,
       "fallbackUsed": false,
       "cacheHit": false,
-      "firstPassValid": false,
+      "firstPassValid": true,
       "validAfterRetryOrReplan": true,
       "errorCode": null,
       "criticIssues": []
@@ -467,18 +333,18 @@
       "durationDays": 3,
       "totalBudget": 1100,
       "currency": "GBP",
-      "latencyMs": 10546,
+      "latencyMs": 15166,
       "providerUsed": "rule-based",
       "model": "TravelMate-RuleEngine-v2",
-      "retriesCount": 1,
+      "retriesCount": 0,
       "criticPassed": false,
       "fallbackUsed": true,
       "cacheHit": false,
       "firstPassValid": false,
       "validAfterRetryOrReplan": false,
-      "errorCode": "ALL_FREE_AI_PROVIDERS_FAILED",
+      "errorCode": "provider_unavailable",
       "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
+        "gemini(gemini-3.5-flash-lite): provider_unavailable; gemini(gemini-3.1-flash-lite): provider_unavailable; gemini(gemini-flash-lite-latest): provider_unavailable"
       ]
     },
     {
@@ -488,14 +354,14 @@
       "durationDays": 3,
       "totalBudget": 1300,
       "currency": "EUR",
-      "latencyMs": 12949,
+      "latencyMs": 7447,
       "providerUsed": "gemini",
-      "model": "gemini-3.5-flash-lite",
-      "retriesCount": 1,
+      "model": "gemini-3.1-flash-lite",
+      "retriesCount": 0,
       "criticPassed": true,
       "fallbackUsed": false,
       "cacheHit": false,
-      "firstPassValid": false,
+      "firstPassValid": true,
       "validAfterRetryOrReplan": true,
       "errorCode": null,
       "criticIssues": []
@@ -507,19 +373,17 @@
       "durationDays": 4,
       "totalBudget": 40000,
       "currency": "INR",
-      "latencyMs": 8576,
-      "providerUsed": "rule-based",
-      "model": "TravelMate-RuleEngine-v2",
-      "retriesCount": 1,
-      "criticPassed": false,
-      "fallbackUsed": true,
+      "latencyMs": 9935,
+      "providerUsed": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "retriesCount": 0,
+      "criticPassed": true,
+      "fallbackUsed": false,
       "cacheHit": false,
-      "firstPassValid": false,
-      "validAfterRetryOrReplan": false,
-      "errorCode": "HTTP_503",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ]
+      "firstPassValid": true,
+      "validAfterRetryOrReplan": true,
+      "errorCode": null,
+      "criticIssues": []
     },
     {
       "index": 19,
@@ -528,19 +392,17 @@
       "durationDays": 2,
       "totalBudget": 12000,
       "currency": "INR",
-      "latencyMs": 1258,
-      "providerUsed": "rule-based",
-      "model": "TravelMate-RuleEngine-v2",
+      "latencyMs": 7168,
+      "providerUsed": "gemini",
+      "model": "gemini-3.5-flash-lite",
       "retriesCount": 0,
-      "criticPassed": false,
-      "fallbackUsed": true,
+      "criticPassed": true,
+      "fallbackUsed": false,
       "cacheHit": false,
-      "firstPassValid": false,
-      "validAfterRetryOrReplan": false,
-      "errorCode": "HTTP_429",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ]
+      "firstPassValid": true,
+      "validAfterRetryOrReplan": true,
+      "errorCode": null,
+      "criticIssues": []
     },
     {
       "index": 20,
@@ -549,19 +411,17 @@
       "durationDays": 3,
       "totalBudget": 750,
       "currency": "USD",
-      "latencyMs": 2683,
-      "providerUsed": "rule-based",
-      "model": "TravelMate-RuleEngine-v2",
+      "latencyMs": 9001,
+      "providerUsed": "gemini",
+      "model": "gemini-3.5-flash-lite",
       "retriesCount": 0,
-      "criticPassed": false,
-      "fallbackUsed": true,
+      "criticPassed": true,
+      "fallbackUsed": false,
       "cacheHit": false,
-      "firstPassValid": false,
-      "validAfterRetryOrReplan": false,
-      "errorCode": "HTTP_429",
-      "criticIssues": [
-        "All configured AI providers failed or timed out during Itinerary Builder"
-      ]
+      "firstPassValid": true,
+      "validAfterRetryOrReplan": true,
+      "errorCode": null,
+      "criticIssues": []
     }
   ]
 }

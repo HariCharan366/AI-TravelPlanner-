@@ -50,7 +50,7 @@ export interface LiveCaseResult {
 export interface LiveMetricsReport {
   runDate: string;
   mode: "live";
-  configuredProviders: Array<{ id: string; model: string }>;
+  configuredProviders: Array<{ id: string; model: string; fallbackModels?: string[] }>;
   totalRequests: number;
   firstPassValidCount: number;
   firstPassValidityRatePercent: number;
@@ -346,7 +346,35 @@ function computeP95(values: number[]): number {
   return sorted[idx] ?? 0;
 }
 
+export function assertLocalDatabaseUrl(): void {
+  const dbUrl = process.env.DATABASE_URL?.trim() ?? "";
+  if (!dbUrl) {
+    console.error("REFUSED: DATABASE_URL is not set. Benchmarks only run against local Postgres.");
+    process.exit(1);
+  }
+  let host = "";
+  try {
+    host = new URL(dbUrl).hostname.toLowerCase();
+  } catch {
+    console.error("REFUSED: DATABASE_URL is malformed. Refusing to run benchmark.");
+    process.exit(1);
+  }
+  if (/neon\.tech|vercel|supabase/i.test(host)) {
+    console.error(
+      `REFUSED: DATABASE_URL points to a production/cloud host (${host}). Refusing to write benchmark data outside local Postgres.`
+    );
+    process.exit(1);
+  }
+  if (host !== "localhost" && host !== "127.0.0.1" && host !== "::1") {
+    console.error(
+      `REFUSED: DATABASE_URL host (${host}) is not localhost/127.0.0.1. Refusing non-local database run.`
+    );
+    process.exit(1);
+  }
+}
+
 export async function runLiveAiBenchmark(): Promise<LiveMetricsReport> {
+  assertLocalDatabaseUrl();
   const configured = getConfiguredAiProviders();
   if (configured.length === 0) {
     console.error(
@@ -525,7 +553,11 @@ export async function runLiveAiBenchmark(): Promise<LiveMetricsReport> {
   const report: LiveMetricsReport = {
     runDate: new Date().toISOString(),
     mode: "live",
-    configuredProviders: configured.map((p) => ({ id: p.id, model: p.model })),
+    configuredProviders: configured.map((p) => ({
+      id: p.id,
+      model: p.model,
+      fallbackModels: p.fallbackModels ?? [],
+    })),
     totalRequests,
     firstPassValidCount,
     firstPassValidityRatePercent:

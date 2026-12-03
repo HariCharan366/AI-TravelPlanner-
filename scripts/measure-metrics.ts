@@ -5,7 +5,7 @@ import { closePrismaForTests, prisma } from "../src/lib/prisma";
 import { generateAndSaveTrip } from "../src/lib/planner/generator";
 import { runMultiStepAiTripPipeline } from "../src/lib/ai/pipeline";
 import type { AiItineraryPlan } from "../src/lib/ai/schemas";
-import { runLiveAiBenchmark } from "./measure-live-ai";
+import { runLiveAiBenchmark, assertLocalDatabaseUrl } from "./measure-live-ai";
 
 function buildFixturePlan(title: string, accomAmount: number): AiItineraryPlan {
   return {
@@ -82,12 +82,22 @@ function buildFixturePlan(title: string, accomAmount: number): AiItineraryPlan {
 }
 
 async function main() {
+  assertLocalDatabaseUrl();
   if (process.argv.includes("--live")) {
     await runLiveAiBenchmark();
     return;
   }
 
   // 1. Measure real Postgres end-to-end generation in zero-key fallback mode across 5 destinations
+  const prevGeminiKey = process.env.GEMINI_API_KEY;
+  const prevGroqKey = process.env.GROQ_API_KEY;
+  const prevOpenRouterKey = process.env.OPENROUTER_API_KEY;
+  const prevCfToken = process.env.CLOUDFLARE_API_TOKEN;
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.GROQ_API_KEY;
+  delete process.env.OPENROUTER_API_KEY;
+  delete process.env.CLOUDFLARE_API_TOKEN;
+
   const pw = await hash("BenchPass#123");
   const benchUser = await prisma.user.create({
     data: {
@@ -260,7 +270,11 @@ async function main() {
     }
   } finally {
     globalThis.fetch = originalFetch;
-    delete process.env.GEMINI_API_KEY;
+    if (prevGeminiKey !== undefined) process.env.GEMINI_API_KEY = prevGeminiKey;
+    else delete process.env.GEMINI_API_KEY;
+    if (prevGroqKey !== undefined) process.env.GROQ_API_KEY = prevGroqKey;
+    if (prevOpenRouterKey !== undefined) process.env.OPENROUTER_API_KEY = prevOpenRouterKey;
+    if (prevCfToken !== undefined) process.env.CLOUDFLARE_API_TOKEN = prevCfToken;
     await prisma.aiResponseCache.deleteMany({
       where: { createdAt: { gte: new Date(Date.now() - 120_000) } },
     }).catch(() => {});
@@ -282,7 +296,8 @@ async function main() {
         },
         faultInjectionTest: {
           usesMockedProvider: true,
-          note: "Fault-injection test with a mocked fetch provider (measures schema retry, Critic re-plan, and fallback control flow — NOT live LLM performance).",
+          label: "fault-injection test (mocked providers)",
+          note: "fault-injection test (mocked providers) — measures schema retry, Critic re-plan, and fallback control flow using mocked fetch responses; NOT live LLM performance.",
           totalCases: 10,
           firstTryValidPercent: (firstTryValidCount / 10) * 100,
           validAfterRetriesAndCriticPercent: (passedAfterRetriesCount / 10) * 100,
