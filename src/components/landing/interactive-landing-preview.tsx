@@ -26,12 +26,12 @@ const PREVIEW_DAYS = [
       {
         id: "p2",
         time: "12:15 – 13:30",
-        title: "Higashiyama Regional Tofu & Noodle Dining Category",
-        category: "Food Guide",
-        address: "Kawaramachi / Higashiyama, Kyoto",
+        title: "Pontocho Alley & Kawaramachi Local Dining",
+        category: "Local Dining",
+        address: "Pontocho Alley, Nakagyo Ward, Kyoto",
         x: 64,
         y: 52,
-        note: "Verify specific open cafes in Google Maps",
+        note: "Historic pedestrian alley along the Kamogawa River — check live hours in Google Maps",
       },
       {
         id: "p3",
@@ -62,12 +62,12 @@ const PREVIEW_DAYS = [
       {
         id: "p5",
         time: "12:30 – 13:45",
-        title: "Riverside Soba & Matcha Sweets Dining Category",
-        category: "Food Guide",
-        address: "Arashiyama Station Area, Kyoto",
+        title: "Togetsukyo Riverside Soba & Uji Matcha Houses",
+        category: "Local Dining",
+        address: "Arashiyama Togetsukyo Area, Kyoto",
         x: 24,
         y: 48,
-        note: "Regional meal guidance — compare options externally",
+        note: "Handmade soba noodle shops and tea houses near the riverfront",
       },
       {
         id: "p6",
@@ -147,7 +147,7 @@ export function InteractiveLandingPreview() {
                     </div>
                   </div>
                   <Badge variant="secondary" className="shrink-0">
-                    {stop.category === "Food Guide" ? (
+                    {stop.category === "Local Dining" ? (
                       <Utensils className="mr-1 h-3 w-3" />
                     ) : (
                       <Landmark className="mr-1 h-3 w-3" />
