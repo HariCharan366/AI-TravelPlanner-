@@ -1,26 +1,21 @@
-# Antigravity Autonomous Progress Checkpoint
+# Antigravity Final Evidence & Cleanup Checkpoint
 
-- **Branch:** `main` (synced with `fix/ai-fallback`)
-- **Last Updated:** 2026-12-03T03:45+05:30
+- **Branch:** `chore/final-evidence` -> merged into `main`
+- **Last Updated:** 2026-12-03T15:15+05:30
 
-## Completed Verification & Audit Phases
-1. **Phase 1 — Independent Audit & Next.js 16 Inspection**:
-   - Re-verified `AGENTS.md`, `package.json`, `.gitignore`, `src/proxy.ts`, `prisma/schema.prisma`, `src/lib/env.ts`, `src/lib/ai/*`, `src/lib/planner/{generator,assistant}.ts`, `src/app/api/health/ai/route.ts`, `src/app/api/trips/*`, `src/components/trips/*`, and all unit/integration/E2E tests.
-   - Identified and fixed 4 subtle post-audit edge cases:
-     1) `src/lib/ai/pipeline.ts`: Saved `modelUsed` inside `AiResponseCache` payload so cache hits keep the exact model name (e.g., `gemini-3.5-flash-lite`) instead of `gemini:cached`.
-     2) `src/lib/planner/generator.ts`: Added `loadDeduplicatedTripResult` so idempotent / concurrent deduplicated returns preserve persisted `TripGenerationMetadata` (`providerUsed`, `modelUsed`, `fallbackUsed`, `reasonCode`, `fallbackReason`).
-     3) `src/components/trips/travel-assistant-panel.tsx` & `generation-engine-badge.tsx`: Added EOF SSE buffer flush (`/\r?\n\r?\n/` + `decoder.decode()`) and mobile wrapping classes (`max-w-full whitespace-normal text-left break-words`).
-     4) `src/components/trips/create-trip-form.tsx`: Decoupled `warnings` toast from fallback/AI provider toast so fallback reasons and live AI engine names remain visible on budget-constrained trips.
-2. **Phase 2 — Live Gemini & Groq Verification**:
-   - Verified `.env` `GEMINI_API_KEY`: `GET /api/health/ai` returned `200 OK` (`gemini-3.5-flash-lite`, `674ms`), uncached live 2-day Udaipur itinerary generation succeeded via Gemini (`5.2s`, `providerUsed="gemini"`, `modelUsed="gemini-3.5-flash-lite"`), repeat Postgres cache hit preserved `modelUsed="gemini-3.5-flash-lite"` (`34ms`), and live Grounded Advisor Q&A succeeded (`905ms`).
-   - Confirmed `GROQ_API_KEY` is unset in local `.env` (`SKIPPED: missing_key` locally; configured in production Vercel per `/api/health`).
-3. **Phase 3 — Vercel & GitHub CI Audit**:
-   - Verified `npx vercel@latest` (`68.2.0`) is installed but logged out (`Logged out`), so Vercel dashboard env vars and runtime logs could not be directly inspected from CLI.
-   - Confirmed live public endpoints on `https://travelplanner-ai-seven.vercel.app`: `/api/health` -> `200 OK` (`configuredAiProviders: ["gemini", "groq"]`, `databaseReachable: true`) and `/api/health/ai` -> `401 Unauthorized` (JSON).
-   - Confirmed GitHub Actions `CI` on commit `9020591` passed (`completed`, `success`).
-4. **Phase 4 — Final Verification Matrix**:
-   - `npm run lint`: passed (`0` errors, `0` warnings).
-   - `npm run typecheck`: passed (`0` errors).
-   - `npm test`: `14/14` suites, `66/66` tests passed against live PostgreSQL + mocks.
+## Completed Tasks
+1. **Task 1 — Live Post-Fix Metrics & Benchmark Safety (`docs/metrics-live.json`)**:
+   - Verified `.env` `DATABASE_URL` points strictly to local Postgres (`localhost:51214`) and added explicit production-host refusal (`neon.tech`, `vercel`, `supabase`) inside `scripts/measure-live-ai.ts` & `scripts/measure-metrics.ts`.
+   - Archived historical pre-fix metrics to `docs/metrics-live-pre-fix-2026-12-02.json`.
+   - Ran `npm run metrics:live` (`2026-12-03T09:36:48.034Z`, local Gemini `gemini-3.5-flash-lite` -> `gemini-3.1-flash-lite` / `gemini-flash-lite-latest`): **90%** first-pass validity (`18/20`), **95%** post-retry AI completion (`19/20`), **12,103ms** avg / **21,355ms** p95 latency, **5%** fallback (`1/20` on `provider_unavailable`).
+   - Updated `scripts/measure-metrics.ts` so the zero-key Postgres benchmark truly isolates zero-key mode (**37ms** avg DB write across `5` trips) and clearly labels the mocked test as `"fault-injection test (mocked providers)"` (**60% -> 90%** recovery, `12ms` orchestration overhead).
+2. **Task 2 — Automated Checks & Coverage (`2026-12-03`)**:
+   - `npm run lint`: **0** errors/warnings.
+   - `npm run typecheck`: **0** errors.
+   - `npx vitest run --coverage`: **14/14** files, **66/66** tests passed (**77.85%** lines, **75.52%** statements, **74.71%** functions).
    - `npm run build`: Next.js `16.4.6` (Turbopack) + Prisma generate passed.
-   - `npm run test:e2e`: `3/3` Playwright Chromium E2E journeys passed (including desktop + `375x812` mobile viewport checks and `/api/health/ai` `200`/`401` checks).
+   - `npm run test:e2e`: **3/3** Playwright Chromium E2E journeys passed.
+3. **Tasks 3, 4, 5, 6 — Sample Polish, Security Audit, Docs & Screenshots Guide**:
+   - Polished Kyoto landing preview in `src/components/landing/interactive-landing-preview.tsx` replacing generic `"Category"` dining labels with `"Pontocho Alley & Kawaramachi Local Dining"` and `"Togetsukyo Riverside Soba & Uji Matcha Houses"`.
+   - Moved `demo.planner@travelmate.local` credentials cleanly under `"Local development only — optional demo credentials"` in `README.md` and verified `.gitignore` + `.env.example` + full 41-commit Git history secret scan (`0` real keys or DB URLs leaked).
+   - Rewrote `docs/RESUME.md`, `README.md`, `docs/INTERVIEW_NOTES.md`, and created `docs/screenshots/README.md` with the 5 manual capture targets & name/origin-town privacy crop reminder.
