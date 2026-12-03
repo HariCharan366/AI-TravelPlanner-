@@ -340,7 +340,7 @@ export async function runGroundedAdvisor(params: {
     } else {
       if (mutationRequested) {
         const aiRes = await generateJsonWithFailover({
-          systemPrompt: `${AI_SAFETY_SYSTEM_RULES} You are TravelMate's grounded AI Trip Advisor. Answer using ONLY facts in the provided TRIP_SNAPSHOT. Because the user wants to modify the itinerary or costs, return valid JSON matching { answer: string, proposal: { summary, estimatedBudgetDelta, operations: [...] } | null }. Use ONLY exact dayId and activityId strings from TRIP_SNAPSHOT.`,
+          systemPrompt: `${AI_SAFETY_SYSTEM_RULES} You are TravelMate's grounded AI Trip Advisor. Answer using ONLY facts in the provided TRIP_SNAPSHOT. Return strictly valid JSON { answer: string (<=1800 chars), proposal: { summary: string, estimatedBudgetDelta: number, operations: [1..5 items] } }. Allowed operations items: (1) { op: "UPDATE_ACTIVITY", activityId, dayNumber, previousTitle, newTitle, newDescription, previousCost, newEstimatedCost } using an exact activityId from TRIP_SNAPSHOT; (2) { op: "ADD_ACTIVITY", dayId, dayNumber, period: "MORNING"|"AFTERNOON"|"EVENING", category: "ATTRACTION"|"RESTAURANT"|"LODGING"|"TRANSPORT"|"OTHER", title, description, startTime: "HH:MM", endTime: "HH:MM", durationMinutes, estimatedCost, cuisineType: string|null } using an exact dayId; (3) { op: "UPDATE_EXPENSE", category: "ACCOMMODATION"|"LOCAL_TRANSPORT"|"FOOD"|"ATTRACTIONS"|"ACTIVITIES"|"SHOPPING"|"MISCELLANEOUS", previousAmount, newEstimatedAmount, newNotes }. When asked to make a day cheaper or adjust costs, propose 1-2 concrete UPDATE_ACTIVITY or UPDATE_EXPENSE operations targeting the paid items.`,
           userPrompt: stripEmailsAndSecrets(
             `User request:\n${wrapUntrustedUserData("USER_QUESTION", cleanQuestion)}\n\nTRIP_SNAPSHOT:\n${wrapUntrustedUserData(
               "TRIP_SNAPSHOT",
@@ -353,14 +353,25 @@ export async function runGroundedAdvisor(params: {
         });
 
         if (aiRes.ok) {
-          const validProposal = validateProposalIntegrity(aiRes.data.proposal, trip);
+          let validProposal = validateProposalIntegrity(aiRes.data.proposal, trip);
+          let effectiveAnswer = aiRes.data.answer;
+          if (!validProposal) {
+            const detFallback = buildDeterministicProposal({ questionLower, trip });
+            const verifiedDetProposal = validateProposalIntegrity(detFallback.proposal, trip);
+            if (verifiedDetProposal) {
+              validProposal = verifiedDetProposal;
+              if (/\bno changes\b/i.test(effectiveAnswer)) {
+                effectiveAnswer = `${effectiveAnswer}\n\nPrepared grounded preview diff: ${verifiedDetProposal.summary}`;
+              }
+            }
+          }
           if (params.onDelta) {
-            for (const word of aiRes.data.answer.split(/(\s+)/)) {
+            for (const word of effectiveAnswer.split(/(\s+)/)) {
               if (word) params.onDelta(word);
             }
           }
           return {
-            answer: aiRes.data.answer,
+            answer: effectiveAnswer,
             providerUsed: aiRes.providerUsed,
             modelUsed: aiRes.modelUsed,
             fallbackUsed: false,

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { validateAndCritiqueItinerary } from "@/lib/ai/critic";
 import {
   buildGeminiResponseJsonSchema,
@@ -22,7 +23,11 @@ import {
   stripEmailsAndSecrets,
   wrapUntrustedUserData,
 } from "@/lib/ai/safety";
-import { aiResearcherOutputSchema, type AiItineraryPlan } from "@/lib/ai/schemas";
+import {
+  aiAdvisorStructuredReplySchema,
+  aiResearcherOutputSchema,
+  type AiItineraryPlan,
+} from "@/lib/ai/schemas";
 import { checkRateLimit, clearRateLimits } from "@/lib/auth/rate-limit";
 
 const { mockGetCache, mockReserveQuota, mockSaveCache } = vi.hoisted(() => ({
@@ -452,6 +457,17 @@ describe("AI Layer — Safety, Zod Retry, Multi-Provider Failover & Critic Loop"
     const simplified = buildGeminiResponseJsonSchema(aiResearcherOutputSchema) as Record<string, unknown>;
     expect(JSON.stringify(simplified)).not.toContain("minLength");
     expect(JSON.stringify(simplified)).not.toContain("$schema");
+
+    const simplifiedAdvisor = buildGeminiResponseJsonSchema(
+      aiAdvisorStructuredReplySchema
+    ) as { properties?: Record<string, unknown> };
+    expect(simplifiedAdvisor.properties?.answer).toBeTruthy();
+    expect(simplifiedAdvisor.properties?.proposal).toBeTruthy();
+
+    const simplifiedLiteral = buildGeminiResponseJsonSchema(
+      z.object({ op: z.literal("UPDATE_ACTIVITY") })
+    );
+    expect(JSON.stringify(simplifiedLiteral)).toContain('"enum":["UPDATE_ACTIVITY"]');
 
     // Timeout error maps cleanly to reasonCode="timeout" and respects deadlineAt budget
     process.env.GEMINI_API_KEY = "gemini-k";

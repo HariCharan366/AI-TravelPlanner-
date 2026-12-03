@@ -170,6 +170,10 @@ function simplifyNodeForGemini(node: unknown): unknown {
   if (node && typeof node === "object") {
     const out: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(node)) {
+      if (key === "const") {
+        out.enum = [val];
+        continue;
+      }
       if (!GEMINI_SCHEMA_ALLOWED_KEYS.has(key)) continue;
       if (key === "properties" && val && typeof val === "object") {
         const mappedProps: Record<string, unknown> = {};
@@ -580,21 +584,21 @@ export async function generateJsonWithFailover<T>(params: {
   providersOverride?: ProviderConfig[];
 }): Promise<
   | {
-      ok: true;
-      data: T;
-      providerUsed: FreeAiProviderId;
-      modelUsed: string;
-      retriesCount: number;
-      attempts: ProviderAttemptLog[];
-    }
+    ok: true;
+    data: T;
+    providerUsed: FreeAiProviderId;
+    modelUsed: string;
+    retriesCount: number;
+    attempts: ProviderAttemptLog[];
+  }
   | {
-      ok: false;
-      retriesCount: number;
-      attempts: ProviderAttemptLog[];
-      errorCode: string;
-      reasonCode: AiFailureReasonCode;
-      attemptsSummary: string;
-    }
+    ok: false;
+    retriesCount: number;
+    attempts: ProviderAttemptLog[];
+    errorCode: string;
+    reasonCode: AiFailureReasonCode;
+    attemptsSummary: string;
+  }
 > {
   const providers = params.providersOverride ?? getConfiguredAiProviders();
   const env = getServerEnv();
@@ -828,19 +832,19 @@ export async function streamTextWithFailover(params: {
   providersOverride?: ProviderConfig[];
 }): Promise<
   | {
-      ok: true;
-      fullText: string;
-      providerUsed: FreeAiProviderId;
-      modelUsed: string;
-      attempts: ProviderAttemptLog[];
-    }
+    ok: true;
+    fullText: string;
+    providerUsed: FreeAiProviderId;
+    modelUsed: string;
+    attempts: ProviderAttemptLog[];
+  }
   | {
-      ok: false;
-      errorCode: string;
-      reasonCode: AiFailureReasonCode;
-      attempts: ProviderAttemptLog[];
-      attemptsSummary: string;
-    }
+    ok: false;
+    errorCode: string;
+    reasonCode: AiFailureReasonCode;
+    attempts: ProviderAttemptLog[];
+    attemptsSummary: string;
+  }
 > {
   const providers = params.providersOverride ?? getConfiguredAiProviders();
   if (providers.length === 0) {
