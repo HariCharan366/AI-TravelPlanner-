@@ -228,8 +228,23 @@ export const assistantQuestionSchema = z.object({
   stream: z.boolean().optional(),
 });
 
+export const transitEstimateRequestSchema = z.object({
+  originName: z.string().trim().min(2).max(160),
+  originPlaceId: z.string().trim().max(255).optional().default(""),
+  destinationName: z.string().trim().min(2).max(160),
+  destinationPlaceId: z.string().trim().max(255).optional().default(""),
+  departureDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  returnDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  travellersCount: z.number().int().min(1).max(20).optional().default(2),
+  totalBudget: z.number().min(100).max(50_000_000).optional(),
+  currency: z.enum(currencyCodes).optional().default("INR"),
+  travelStyle: z.enum(TRAVEL_STYLES).optional().default("MODERATE"),
+  intercityTransportMode: z.enum(INTERCITY_TRANSPORT_MODES).optional().default("AUTO"),
+});
+
 export type CreateTripInput = z.infer<typeof createTripSchema>;
 export type DestinationRecommendInput = z.infer<typeof destinationRecommendSchema>;
+export type TransitEstimateRequestInput = z.infer<typeof transitEstimateRequestSchema>;
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
 export type TravelStyle = (typeof TRAVEL_STYLES)[number];
 export type IntercityTransportMode = (typeof INTERCITY_TRANSPORT_MODES)[number];
