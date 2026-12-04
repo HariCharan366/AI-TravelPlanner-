@@ -24,3 +24,21 @@ export function buildGoogleMapsDirectionsUrl(params: {
   }
   return `https://www.google.com/maps/dir/?${search.toString()}`;
 }
+
+export function buildGoogleFlightsSearchUrl(params: {
+  originIata: string;
+  destinationIata: string;
+  departureDate?: string | null;
+  returnDate?: string | null;
+}): string {
+  const origin = params.originIata.trim().toUpperCase();
+  const dest = params.destinationIata.trim().toUpperCase();
+  const parts = [`Flights from ${origin} to ${dest}`];
+  if (params.departureDate && params.returnDate) {
+    parts.push(`on ${params.departureDate} through ${params.returnDate}`);
+  } else if (params.departureDate) {
+    parts.push(`on ${params.departureDate}`);
+  }
+  const query = new URLSearchParams({ q: parts.join(" ") });
+  return `https://www.google.com/travel/flights?${query.toString()}`;
+}
