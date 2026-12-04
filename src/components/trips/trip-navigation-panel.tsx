@@ -9,6 +9,7 @@ import {
   buildGoogleMapsSearchUrl,
 } from "@/lib/maps/links";
 import { cn } from "@/lib/utils";
+import { stripMealTitlePrefix } from "@/lib/planner/dining-archetypes";
 import type { ActivitySourceType } from "@/lib/validation/trip";
 
 const DynamicLeafletRouteMap = dynamic(
@@ -178,15 +179,12 @@ export function TripNavigationPanel({
         ) : (
           filteredStops.map((stop, idx) => {
             const previousStop = idx > 0 ? filteredStops[idx - 1] : null;
-            const cleanTitle = stop.title.replace(
-              /^(Midday Lunch|Evening Dinner|Reasonable Lunch|Reasonable Dinner):\s*/i,
-              ""
-            );
+            const cleanTitle = stripMealTitlePrefix(stop.title);
             const searchQuery = `${cleanTitle} ${destinationName}`;
             const searchHref = buildGoogleMapsSearchUrl(searchQuery);
             const directionsHref = buildGoogleMapsDirectionsUrl({
               origin: previousStop
-                ? `${previousStop.title.replace(/^(Midday Lunch|Evening Dinner|Reasonable Lunch|Reasonable Dinner):\s*/i, "")} ${destinationName}`
+                ? `${stripMealTitlePrefix(previousStop.title)} ${destinationName}`
                 : originName || destinationName,
               destination: searchQuery,
             });

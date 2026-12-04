@@ -66,6 +66,7 @@ import { PlacesDirectory } from "@/components/trips/places-directory";
 import { GenerationEngineBadge } from "@/components/trips/generation-engine-badge";
 import { StayAndFoodGuideCard } from "@/components/trips/stay-and-food-guide-card";
 import { WeatherForecastStrip } from "@/components/trips/weather-forecast-strip";
+import { stripMealTitlePrefix } from "@/lib/planner/dining-archetypes";
 import type {
   TripActivityItem,
   TripDayItem,
@@ -807,16 +808,13 @@ export function TripWorkspace({
                     ) : (
                       selectedDay.activities.map((act, idx) => {
                         const prevAct = idx > 0 ? selectedDay.activities[idx - 1] : null;
-                        const cleanActTitle = act.title.replace(
-                          /^(Midday Lunch|Evening Dinner):\s*/i,
-                          ""
-                        );
+                        const cleanActTitle = stripMealTitlePrefix(act.title);
                         const searchUrl = buildGoogleMapsSearchUrl(
                           `${cleanActTitle} ${trip.destinationName}`
                         );
                         const prevDirectionsUrl = prevAct
                           ? buildGoogleMapsDirectionsUrl({
-                            origin: `${prevAct.title.replace(/^(Midday Lunch|Evening Dinner):\s*/i, "")} ${trip.destinationName}`,
+                            origin: `${stripMealTitlePrefix(prevAct.title)} ${trip.destinationName}`,
                             destination: `${cleanActTitle} ${trip.destinationName}`,
                           })
                           : null;

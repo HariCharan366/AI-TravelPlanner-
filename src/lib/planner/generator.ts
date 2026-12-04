@@ -11,13 +11,20 @@ import {
   roundMoney,
 } from "@/lib/budget/calculator";
 import {
+  DEFAULT_COST_BASELINE_INR,
   findCuratedDestination,
   normalizeText,
   type CuratedAttractionItem,
   type CuratedDestination,
-  type CuratedFoodGuideItem,
   type StyleDailyCostBaselineInr,
 } from "@/lib/planner/destinations";
+import {
+  formatMealStopText,
+  pickMealVenue,
+  resolveDiningTier,
+  type DiningTier,
+  type PickedMealCandidate,
+} from "@/lib/planner/dining-picker";
 import {
   calculateHaversineDistanceMeters,
   getActivityProperties,
@@ -97,36 +104,6 @@ export interface PlannedExpenseDraft {
   estimatedAmount: number;
   notes: string;
 }
-
-const DEFAULT_COST_BASELINE_INR: Record<TravelStyle, StyleDailyCostBaselineInr> = {
-  BUDGET: {
-    accommodationPerRoomNight: 1600,
-    foodPerPersonDay: 650,
-    localTransportPerPersonDay: 350,
-    attractionsPerPersonDay: 250,
-    activitiesPerPersonDay: 300,
-    shoppingPerPersonDay: 300,
-    miscPerPersonDay: 200,
-  },
-  MODERATE: {
-    accommodationPerRoomNight: 4200,
-    foodPerPersonDay: 1300,
-    localTransportPerPersonDay: 850,
-    attractionsPerPersonDay: 550,
-    activitiesPerPersonDay: 700,
-    shoppingPerPersonDay: 750,
-    miscPerPersonDay: 400,
-  },
-  LUXURY: {
-    accommodationPerRoomNight: 13500,
-    foodPerPersonDay: 3200,
-    localTransportPerPersonDay: 2200,
-    attractionsPerPersonDay: 1200,
-    activitiesPerPersonDay: 2000,
-    shoppingPerPersonDay: 1800,
-    miscPerPersonDay: 900,
-  },
-};
 
 function scoreAttractionCandidate(
   item: CuratedAttractionItem,
@@ -330,86 +307,67 @@ function buildGenericThematicExploreStop(params: {
 }
 
 function buildFoodStopDraft(params: {
-  destinationName: string;
-  foodGuide: CuratedFoodGuideItem | null;
+  pickedMeal: PickedMealCandidate;
   famousDishes: string[];
-  reasonableFoodArea: string;
   period: "AFTERNOON" | "EVENING";
-  style: TravelStyle;
+  diningTier: DiningTier;
+  budgetConstrained: boolean;
   travellersCount: number;
   currency: string;
   vegetarianPref: boolean;
   allocatedPerMealCost: number | null;
 }): PlannedActivityDraft {
-  const mealLabel = params.period === "AFTERNOON" ? "Lunch" : "Dinner";
+  const mealType = params.period === "AFTERNOON" ? "LUNCH" : "DINNER";
   const timeBlock =
     params.period === "AFTERNOON"
       ? { startTime: "12:30", endTime: "13:45", durationMinutes: 75 }
       : { startTime: "19:30", endTime: "20:45", durationMinutes: 75 };
 
-  if (params.foodGuide) {
-    const tierInr =
-      params.style === "BUDGET"
-        ? params.foodGuide.budgetCostPerPersonInr
-        : params.style === "LUXURY"
-          ? params.foodGuide.luxuryCostPerPersonInr
-          : params.foodGuide.moderateCostPerPersonInr;
+  const guide = params.pickedMeal.guide;
+  const tierInr =
+    params.diningTier === "BUDGET"
+      ? guide.budgetCostPerPersonInr
+      : params.diningTier === "LUXURY"
+        ? guide.luxuryCostPerPersonInr
+        : guide.moderateCostPerPersonInr;
 
-    const rawCost = convertFromInrEstimate(tierInr * params.travellersCount, params.currency);
-    const mealCost =
-      params.allocatedPerMealCost !== null
-        ? Math.min(rawCost, params.allocatedPerMealCost)
-        : rawCost;
-
-    return {
-      orderIndex: 0,
-      period: params.period,
-      category: "RESTAURANT",
-      title: `Reasonable ${mealLabel}: ${params.foodGuide.title}`,
-      description: `${params.foodGuide.description} Signature tastes: ${params.famousDishes.slice(0, 3).join(", ")}. Clean budget dining zone: ${params.foodGuide.areaLabel}.${params.vegetarianPref ? " Vegetarian-friendly focus." : ""} Tap Open in Google Maps for live ratings & prices.`,
-      startTime: timeBlock.startTime,
-      endTime: timeBlock.endTime,
-      durationMinutes: timeBlock.durationMinutes,
-      estimatedCost: mealCost,
-      costBasis: `Budget-aligned meal estimate for ${params.travellersCount}`,
-      travelMinutesFromPrev: null,
-      travelDistanceMeters: null,
-      googlePlaceId: `curated-food:${params.foodGuide.id}`,
-      sourceType: "CURATED_GUIDE",
-      isVerifiedPlace: true,
-      cuisineType: params.foodGuide.cuisineType,
-      coords: null,
-    };
-  }
-
-  const cityShort = params.destinationName.split(",")[0]?.trim() || params.destinationName;
-  const fallbackTierInr = params.style === "BUDGET" ? 180 : params.style === "LUXURY" ? 1200 : 400;
-  const rawCost = convertFromInrEstimate(
-    fallbackTierInr * params.travellersCount,
-    params.currency
-  );
+  const rawCost = convertFromInrEstimate(tierInr * params.travellersCount, params.currency);
+  // Only cap against allocatedPerMealCost when the trip is genuinely budget-constrained.
   const mealCost =
-    params.allocatedPerMealCost !== null ? Math.min(rawCost, params.allocatedPerMealCost) : rawCost;
+    params.budgetConstrained && params.allocatedPerMealCost !== null
+      ? Math.min(rawCost, params.allocatedPerMealCost)
+      : rawCost;
 
-  const dishSummary = params.famousDishes.slice(0, 2).join(" & ");
+  const formatted = formatMealStopText({
+    tier: params.diningTier,
+    mealType,
+    guide,
+    famousDishes: params.famousDishes,
+    vegetarianPref: params.vegetarianPref,
+    travellersCount: params.travellersCount,
+  });
 
   return {
     orderIndex: 0,
     period: params.period,
     category: "RESTAURANT",
-    title: `Famous Local Food & Reasonable ${mealLabel} in ${cityShort}`,
-    description: `Recommended food zone (${params.reasonableFoodArea}) for ${dishSummary || "regional specialties"} at budget-friendly rates.${params.vegetarianPref ? " Prioritize pure vegetarian tiffins/thalis." : ""} Verify live venue reviews in Google Maps.`,
+    title: formatted.title,
+    description: formatted.description,
     startTime: timeBlock.startTime,
     endTime: timeBlock.endTime,
     durationMinutes: timeBlock.durationMinutes,
     estimatedCost: mealCost,
-    costBasis: `Reasonable-cost meal estimate for ${params.travellersCount}`,
+    costBasis: formatted.costBasis,
     travelMinutesFromPrev: null,
     travelDistanceMeters: null,
-    googlePlaceId: null,
-    sourceType: "UNVERIFIED_SUGGESTION",
-    isVerifiedPlace: false,
-    cuisineType: params.vegetarianPref ? "Vegetarian Regional" : "Famous Regional Dining",
+    googlePlaceId: params.pickedMeal.isGenericArchetype
+      ? `archetype-food:${guide.id}`
+      : `curated-food:${guide.id}`,
+    sourceType: params.pickedMeal.isGenericArchetype ? "UNVERIFIED_SUGGESTION" : "CURATED_GUIDE",
+    isVerifiedPlace: !params.pickedMeal.isGenericArchetype,
+    cuisineType: params.vegetarianPref
+      ? `${guide.cuisineType} (Veg-Friendly)`
+      : guide.cuisineType,
     coords: null,
   };
 }
@@ -548,6 +506,9 @@ function buildDayPlanInternal(params: {
   interests: string[];
   prefLower: string;
   usedAttractionIds: Set<string>;
+  usedFoodIds: Set<string>;
+  excludedFoodIds?: Set<string>;
+  diningTier: DiningTier;
   budgetConstrained: boolean;
   allocatedPerMealCost: number | null;
   journeyWindow?: JourneyScheduleWindow;
@@ -618,6 +579,7 @@ function buildDayPlanInternal(params: {
   const availableAttractions = (
     preferredMatches.length > 0 ? preferredMatches : nonPreferredFallback
   ).map((s) => s.entry);
+  const sameDayFoodIds = new Set<string>();
 
   const pickAttractionForPeriod = (preferredPeriod: ActivityPeriod) => {
     const exactIdx = availableAttractions.findIndex(
@@ -681,24 +643,32 @@ function buildDayPlanInternal(params: {
     }
   }
 
-  // 2. Afternoon Reasonable Meal / Famous Food Block (12:30 - 13:45)
-  const lunchFood =
-    params.curatedDest?.foodGuides[
-      (params.dayNumber - 1) % Math.max(1, params.curatedDest.foodGuides.length)
-    ] ?? null;
-
+  // 2. Afternoon Lunch Dining Block (12:30 - 13:45)
   if (dayStartMinutes <= 12 * 60 + 45 && dayEndMinutes >= 13 * 60 + 30) {
-    if (lunchFood) curatedStopsCount += 1;
+    const lunchPick = pickMealVenue({
+      guides: params.curatedDest?.foodGuides ?? [],
+      tier: params.diningTier,
+      mealType: "LUNCH",
+      dayNumber: params.dayNumber,
+      usedIds: params.usedFoodIds,
+      sameDayIds: sameDayFoodIds,
+      excludedIds: params.excludedFoodIds,
+      vegetarianPref,
+      interests: params.interests,
+      seedOffset: params.seedOffset ?? 0,
+      destinationName: params.destinationName,
+      reasonableFoodArea: lifestyle.reasonableFoodArea,
+    });
+    if (!lunchPick.isGenericArchetype) curatedStopsCount += 1;
     else unverifiedStopsCount += 1;
 
     activities.push(
       buildFoodStopDraft({
-        destinationName: params.destinationName,
-        foodGuide: lunchFood,
+        pickedMeal: lunchPick,
         famousDishes: lifestyle.famousDishes,
-        reasonableFoodArea: lifestyle.reasonableFoodArea,
         period: "AFTERNOON",
-        style: params.budgetConstrained ? "BUDGET" : params.travelStyle,
+        diningTier: params.diningTier,
+        budgetConstrained: params.budgetConstrained,
         travellersCount: params.travellersCount,
         currency: params.currency,
         vegetarianPref,
@@ -776,23 +746,32 @@ function buildDayPlanInternal(params: {
     }
   }
 
-  // 5. Evening Famous Food Dinner Category (included only when return journey hasn't already departed)
+  // 5. Evening Dinner Dining Block (included only when return journey hasn't already departed)
   if (dayEndMinutes >= 20 * 60) {
-    const dinnerFood =
-      params.curatedDest?.foodGuides[
-        params.dayNumber % Math.max(1, params.curatedDest.foodGuides.length)
-      ] ?? lunchFood;
-    if (dinnerFood) curatedStopsCount += 1;
+    const dinnerPick = pickMealVenue({
+      guides: params.curatedDest?.foodGuides ?? [],
+      tier: params.diningTier,
+      mealType: "DINNER",
+      dayNumber: params.dayNumber,
+      usedIds: params.usedFoodIds,
+      sameDayIds: sameDayFoodIds,
+      excludedIds: params.excludedFoodIds,
+      vegetarianPref,
+      interests: params.interests,
+      seedOffset: params.seedOffset ?? 0,
+      destinationName: params.destinationName,
+      reasonableFoodArea: lifestyle.reasonableFoodArea,
+    });
+    if (!dinnerPick.isGenericArchetype) curatedStopsCount += 1;
     else unverifiedStopsCount += 1;
 
     activities.push(
       buildFoodStopDraft({
-        destinationName: params.destinationName,
-        foodGuide: dinnerFood,
+        pickedMeal: dinnerPick,
         famousDishes: lifestyle.famousDishes,
-        reasonableFoodArea: lifestyle.reasonableFoodArea,
         period: "EVENING",
-        style: params.budgetConstrained ? "BUDGET" : params.travelStyle,
+        diningTier: params.diningTier,
+        budgetConstrained: params.budgetConstrained,
         travellersCount: params.travellersCount,
         currency: params.currency,
         vegetarianPref,
@@ -914,13 +893,13 @@ function buildExpensesForTrip(params: {
   expenses: PlannedExpenseDraft[];
   budgetGuidanceTips: string[];
   budgetConstrained: boolean;
+  diningTier: DiningTier;
   allocatedPerMealCost: number;
   travelPlan: ExpectedTravelCalculation;
   excludedExpenses: string[];
 } {
-  const baseline = (params.curatedDest?.dailyCostsInr ?? DEFAULT_COST_BASELINE_INR)[
-    params.travelStyle
-  ];
+  const baselineTable = params.curatedDest?.dailyCostsInr ?? DEFAULT_COST_BASELINE_INR;
+  const baseline = baselineTable[params.travelStyle];
   const lowCostFocus =
     params.travelStyle === "BUDGET" ||
     params.prefLower.includes("avoid expensive") ||
@@ -971,6 +950,18 @@ function buildExpensesForTrip(params: {
     estInr.misc;
 
   const userBudgetInr = convertToInrEstimate(params.totalBudget, params.currency);
+  const perPersonPerDayBudgetInr =
+    userBudgetInr / Math.max(1, days * params.travellersCount);
+  const isBudgetConstrained = totalBaselineWithTravelInr > userBudgetInr;
+  const diningTier = resolveDiningTier(
+    params.travelStyle,
+    perPersonPerDayBudgetInr,
+    baselineTable,
+    {
+      budgetConstrained: isBudgetConstrained,
+      prefLower: params.prefLower,
+    }
+  );
   const lifestyle = getDestinationLifestyleGuide({
     destinationId: params.destinationId,
     destinationName: params.destinationName,
@@ -1008,6 +999,7 @@ function buildExpensesForTrip(params: {
 
     return {
       budgetConstrained: false,
+      diningTier,
       allocatedPerMealCost,
       travelPlan: rawTravelPlan,
       excludedExpenses,
@@ -1182,6 +1174,7 @@ function buildExpensesForTrip(params: {
 
   return {
     budgetConstrained: true,
+    diningTier,
     allocatedPerMealCost: perMealTotal,
     travelPlan: constrainedTravelPlan,
     excludedExpenses,
@@ -1641,6 +1634,7 @@ async function generateAndSaveTripInternal(params: {
 
   if (plannedDays.length === 0) {
     const usedAttractionIds = new Set<string>();
+    const usedFoodIds = new Set<string>();
     verifiedCount = 0;
     unverifiedCount = 0;
 
@@ -1661,6 +1655,8 @@ async function generateAndSaveTripInternal(params: {
         interests: input.interests,
         prefLower: prefCombined,
         usedAttractionIds,
+        usedFoodIds,
+        diningTier: initialCostPlan.diningTier,
         budgetConstrained: initialCostPlan.budgetConstrained,
         allocatedPerMealCost: initialCostPlan.budgetConstrained
           ? initialCostPlan.allocatedPerMealCost
@@ -1952,6 +1948,10 @@ export function generateSingleDayPreview(params: {
   travelStyle: TravelStyle;
   interests: string[];
   existingUsedRefs: string[];
+  excludedFoodRefs?: string[];
+  totalBudget?: number;
+  durationDays?: number;
+  seedOffset?: number;
   focusNote: string;
 }): {
   day: PlannedDayDraft;
@@ -1963,10 +1963,53 @@ export function generateSingleDayPreview(params: {
     findCuratedDestination(params.destinationPlaceId) ??
     findCuratedDestination(params.destinationName);
 
-  const usedSet = new Set<string>(
-    params.existingUsedRefs.map((ref) =>
-      ref.startsWith("curated:") ? ref.slice("curated:".length) : ref
-    )
+  const usedSet = new Set<string>();
+  const usedFoodIds = new Set<string>();
+  for (const ref of params.existingUsedRefs) {
+    if (ref.startsWith("curated-food:")) {
+      usedFoodIds.add(ref.slice("curated-food:".length));
+    } else if (ref.startsWith("archetype-food:")) {
+      usedFoodIds.add(ref.slice("archetype-food:".length));
+    } else if (ref.startsWith("curated:")) {
+      usedSet.add(ref.slice("curated:".length));
+    } else {
+      usedSet.add(ref);
+    }
+  }
+
+  const excludedFoodIds = new Set<string>();
+  for (const ref of params.excludedFoodRefs ?? []) {
+    if (ref.startsWith("curated-food:")) {
+      excludedFoodIds.add(ref.slice("curated-food:".length));
+    } else if (ref.startsWith("archetype-food:")) {
+      excludedFoodIds.add(ref.slice("archetype-food:".length));
+    } else {
+      excludedFoodIds.add(ref);
+    }
+  }
+
+  const prefLower = params.focusNote.toLowerCase();
+  const isBudgetConstrained =
+    params.travelStyle === "BUDGET" ||
+    prefLower.includes("low cost") ||
+    prefLower.includes("cheaper") ||
+    prefLower.includes("avoid expensive");
+  const baselineTable = curatedDest?.dailyCostsInr ?? DEFAULT_COST_BASELINE_INR;
+  const fallbackDailyPerPersonInr = baselineTable[params.travelStyle].foodPerPersonDay * 4;
+  const perPersonPerDayBudgetInr =
+    params.totalBudget !== undefined
+      ? convertToInrEstimate(params.totalBudget, params.currency) /
+        Math.max(1, (params.durationDays ?? 3) * params.travellersCount)
+      : fallbackDailyPerPersonInr;
+
+  const diningTier = resolveDiningTier(
+    params.travelStyle,
+    perPersonPerDayBudgetInr,
+    baselineTable,
+    {
+      budgetConstrained: isBudgetConstrained,
+      prefLower,
+    }
   );
 
   const res = buildDayPlanInternal({
@@ -1979,11 +2022,14 @@ export function generateSingleDayPreview(params: {
     currency: params.currency,
     travelStyle: params.travelStyle,
     interests: params.interests,
-    prefLower: params.focusNote.toLowerCase(),
+    prefLower,
     usedAttractionIds: usedSet,
-    budgetConstrained: params.travelStyle === "BUDGET" || params.focusNote.toLowerCase().includes("low cost"),
+    usedFoodIds,
+    excludedFoodIds,
+    diningTier,
+    budgetConstrained: isBudgetConstrained,
     allocatedPerMealCost: null,
-    seedOffset: (Date.now() % 7) + params.dayNumber,
+    seedOffset: params.seedOffset ?? (Date.now() % 7) + params.dayNumber + 1,
   });
 
   const warnings: string[] = [];

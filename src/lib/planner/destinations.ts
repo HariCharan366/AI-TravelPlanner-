@@ -46,6 +46,36 @@ export interface StyleDailyCostBaselineInr {
   miscPerPersonDay: number;
 }
 
+export const DEFAULT_COST_BASELINE_INR: Record<TravelStyle, StyleDailyCostBaselineInr> = {
+  BUDGET: {
+    accommodationPerRoomNight: 1600,
+    foodPerPersonDay: 650,
+    localTransportPerPersonDay: 350,
+    attractionsPerPersonDay: 250,
+    activitiesPerPersonDay: 300,
+    shoppingPerPersonDay: 300,
+    miscPerPersonDay: 200,
+  },
+  MODERATE: {
+    accommodationPerRoomNight: 4200,
+    foodPerPersonDay: 1300,
+    localTransportPerPersonDay: 850,
+    attractionsPerPersonDay: 550,
+    activitiesPerPersonDay: 700,
+    shoppingPerPersonDay: 750,
+    miscPerPersonDay: 400,
+  },
+  LUXURY: {
+    accommodationPerRoomNight: 13500,
+    foodPerPersonDay: 3200,
+    localTransportPerPersonDay: 2200,
+    attractionsPerPersonDay: 1200,
+    activitiesPerPersonDay: 2000,
+    shoppingPerPersonDay: 1800,
+    miscPerPersonDay: 900,
+  },
+};
+
 export interface CuratedDestination {
   id: string;
   name: string;

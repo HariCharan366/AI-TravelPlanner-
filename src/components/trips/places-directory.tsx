@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { StayAndFoodGuideCard } from "@/components/trips/stay-and-food-guide-card";
 import { buildGoogleMapsDirectionsUrl, buildGoogleMapsSearchUrl } from "@/lib/maps/links";
+import { stripMealTitlePrefix } from "@/lib/planner/dining-archetypes";
 import {
   formatApproxDistanceLabel,
   getActivityProperties,
@@ -35,7 +36,7 @@ export function PlacesDirectory({
   const attractions = allActivities.filter((a) => a.category !== "RESTAURANT");
 
   function renderItem(item: (typeof allActivities)[number]) {
-    const cleanQuery = `${item.title.replace(/^(Midday Lunch|Evening Dinner):\s*/i, "")} ${destinationName}`;
+    const cleanQuery = `${stripMealTitlePrefix(item.title)} ${destinationName}`;
     const searchUrl = buildGoogleMapsSearchUrl(cleanQuery);
     const directionsUrl = buildGoogleMapsDirectionsUrl({ destination: cleanQuery });
     const distLabel = formatApproxDistanceLabel(item.travelDistanceMeters);

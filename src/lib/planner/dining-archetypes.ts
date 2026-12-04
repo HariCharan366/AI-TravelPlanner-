@@ -2,6 +2,17 @@ export type DiningTier = "BUDGET" | "MODERATE" | "LUXURY";
 export type MealFit = "LUNCH" | "DINNER" | "EITHER";
 export type DiningEntryScope = "venue" | "area";
 
+const MEAL_TITLE_PREFIX_REGEX =
+  /^(Budget Lunch|Budget Dinner|Signature Lunch|Fine Dining Dinner|Midday Lunch|Evening Dinner|Reasonable Lunch|Reasonable Dinner|Lunch|Dinner):\s*/i;
+
+/**
+ * Strips synthetic itinerary meal prefixes ("Fine Dining Dinner: ...", "Budget Lunch: ...")
+ * so Google Maps searches look up the clean venue or dining area name.
+ */
+export function stripMealTitlePrefix(title: string): string {
+  return title.replace(MEAL_TITLE_PREFIX_REGEX, "").trim();
+}
+
 export interface DiningArchetypeTemplate {
   id: string;
   tier: DiningTier;

@@ -124,6 +124,11 @@ export async function POST(
         d.activities.map((a) => a.googlePlaceId).filter((id): id is string => Boolean(id))
       );
 
+    const targetDayFoodRefs = targetDay.activities
+      .filter((a) => a.category === "RESTAURANT")
+      .map((a) => a.googlePlaceId)
+      .filter((id): id is string => Boolean(id));
+
     const regenerated = generateSingleDayPreview({
       destinationName: trip.destinationName,
       destinationPlaceId: trip.destinationPlaceId,
@@ -134,6 +139,9 @@ export async function POST(
       travelStyle: trip.travelStyle,
       interests: trip.interests,
       existingUsedRefs,
+      excludedFoodRefs: targetDayFoodRefs,
+      totalBudget: Number(trip.totalBudget),
+      durationDays: trip.durationDays,
       focusNote: parsed.data.focusNote || "",
     });
 
