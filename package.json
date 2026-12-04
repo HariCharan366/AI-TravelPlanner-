@@ -20,7 +20,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "metrics:fault-injection": "tsx scripts/measure-metrics.ts",
-    "metrics:live": "tsx scripts/measure-live-ai.ts"
+    "metrics:live": "tsx scripts/measure-live-ai.ts",
+    "validate:dining": "tsx scripts/validate-dining-data.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
