@@ -15,7 +15,7 @@ TravelMate AI follows a **hybrid AI + deterministic architecture** built on Next
    - **`pipeline.ts` & `critic.ts`**:
      1. SHA-256 cache lookup in PostgreSQL (`AiResponseCache`, 24h TTL).
      2. Per-user sliding-window rate limit (`ai-gen:userId`) + shared PostgreSQL daily counter (`AiUsageDailyCounter`).
-     3. Stage 1 Researcher -> Stage 2 Builder -> Stage 3 Budget Optimizer -> Stage 4 Deterministic Critic (checks exact day count, budget ceiling, 7-category completeness, duplicate sights, time overlaps, <= 6 stops/660min daily load, transit windows, avoided terms) + 1 targeted Re-Plan pass.
+     3. Stage 1 Researcher -> Stage 2 Builder (guided by resolved `diningTier`, per-meal budget range, vegetarian preferences, and grounded city dining options) -> Stage 3 Budget Optimizer -> Stage 4 Deterministic Critic (checks exact day count, budget ceiling, 7-category completeness, duplicate sights, same-day lunch/dinner differentiation, zero cross-day repeated restaurants, dining tier alignment, time overlaps, <= 6 stops/660min daily load, transit windows, avoided terms) + 1 targeted Re-Plan pass.
      4. Telemetry stored per generation inside `TripGenerationMetadata` (`providerUsed`, `retriesCount`, `criticPassed`, `fallbackUsed`, `cacheHit`, `criticIssues`).
    - **`safety.ts`**: Strips emails/API keys before outbound prompts, neutralizes injection tokens (`ignore previous instructions`, role markers), and wraps user-entered destination/preference fields in `<UNTRUSTED_USER_DATA>`.
 
@@ -32,4 +32,4 @@ TravelMate AI follows a **hybrid AI + deterministic architecture** built on Next
 5. **Product Export, Share & Visual Analytics**
    - **Maps**: Imperative `LeafletRouteMap` dynamically loaded with `ssr: false`, displaying numbered stop pins & sequential routes alongside external Google Maps links.
    - **Analytics**: Recharts `BudgetCharts` (category donut + daily stacked breakdown) synchronized live with `BudgetManager`.
-   - **Sharing & Exports**: Revocable cryptographic `shareToken` (`POST/DELETE /api/trips/[tripId]/share`) backing `/share/[token]` (notes & account info excluded), plus RFC 5545 `.ics` export (`src/lib/export/ics.ts`) and client-side `jsPDF` generation (`src/lib/export/pdf.ts`).
+   - **Sharing, Disclaimers & Exports**: Revocable cryptographic `shareToken` (`POST/DELETE /api/trips/[tripId]/share`) backing `/share/[token]` (notes & account info excluded), reusable `<VenueDisclaimer />` notices across itinerary/places/guide/landing/share views reminding travellers to verify hours/prices on Google Maps, plus RFC 5545 `.ics` export (`src/lib/export/ics.ts`) and client-side `jsPDF` generation (`src/lib/export/pdf.ts`).

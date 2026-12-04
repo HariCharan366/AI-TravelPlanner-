@@ -51,6 +51,9 @@ test.describe("TravelMate AI — Completely Free End-to-End User Journey", () =>
         name: /Plan budget-validated AI itineraries with live weather/i,
       })
     ).toBeVisible();
+    await expect(page.getByTestId("venue-disclaimer").first()).toContainText(
+      /Place and restaurant names are curated suggestions, not live listings/i
+    );
     const logoImg = page.getByRole("img", { name: "TravelMate AI Logo" }).first();
     await expect(logoImg).toBeVisible();
     await expect
@@ -147,6 +150,9 @@ test.describe("TravelMate AI — Completely Free End-to-End User Journey", () =>
     );
     await expect(page.getByTestId("weather-forecast-strip")).toBeVisible();
     await expect(page.getByTestId("leaflet-route-map")).toBeVisible();
+    await expect(page.getByTestId("venue-disclaimer").first()).toContainText(
+      /Please verify opening hours, prices and availability on Google Maps/i
+    );
     if (process.env.M2_MAP_SCREENSHOT_PATH) {
       await page.screenshot({ path: process.env.M2_MAP_SCREENSHOT_PATH, fullPage: false });
     }
@@ -177,11 +183,14 @@ test.describe("TravelMate AI — Completely Free End-to-End User Journey", () =>
     expect(shareUrl).toContain("/share/");
     await page.getByRole("button", { name: /^Close$/i }).click();
 
-    // Open public shared view in fresh incognito context -> confirms public read-only render
+    // Open public shared view in fresh incognito context -> confirms public read-only render + disclaimer
     const publicPage = await page.context().browser()!.newPage();
     await publicPage.goto(shareUrl);
     await expect(publicPage.getByText(/Shared Read-Only Itinerary/i)).toBeVisible();
     await expect(publicPage.getByRole("heading", { name: /Jaipur/i }).first()).toBeVisible();
+    await expect(publicPage.getByTestId("venue-disclaimer")).toContainText(
+      /Place and restaurant names are curated suggestions, not live listings/i
+    );
     await publicPage.close();
 
     // 7. Verify Onward Journey inside Day 1 & edit a scheduled activity on Day 1

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { buildTripIcsContent } from "@/lib/export/ics";
-import { buildTripItineraryPdfDoc, toPdfSafeText } from "@/lib/export/pdf";
+import { buildTripItineraryPdfDoc, buildTripShareText, toPdfSafeText } from "@/lib/export/pdf";
+import { CURATED_VENUE_DISCLAIMER_TEXT } from "@/lib/planner/dining-archetypes";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { BudgetCharts } from "@/components/trips/budget-charts";
 import { calculateBudgetSummary, calculateDailyBudgetBreakdown } from "@/lib/budget/calculator";
@@ -53,6 +54,7 @@ describe("Milestone 3 — Calendar .ics Export, Budget Charts & Dark Mode Toggle
     expect(ics).toContain("DTEND:20261210T104500\r\n");
     expect(ics).toContain("SUMMARY:[Day 1] Amber Fort\\, Hilltop\r\n");
     expect(ics).toContain("DESCRIPTION:Visit early\\;\\navoid crowds");
+    expect(ics).toContain("Please verify opening hours\\, prices and availability on Google Maps");
     expect(ics).toContain("END:VEVENT\r\nEND:VCALENDAR");
   });
 
@@ -213,5 +215,35 @@ describe("Milestone 3 — Calendar .ics Export, Budget Charts & Dark Mode Toggle
     expect(rawPdfText).toContain("TravelMate AI Smart Itinerary");
     expect(rawPdfText).toContain("INR 50,000");
     expect(rawPdfText).not.toContain("₹");
+    expect(rawPdfText).toContain("curated suggestions");
+    expect(rawPdfText).toContain("Google Maps before you go.");
+
+    const shareSummary = buildTripShareText({
+      trip: {
+        id: "trip-goa-1",
+        title: "Goa Coastal Trip",
+        destinationName: "Goa, India",
+        destinationPlaceId: "curated:goa-india",
+        originName: "Hyderabad",
+        departureDate: "2026-12-10",
+        returnDate: "2026-12-12",
+        durationDays: 3,
+        travellersCount: 2,
+        totalBudget: 50000,
+        currency: "INR",
+        travelStyle: "MODERATE",
+        interests: ["Beaches", "Food"],
+        additionalPreferences: null,
+        overviewDescription: null,
+        status: "GENERATED",
+        excludedExpenses: [],
+        practicalTips: [],
+        days: [],
+        notes: [],
+        assistantMessages: [],
+      },
+      budgetSummary: summary,
+    });
+    expect(shareSummary).toContain(CURATED_VENUE_DISCLAIMER_TEXT);
   });
 });

@@ -219,7 +219,7 @@ All metrics below come directly from running the repo's real test suites and ben
 2. **Limited Curated Destination Data**: Rich pre-verified attraction, neighborhood lodge zone, and local fare guides cover a finite curated catalog; destinations outside that list rely on live OpenStreetMap Nominatim/Overpass queries and AI synthesis.
 3. **Nominatim 1 req/sec Usage Policy**: Outbound OpenStreetMap Nominatim lookups are strictly serialized through an in-process `1.1s` queue with PostgreSQL TTL caching, adding ~1 second latency for uncached global destinations under concurrent requests.
 4. **Free Database Cold Starts**: Serverless PostgreSQL free tiers (such as Neon Free) automatically suspend idle compute after inactivity, causing brief wake latency on the first cold request.
-5. **Estimated (Not Live) Prices**: All 7-category expense totals, daily breakdowns, hotel bands, and activity entry allowances are planning estimates—not live airline, rail, hotel, or ticket inventory quotes. Verify live prices and opening hours before booking.
+5. **Estimated (Not Live) Prices & Curated Place / Dining Suggestions**: All 7-category expense totals, daily breakdowns, hotel bands, and activity entry allowances are planning estimates—not live airline, rail, hotel, or ticket inventory quotes. Place and restaurant names (tiered across Budget, Moderate, and Luxury dining pools with area-level fallback archetypes) are curated suggestions rather than live venue listings; verify current opening hours, menus, prices, and availability on Google Maps before visiting.
 
 ---
 

@@ -4,6 +4,8 @@ import { CreateTripForm } from "@/components/trips/create-trip-form";
 import { BudgetManager } from "@/components/trips/budget-manager";
 import { TripNavigationPanel } from "@/components/trips/trip-navigation-panel";
 import { StayAndFoodGuideCard } from "@/components/trips/stay-and-food-guide-card";
+import { PlacesDirectory } from "@/components/trips/places-directory";
+import { CURATED_VENUE_DISCLAIMER_TEXT } from "@/components/trips/venue-disclaimer";
 import { DestinationSelectorInput } from "@/components/trips/destination-selector-input";
 import { WeatherForecastStrip } from "@/components/trips/weather-forecast-strip";
 import { BrandLogo } from "@/components/layout/brand-logo";
@@ -160,6 +162,83 @@ describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel",
       "href",
       expect.stringContaining("https://www.google.com/maps/search/")
     );
+    const disclaimers = screen.getAllByTestId("venue-disclaimer");
+    expect(disclaimers).toHaveLength(2);
+    for (const d of disclaimers) {
+      expect(d).toHaveTextContent(CURATED_VENUE_DISCLAIMER_TEXT);
+    }
+  });
+
+  it("renders Google Maps verification disclaimers below both Attractions and Dining sections in PlacesDirectory", () => {
+    render(
+      <PlacesDirectory
+        destinationName="Jaipur, Rajasthan, India"
+        destinationPlaceId="curated:jaipur-india"
+        currency="INR"
+        days={[
+          {
+            id: "d1",
+            dayNumber: 1,
+            date: "2026-12-10",
+            title: "Day 1",
+            summary: null,
+            practicalTip: null,
+            activities: [
+              {
+                id: "a1",
+                dayId: "d1",
+                orderIndex: 0,
+                period: "MORNING",
+                category: "ATTRACTION",
+                title: "Amber Fort",
+                description: "Historic hilltop fort",
+                startTime: "09:00",
+                endTime: "11:00",
+                durationMinutes: 120,
+                estimatedCost: 500,
+                costBasis: "Entry fee",
+                travelMinutesFromPrev: null,
+                travelDistanceMeters: null,
+                googlePlaceId: "curated:jaipur-amber-fort",
+                sourceType: "CURATED_GUIDE",
+                isVerifiedPlace: true,
+                cuisineType: null,
+                userNotes: null,
+              },
+              {
+                id: "a2",
+                dayId: "d1",
+                orderIndex: 1,
+                period: "AFTERNOON",
+                category: "RESTAURANT",
+                title: "Lunch: Laxmi Misthan Bhandar (LMB), Johari Bazaar",
+                description: "Heritage vegetarian dining",
+                startTime: "12:30",
+                endTime: "13:45",
+                durationMinutes: 75,
+                estimatedCost: 620,
+                costBasis: "Mid-range dining",
+                travelMinutesFromPrev: null,
+                travelDistanceMeters: null,
+                googlePlaceId: "curated-food:jaipur-food-lmb",
+                sourceType: "CURATED_GUIDE",
+                isVerifiedPlace: true,
+                cuisineType: "Rajasthani Vegetarian",
+                userNotes: null,
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    const disclaimers = screen.getAllByTestId("venue-disclaimer");
+    expect(disclaimers).toHaveLength(4);
+    expect(screen.getByRole("heading", { name: /Attractions & Planned Stops/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /Regional Food Categories & Dining Guides/i })
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /Search in Google Maps/i }).length).toBeGreaterThanOrEqual(2);
   });
 
   it("renders Expected Travel Options card in BudgetManager with Train, Bus, and real local modes", () => {
