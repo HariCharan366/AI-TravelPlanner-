@@ -9,6 +9,7 @@ import { calculateBudgetSummary } from "@/lib/budget/calculator";
 import { buildGoogleMapsSearchUrl } from "@/lib/maps/links";
 import { prisma } from "@/lib/prisma";
 import { formatCurrency, formatDateRange } from "@/lib/utils";
+import { VenueDisclaimer } from "@/components/trips/venue-disclaimer";
 
 export const dynamic = "force-dynamic";
 
@@ -220,6 +221,7 @@ export default async function PublicSharedTripPage({
               </CardContent>
             </Card>
           ))}
+          <VenueDisclaimer />
         </section>
 
         <Card>

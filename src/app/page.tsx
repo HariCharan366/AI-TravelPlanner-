@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { InteractiveLandingPreview } from "@/components/landing/interactive-landing-preview";
+import { VenueDisclaimer } from "@/components/trips/venue-disclaimer";
 
 export const dynamic = "force-dynamic";
 
@@ -271,6 +272,7 @@ export default async function HomePage() {
 
           <div id="map-preview">
             <InteractiveLandingPreview />
+            <VenueDisclaimer compact className="mt-4" />
           </div>
         </section>
 

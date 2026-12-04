@@ -2,6 +2,9 @@ export type DiningTier = "BUDGET" | "MODERATE" | "LUXURY";
 export type MealFit = "LUNCH" | "DINNER" | "EITHER";
 export type DiningEntryScope = "venue" | "area";
 
+export const CURATED_VENUE_DISCLAIMER_TEXT =
+  "Place and restaurant names are curated suggestions, not live listings. Please verify opening hours, prices and availability on Google Maps before you go.";
+
 const MEAL_TITLE_PREFIX_REGEX =
   /^(Budget Lunch|Budget Dinner|Signature Lunch|Fine Dining Dinner|Midday Lunch|Evening Dinner|Reasonable Lunch|Reasonable Dinner|Lunch|Dinner):\s*/i;
 

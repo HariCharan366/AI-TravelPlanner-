@@ -1,4 +1,5 @@
 import type { TripWorkspaceData } from "@/components/trips/types";
+import { CURATED_VENUE_DISCLAIMER_TEXT } from "@/lib/planner/dining-archetypes";
 
 function escapeIcsText(input: string): string {
   return input
@@ -34,9 +35,10 @@ export function buildTripIcsContent(trip: Pick<TripWorkspaceData, "id" | "title"
     for (const act of day.activities) {
       const uid = `${trip.id}-${day.dayNumber}-${act.id}@travelmate.free`;
       const summary = `[Day ${day.dayNumber}] ${act.title}`;
-      const desc = act.description
+      const baseDesc = act.description
         ? `${act.description} (Est. ${act.estimatedCost > 0 ? act.estimatedCost : "Free"})`
         : `Scheduled ${act.period.toLowerCase()} stop`;
+      const desc = `${baseDesc} — ${CURATED_VENUE_DISCLAIMER_TEXT}`;
 
       lines.push(
         "BEGIN:VEVENT",

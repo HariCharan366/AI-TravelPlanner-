@@ -9,6 +9,7 @@ import {
   getDestinationLifestyleGuide,
   type DestinationLifestyleGuide,
 } from "@/lib/planner/guide-enrichment";
+import { VenueDisclaimer } from "@/components/trips/venue-disclaimer";
 
 export function StayAndFoodGuideCard({
   destinationName,
@@ -66,6 +67,7 @@ export function StayAndFoodGuideCard({
               </div>
             </div>
           ))}
+          <VenueDisclaimer compact className="mt-1" />
         </CardContent>
       </Card>
 
@@ -130,6 +132,7 @@ export function StayAndFoodGuideCard({
               </a>
             </Button>
           </div>
+          <VenueDisclaimer compact className="mt-1" />
         </CardContent>
       </Card>
     </div>

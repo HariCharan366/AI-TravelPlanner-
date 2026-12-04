@@ -65,6 +65,7 @@ import { ActivityEditorDialog, RegenerateDayDialog } from "@/components/trips/ac
 import { PlacesDirectory } from "@/components/trips/places-directory";
 import { GenerationEngineBadge } from "@/components/trips/generation-engine-badge";
 import { StayAndFoodGuideCard } from "@/components/trips/stay-and-food-guide-card";
+import { VenueDisclaimer } from "@/components/trips/venue-disclaimer";
 import { WeatherForecastStrip } from "@/components/trips/weather-forecast-strip";
 import { stripMealTitlePrefix } from "@/lib/planner/dining-archetypes";
 import type {
@@ -1045,10 +1046,7 @@ export function TripWorkspace({
                         </div>
                       </div>
                     ) : null}
-                    <p className="pt-1 text-[11px] text-muted-foreground">
-                      Estimates &amp; distances are planning guides—open Google Maps on any stop to
-                      verify live hours and exact travel times.
-                    </p>
+                    <VenueDisclaimer compact className="mt-1" />
                   </CardContent>
                 </Card>
               ) : null}

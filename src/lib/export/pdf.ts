@@ -10,6 +10,7 @@ import {
   getDestinationLifestyleGuide,
 } from "@/lib/planner/guide-enrichment";
 import { formatCurrency, formatDateRange } from "@/lib/utils";
+import { CURATED_VENUE_DISCLAIMER_TEXT } from "@/lib/planner/dining-archetypes";
 import type { TripWorkspaceData } from "@/components/trips/types";
 
 /**
@@ -90,6 +91,7 @@ export function buildTripShareText(params: {
   lines.push(
     "Note: All schedules, ticket amounts, distances, and meal budgets are planning estimates—verify live fares and opening hours before travel."
   );
+  lines.push(CURATED_VENUE_DISCLAIMER_TEXT);
 
   return lines.join("\n");
 }
@@ -595,8 +597,8 @@ export function buildTripItineraryPdfDoc(params: {
   }
 
   y += 3;
-  ensureSpace(14);
-  writeWrapped(`Disclaimer: ${budgetSummary.disclaimer}`, {
+  ensureSpace(22);
+  writeWrapped(`Disclaimer: ${budgetSummary.disclaimer} ${CURATED_VENUE_DISCLAIMER_TEXT}`, {
     fontSize: 7.8,
     color: [100, 116, 139],
   });

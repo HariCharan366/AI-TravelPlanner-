@@ -13,6 +13,7 @@ import {
   type DestinationLifestyleGuide,
 } from "@/lib/planner/guide-enrichment";
 import { formatCurrency } from "@/lib/utils";
+import { VenueDisclaimer } from "@/components/trips/venue-disclaimer";
 import type { TripDayItem } from "@/components/trips/types";
 
 export function PlacesDirectory({
@@ -114,6 +115,7 @@ export function PlacesDirectory({
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {attractions.map(renderItem)}
         </div>
+        <VenueDisclaimer compact />
       </section>
 
       <section className="space-y-4">
@@ -130,6 +132,7 @@ export function PlacesDirectory({
             {dining.map(renderItem)}
           </div>
         )}
+        <VenueDisclaimer compact />
       </section>
     </div>
   );
