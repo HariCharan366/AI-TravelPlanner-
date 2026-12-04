@@ -206,6 +206,7 @@ export function computeAiGenerationCacheKey(params: {
   totalBudget: number;
   currency: string;
   travelStyle: string;
+  intercityTransportMode?: string;
   interests: string[];
   additionalPreferences?: string | null;
 }): string {
@@ -217,6 +218,9 @@ export function computeAiGenerationCacheKey(params: {
     budget: Math.round(params.totalBudget),
     cur: params.currency.toUpperCase(),
     style: params.travelStyle,
+    ...(params.intercityTransportMode && params.intercityTransportMode !== "AUTO"
+      ? { mode: params.intercityTransportMode }
+      : {}),
     interests: [...params.interests].sort(),
     prefs: (params.additionalPreferences ?? "").trim().toLowerCase(),
   });

@@ -441,6 +441,7 @@ export async function runGroundedAdvisor(params: {
     durationDays: trip.durationDays,
     travellersCount: trip.travellersCount,
     travelStyle: trip.travelStyle,
+    intercityTransportMode: trip.intercityTransportMode,
     interests: trip.interests,
     budget: {
       totalBudget: budgetSummary.totalBudget,

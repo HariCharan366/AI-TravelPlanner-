@@ -130,6 +130,10 @@ export default async function TripDetailsPage({
     travellersCount: trip.travellersCount,
     currency: trip.currency,
     travelStyle: trip.travelStyle as TravelStyle,
+    intercityTransportMode: trip.intercityTransportMode as IntercityTransportMode,
+    departureDate: trip.departureDate.toISOString().slice(0, 10),
+    returnDate: trip.returnDate.toISOString().slice(0, 10),
+    totalBudget: Number(trip.totalBudget),
     totalStopDistanceMeters,
     budgetConstrained: trip.title.includes("Budget"),
     plannedDaysForHops: trip.days.map((d) => ({

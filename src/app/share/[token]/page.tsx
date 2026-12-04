@@ -133,7 +133,12 @@ export default async function PublicSharedTripPage({
                 <span className="font-medium text-foreground">{trip.destinationName}</span>
                 {trip.originName ? <span>· From {trip.originName}</span> : null}
               </div>
-              <Badge variant="outline">{trip.travelStyle}</Badge>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {trip.originName ? (
+                  <Badge variant="secondary">Travel: {trip.intercityTransportMode}</Badge>
+                ) : null}
+                <Badge variant="outline">{trip.travelStyle}</Badge>
+              </div>
             </div>
             <CardTitle className="text-2xl sm:text-3xl">{trip.title}</CardTitle>
             {trip.overviewDescription ? (

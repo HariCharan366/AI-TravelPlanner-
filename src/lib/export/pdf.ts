@@ -79,8 +79,16 @@ export function buildTripShareText(params: {
   lines.push(`Clean Budget Lodge Zones: ${guide.stayZones.map((z) => z.zoneName).join("; ")}`);
   lines.push(`Famous Local Food: ${guide.famousDishes.join(", ")}`);
   if (trip.expectedTravelPlan) {
+    lines.push(
+      `Chosen Intercity Mode: ${trip.expectedTravelPlan.resolvedIntercityMode} (Requested: ${trip.expectedTravelPlan.requestedIntercityMode})`
+    );
     lines.push(`Trip Window: ${trip.expectedTravelPlan.journeyWindow.summaryLine}`);
     lines.push(`Travel Options: ${trip.expectedTravelPlan.transportSummaryLine}`);
+    if (trip.expectedTravelPlan.flightEstimate?.available) {
+      lines.push(
+        `Flight Est.: ${trip.expectedTravelPlan.flightEstimate.label} | ${trip.expectedTravelPlan.flightEstimate.rangeLabel} (${trip.expectedTravelPlan.flightEstimate.note})`
+      );
+    }
     lines.push(
       `Train Est.: ${trip.expectedTravelPlan.trainEstimate.rangeLabel} | Bus Est.: ${trip.expectedTravelPlan.busEstimate.rangeLabel}`
     );
@@ -556,11 +564,26 @@ export function buildTripItineraryPdfDoc(params: {
   });
 
   if (trip.expectedTravelPlan) {
+    writeWrapped(
+      `- Intercity Mode: ${trip.expectedTravelPlan.resolvedIntercityMode} (Requested: ${trip.expectedTravelPlan.requestedIntercityMode}) - Estimated fares & durations only, not live pricing.`,
+      {
+        fontSize: 8.3,
+        indent: 2,
+        lineHeight: 3.55,
+      }
+    );
     writeWrapped(`- Trip Duration Fit: ${trip.expectedTravelPlan.journeyWindow.summaryLine}`, {
       fontSize: 8.3,
       indent: 2,
       lineHeight: 3.55,
     });
+    if (trip.expectedTravelPlan.flightEstimate?.available) {
+      const fl = trip.expectedTravelPlan.flightEstimate;
+      writeWrapped(
+        `- ${fl.label}: ${fl.rangeLabel} (~${((fl.doorToDoorMinutes ?? 0) / 60).toFixed(1).replace(/\.0$/, "")}h door-to-door) - ${fl.note}`,
+        { fontSize: 8.3, indent: 2, lineHeight: 3.55 }
+      );
+    }
     writeWrapped(
       `- ${trip.expectedTravelPlan.trainEstimate.label}: ${trip.expectedTravelPlan.trainEstimate.rangeLabel} - ${trip.expectedTravelPlan.trainEstimate.note}`,
       { fontSize: 8.3, indent: 2, lineHeight: 3.55 }

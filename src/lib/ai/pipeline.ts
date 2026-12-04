@@ -31,9 +31,17 @@ import {
 import { getServerEnv } from "@/lib/env";
 import type { CuratedDestination } from "@/lib/planner/destinations";
 import type { DiningTier, MealFit } from "@/lib/planner/dining-archetypes";
-import type { JourneyScheduleWindow } from "@/lib/planner/transit-and-costs";
+import type { JourneyScheduleWindow, ResolvedIntercityMode } from "@/lib/planner/transit-and-costs";
 import type { PublicLandmarkItem } from "@/lib/planner/public-places";
-import { EXPENSE_CATEGORIES, type CreateTripInput } from "@/lib/validation/trip";
+import {
+  EXPENSE_CATEGORIES,
+  type CreateTripInput,
+  type IntercityTransportMode,
+} from "@/lib/validation/trip";
+
+export type PipelineTripInput = Omit<CreateTripInput, "intercityTransportMode"> & {
+  intercityTransportMode?: IntercityTransportMode;
+};
 
 export interface AiPipelineTelemetry {
   providerUsed: string;
@@ -133,12 +141,14 @@ function needsBudgetOptimization(params: {
  * -> 4) Critic / Validator (with 1 targeted re-plan pass), plus Postgres cache, execution budget & daily quota.
  */
 export async function runMultiStepAiTripPipeline(params: {
-  input: CreateTripInput;
+  input: PipelineTripInput;
   displayDestination: string;
   durationDays: number;
   curatedDest: CuratedDestination | null;
   publicLandmarks: PublicLandmarkItem[];
   journeyWindow: JourneyScheduleWindow;
+  intercityModeUsed?: ResolvedIntercityMode;
+  intercityModeLabel?: string;
   budgetConstrained: boolean;
   perUserAiRateAllowed: boolean;
   recommendedTransportTotal: number;
@@ -170,6 +180,7 @@ export async function runMultiStepAiTripPipeline(params: {
     totalBudget: params.input.totalBudget,
     currency: params.input.currency,
     travelStyle: params.input.travelStyle,
+    intercityTransportMode: params.input.intercityTransportMode ?? "AUTO",
     interests: params.input.interests,
     additionalPreferences: safePrefs,
   });
@@ -289,6 +300,8 @@ export async function runMultiStepAiTripPipeline(params: {
     totalBudget: params.input.totalBudget,
     currency: params.input.currency,
     travelStyle: params.input.travelStyle,
+    intercityTransportMode: params.intercityModeUsed ?? params.input.intercityTransportMode ?? "AUTO",
+    intercityModeLabel: params.intercityModeLabel ?? null,
     diningTier: effectiveDiningTier,
     perMealBudgetRange: params.perMealBudgetRangeLabel ?? null,
     vegetarianPreference: Boolean(params.vegetarianPref),
@@ -329,8 +342,17 @@ export async function runMultiStepAiTripPipeline(params: {
   }
   const researchSummary: AiResearcherOutput | null = researcherRes.ok ? researcherRes.data : null;
 
+  const transitModeBrief =
+    params.journeyWindow.hasIntercityTravel && params.intercityModeUsed
+      ? ` Selected intercity travel mode: ${params.intercityModeLabel ?? params.intercityModeUsed} (~${(
+          params.journeyWindow.oneWayTravelMinutes / 60
+        )
+          .toFixed(1)
+          .replace(/\.0$/, "")}h door-to-door each way).`
+      : "";
+
   // STAGE 2: Itinerary Builder
-  const builderSystemPrompt = `${AI_SAFETY_SYSTEM_RULES} You are Stage 2 (Itinerary Builder). Build a realistic ${params.durationDays}-day itinerary returning strictly valid JSON matching: { title, overviewDescription, practicalTips, days: [{ dayNumber, title, summary, practicalTip, activities: [{ period: "MORNING"|"AFTERNOON"|"EVENING", category: "ATTRACTION"|"RESTAURANT"|"LODGING"|"TRANSPORT"|"OTHER", title, description, startTime: "HH:MM", endTime: "HH:MM", durationMinutes, estimatedCost, cuisineType, reason }] }], expenses: [{ category: 7 exact categories ACCOMMODATION, LOCAL_TRANSPORT, FOOD, ATTRACTIONS, ACTIVITIES, SHOPPING, MISCELLANEOUS, estimatedAmount, notes }] }. Keep Day 1 after ${params.journeyWindow.day1ArrivalStartTime} and Day ${params.durationDays} ending before ${params.journeyWindow.lastDayReturnCutoffTime}. Avoid cross-day attraction duplicates and time overlaps. DINING RULES (STRICT): Use resolved diningTier=${effectiveDiningTier} (${diningTierStyleGuidance}); keep per-meal cost around ${params.perMealBudgetRangeLabel ?? "the trip budget tier"}${params.vegetarianPref ? "; prioritize vegetarian-friendly spots" : ""}; lunch and dinner on the same day MUST be different restaurants or areas; NEVER repeat any restaurant venue name across any day of the trip; prefer curated groundingDiningOptions matching diningTier before broader area-level descriptions; never claim meal prices, availability, or opening hours are live-verified.`;
+  const builderSystemPrompt = `${AI_SAFETY_SYSTEM_RULES} You are Stage 2 (Itinerary Builder). Build a realistic ${params.durationDays}-day itinerary returning strictly valid JSON matching: { title, overviewDescription, practicalTips, days: [{ dayNumber, title, summary, practicalTip, activities: [{ period: "MORNING"|"AFTERNOON"|"EVENING", category: "ATTRACTION"|"RESTAURANT"|"LODGING"|"TRANSPORT"|"OTHER", title, description, startTime: "HH:MM", endTime: "HH:MM", durationMinutes, estimatedCost, cuisineType, reason }] }], expenses: [{ category: 7 exact categories ACCOMMODATION, LOCAL_TRANSPORT, FOOD, ATTRACTIONS, ACTIVITIES, SHOPPING, MISCELLANEOUS, estimatedAmount, notes }] }.${transitModeBrief} Keep Day 1 sightseeing after ${params.journeyWindow.day1ArrivalStartTime} and Day ${params.durationDays} ending before ${params.journeyWindow.lastDayReturnCutoffTime}. Avoid cross-day attraction duplicates and time overlaps. DINING RULES (STRICT): Use resolved diningTier=${effectiveDiningTier} (${diningTierStyleGuidance}); keep per-meal cost around ${params.perMealBudgetRangeLabel ?? "the trip budget tier"}${params.vegetarianPref ? "; prioritize vegetarian-friendly spots" : ""}; lunch and dinner on the same day MUST be different restaurants or areas; NEVER repeat any restaurant venue name across any day of the trip; prefer curated groundingDiningOptions matching diningTier before broader area-level descriptions; never claim meal prices, availability, or opening hours are live-verified.`;
 
   const builderUserPrompt = stripEmailsAndSecrets(
     `Create complete JSON itinerary and 7 expenses within budget ${params.input.totalBudget} ${params.input.currency}.\nResearcher Brief: ${JSON.stringify(

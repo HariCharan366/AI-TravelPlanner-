@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { assertTripOwnership, requireApiUser } from "@/lib/auth/guards";
 import { selectPrimaryGenerationMetadata } from "@/lib/ai/engine-label";
-import { calculateBudgetSummary } from "@/lib/budget/calculator";
+import { calculateBudgetSummary, roundMoney } from "@/lib/budget/calculator";
 import { findCuratedDestination } from "@/lib/planner/destinations";
 import { getDestinationLifestyleGuide } from "@/lib/planner/guide-enrichment";
 import { lookupCityCoordinates } from "@/lib/planner/public-places";
@@ -105,6 +105,10 @@ export async function GET(
     travellersCount: trip.travellersCount,
     currency: trip.currency,
     travelStyle: trip.travelStyle as TravelStyle,
+    intercityTransportMode: trip.intercityTransportMode as IntercityTransportMode,
+    departureDate: trip.departureDate.toISOString().slice(0, 10),
+    returnDate: trip.returnDate.toISOString().slice(0, 10),
+    totalBudget: Number(trip.totalBudget),
     totalStopDistanceMeters,
     budgetConstrained: trip.title.includes("Budget"),
     plannedDaysForHops: trip.days.map((d) => ({
@@ -199,53 +203,134 @@ export async function PATCH(
     );
   }
 
-  const updated = await prisma.trip.update({
-    where: { id: tripId },
-    data: {
-      ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
-      ...(parsed.data.travellersCount !== undefined
-        ? { travellersCount: parsed.data.travellersCount }
-        : {}),
-      ...(parsed.data.totalBudget !== undefined ? { totalBudget: parsed.data.totalBudget } : {}),
-      ...(parsed.data.travelStyle !== undefined ? { travelStyle: parsed.data.travelStyle } : {}),
-      ...(parsed.data.intercityTransportMode !== undefined
-        ? { intercityTransportMode: parsed.data.intercityTransportMode }
-        : {}),
-      ...(parsed.data.additionalPreferences !== undefined
-        ? { additionalPreferences: parsed.data.additionalPreferences || null }
-        : {}),
-      ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
-    },
-    include: { expenses: true },
+  const updated = await prisma.$transaction(async (tx) => {
+    const tripRow = await tx.trip.update({
+      where: { id: tripId },
+      data: {
+        ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
+        ...(parsed.data.travellersCount !== undefined
+          ? { travellersCount: parsed.data.travellersCount }
+          : {}),
+        ...(parsed.data.totalBudget !== undefined ? { totalBudget: parsed.data.totalBudget } : {}),
+        ...(parsed.data.travelStyle !== undefined ? { travelStyle: parsed.data.travelStyle } : {}),
+        ...(parsed.data.intercityTransportMode !== undefined
+          ? { intercityTransportMode: parsed.data.intercityTransportMode }
+          : {}),
+        ...(parsed.data.additionalPreferences !== undefined
+          ? { additionalPreferences: parsed.data.additionalPreferences || null }
+          : {}),
+        ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
+      },
+      include: {
+        expenses: true,
+        days: {
+          orderBy: { dayNumber: "asc" },
+          include: { activities: { orderBy: { orderIndex: "asc" } } },
+        },
+      },
+    });
+
+    if (
+      parsed.data.intercityTransportMode !== undefined ||
+      parsed.data.travellersCount !== undefined ||
+      parsed.data.travelStyle !== undefined
+    ) {
+      const curatedDest =
+        findCuratedDestination(tripRow.destinationPlaceId) ??
+        findCuratedDestination(tripRow.destinationName);
+      const stopMeters = tripRow.days
+        .flatMap((d) => d.activities)
+        .reduce((s, a) => s + (a.travelDistanceMeters ?? 0), 0);
+      const needDestCoord =
+        findTransitProfile(curatedDest?.id ?? tripRow.destinationPlaceId).lat === 0;
+      const needOriginCoord =
+        Boolean(tripRow.originName?.trim()) && findTransitProfile(tripRow.originName).lat === 0;
+      const [resolvedDestGeo, resolvedOriginGeo] = await Promise.all([
+        needDestCoord ? lookupCityCoordinates(tripRow.destinationName) : Promise.resolve(null),
+        needOriginCoord && tripRow.originName
+          ? lookupCityCoordinates(tripRow.originName)
+          : Promise.resolve(null),
+      ]);
+
+      const recomputedPlan = calculateExpectedTravelPlan({
+        originName: tripRow.originName,
+        originCoords: resolvedOriginGeo
+          ? { lat: resolvedOriginGeo.lat, lng: resolvedOriginGeo.lng }
+          : null,
+        destinationId: curatedDest?.id ?? tripRow.destinationPlaceId,
+        destinationName: tripRow.destinationName,
+        destinationCoords: resolvedDestGeo
+          ? { lat: resolvedDestGeo.lat, lng: resolvedDestGeo.lng }
+          : null,
+        durationDays: tripRow.durationDays,
+        travellersCount: tripRow.travellersCount,
+        currency: tripRow.currency,
+        travelStyle: tripRow.travelStyle as TravelStyle,
+        intercityTransportMode: tripRow.intercityTransportMode as IntercityTransportMode,
+        departureDate: tripRow.departureDate.toISOString().slice(0, 10),
+        returnDate: tripRow.returnDate.toISOString().slice(0, 10),
+        totalBudget: Number(tripRow.totalBudget),
+        totalStopDistanceMeters: stopMeters,
+        plannedDaysForHops: tripRow.days.map((d) => ({
+          dayNumber: d.dayNumber,
+          activities: d.activities.map((a) => ({
+            title: a.title,
+            travelDistanceMeters: a.travelDistanceMeters,
+          })),
+        })),
+      });
+
+      const localTransportExp = tripRow.expenses.find((e) => e.category === "LOCAL_TRANSPORT");
+      if (localTransportExp && !localTransportExp.isUserOverride) {
+        const updatedAmt = roundMoney(
+          recomputedPlan.intercityAllocatedCost + recomputedPlan.localTransitAllocatedCost
+        );
+        const updatedNotes = `${recomputedPlan.transportSummaryLine} ${recomputedPlan.unavailableModesNote}`.slice(
+          0,
+          290
+        );
+        await tx.tripExpense.update({
+          where: { id: localTransportExp.id },
+          data: { estimatedAmount: updatedAmt, notes: updatedNotes },
+        });
+        localTransportExp.estimatedAmount = updatedAmt as unknown as typeof localTransportExp.estimatedAmount;
+        localTransportExp.notes = updatedNotes;
+      }
+
+      return { tripRow, recomputedPlan };
+    }
+
+    return { tripRow, recomputedPlan: null };
   });
 
   const budgetSummary = calculateBudgetSummary({
-    totalBudget: Number(updated.totalBudget),
-    travellersCount: updated.travellersCount,
-    currency: updated.currency,
-    expenses: updated.expenses.map((e) => ({
+    totalBudget: Number(updated.tripRow.totalBudget),
+    travellersCount: updated.tripRow.travellersCount,
+    currency: updated.tripRow.currency,
+    expenses: updated.tripRow.expenses.map((e) => ({
       category: e.category,
       estimatedAmount: Number(e.estimatedAmount),
       userEditedAmount: e.userEditedAmount !== null ? Number(e.userEditedAmount) : null,
       isUserOverride: e.isUserOverride,
       notes: e.notes,
     })),
-    excludedExpenses: updated.excludedExpenses,
+    excludedExpenses: updated.tripRow.excludedExpenses,
   });
 
   return NextResponse.json({
     ok: true,
     trip: {
-      id: updated.id,
-      title: updated.title,
-      travellersCount: updated.travellersCount,
-      totalBudget: Number(updated.totalBudget),
-      travelStyle: updated.travelStyle,
-      intercityTransportMode: updated.intercityTransportMode as IntercityTransportMode,
-      additionalPreferences: updated.additionalPreferences,
-      status: updated.status,
+      id: updated.tripRow.id,
+      title: updated.tripRow.title,
+      travellersCount: updated.tripRow.travellersCount,
+      totalBudget: Number(updated.tripRow.totalBudget),
+      travelStyle: updated.tripRow.travelStyle,
+      intercityTransportMode: updated.tripRow.intercityTransportMode as IntercityTransportMode,
+      additionalPreferences: updated.tripRow.additionalPreferences,
+      status: updated.tripRow.status,
     },
     budgetSummary,
+    ...(updated.recomputedPlan ? { expectedTravelPlan: updated.recomputedPlan } : {}),
   });
 }
 

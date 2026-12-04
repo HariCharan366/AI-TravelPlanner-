@@ -132,6 +132,8 @@ export async function POST(
     const regenerated = generateSingleDayPreview({
       destinationName: trip.destinationName,
       destinationPlaceId: trip.destinationPlaceId,
+      originName: trip.originName,
+      intercityTransportMode: trip.intercityTransportMode,
       dayNumber: targetDay.dayNumber,
       date: targetDay.date,
       travellersCount: trip.travellersCount,
