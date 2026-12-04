@@ -16,6 +16,9 @@ function toMinutes(hhmm: string): number {
  * Deterministic Critic / Validator checking generated AI itineraries for budget adherence,
  * cross-day duplicate sights, time overlaps, daily load bounds, and transit windows.
  */
+import type { DiningTier } from "@/lib/planner/dining-archetypes";
+import { stripMealTitlePrefix } from "@/lib/planner/dining-archetypes";
+
 export function validateAndCritiqueItinerary(params: {
   plan: AiItineraryPlan;
   durationDays: number;
@@ -23,6 +26,7 @@ export function validateAndCritiqueItinerary(params: {
   budgetConstrained: boolean;
   journeyWindow?: JourneyScheduleWindow;
   avoidTerms?: string[];
+  diningTier?: DiningTier;
 }): CriticValidationResult {
   const issues: string[] = [];
   const { plan } = params;
@@ -56,8 +60,9 @@ export function validateAndCritiqueItinerary(params: {
     );
   }
 
-  // 3. No cross-day duplicate attractions, valid non-overlapping time slots, realistic load
+  // 3. No cross-day duplicate attractions or dining venues, same-day lunch != dinner, valid non-overlapping time slots
   const seenAttractionTitles = new Set<string>();
+  const seenRestaurantCounts = new Map<string, { title: string; count: number }>();
   const arrivalStartMin = params.journeyWindow?.hasIntercityTravel
     ? toMinutes(params.journeyWindow.day1ArrivalStartTime)
     : 0;
@@ -72,6 +77,7 @@ export function validateAndCritiqueItinerary(params: {
 
     let totalDayMinutes = 0;
     let prevEnd = -1;
+    const dayRestaurantKeys = new Set<string>();
 
     const sorted = [...day.activities].sort(
       (a, b) => toMinutes(a.startTime) - toMinutes(b.startTime)
@@ -95,6 +101,53 @@ export function validateAndCritiqueItinerary(params: {
           issues.push(`Duplicate attraction "${act.title}" across days.`);
         }
         seenAttractionTitles.add(key);
+      } else {
+        const venueKey = stripMealTitlePrefix(act.title)
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, " ")
+          .trim();
+        if (venueKey) {
+          const duplicateSameDay = dayRestaurantKeys.has(venueKey);
+          if (duplicateSameDay) {
+            issues.push(
+              `Day ${day.dayNumber} schedules the same dining venue ("${act.title}") for multiple meals — lunch and dinner must differ.`
+            );
+          }
+          dayRestaurantKeys.add(venueKey);
+
+          const prevEntry = seenRestaurantCounts.get(venueKey);
+          const nextCount = (prevEntry?.count ?? 0) + 1;
+          seenRestaurantCounts.set(venueKey, {
+            title: prevEntry?.title ?? act.title,
+            count: nextCount,
+          });
+          if (!duplicateSameDay && nextCount === 2) {
+            issues.push(
+              `Repeated dining venue "${prevEntry?.title ?? act.title}" across multiple meals — choose a distinct restaurant per meal.`
+            );
+          }
+        }
+
+        const diningHay = `${act.title} ${act.description}`;
+        if (
+          params.diningTier === "LUXURY" &&
+          /\b(budget tiffin|street stall|roadside stall|railway canteen|cheap meal|low-cost mess)\b/i.test(
+            diningHay
+          )
+        ) {
+          issues.push(
+            `Day ${day.dayNumber} dining stop "${act.title}" conflicts with resolved LUXURY dining tier.`
+          );
+        } else if (
+          params.diningTier === "BUDGET" &&
+          /\b(fine dining|degustation|champagne|michelins?|tasting menu|five[- ]star)\b/i.test(
+            diningHay
+          )
+        ) {
+          issues.push(
+            `Day ${day.dayNumber} dining stop "${act.title}" conflicts with resolved BUDGET dining tier.`
+          );
+        }
       }
 
       if (params.avoidTerms && params.avoidTerms.length > 0) {

@@ -30,6 +30,7 @@ import {
 } from "@/lib/ai/schemas";
 import { getServerEnv } from "@/lib/env";
 import type { CuratedDestination } from "@/lib/planner/destinations";
+import type { DiningTier, MealFit } from "@/lib/planner/dining-archetypes";
 import type { JourneyScheduleWindow } from "@/lib/planner/transit-and-costs";
 import type { PublicLandmarkItem } from "@/lib/planner/public-places";
 import { EXPENSE_CATEGORIES, type CreateTripInput } from "@/lib/validation/trip";
@@ -141,6 +142,17 @@ export async function runMultiStepAiTripPipeline(params: {
   budgetConstrained: boolean;
   perUserAiRateAllowed: boolean;
   recommendedTransportTotal: number;
+  diningTier?: DiningTier;
+  perMealBudgetRangeLabel?: string;
+  vegetarianPref?: boolean;
+  recommendedDiningGuides?: Array<{
+    title: string;
+    tier: DiningTier;
+    mealFit: MealFit;
+    cuisineType: string;
+    vegetarianFriendly: boolean;
+    areaLabel: string;
+  }>;
 }): Promise<AiPipelineResult> {
   const promptVersion = "MultiAgent-Critic-v2";
   const env = getServerEnv();
@@ -242,6 +254,33 @@ export async function runMultiStepAiTripPipeline(params: {
     areaLabel: l.areaLabel,
   }));
 
+  const effectiveDiningTier: DiningTier =
+    params.diningTier ??
+    (params.budgetConstrained || params.input.travelStyle === "BUDGET"
+      ? "BUDGET"
+      : params.input.travelStyle === "LUXURY"
+        ? "LUXURY"
+        : "MODERATE");
+
+  const diningTierStyleGuidance =
+    effectiveDiningTier === "BUDGET"
+      ? "street-food stalls, tiffin counters, casual messes, and low-cost bakeries"
+      : effectiveDiningTier === "LUXURY"
+        ? "upscale fine-dining rooms, palace/heritage courtyard restaurants, and gourmet tasting venues"
+        : "sit-down neighborhood cafes, regional bistro dining, and authentic local restaurants";
+
+  const groundingDiningPool =
+    params.recommendedDiningGuides && params.recommendedDiningGuides.length > 0
+      ? params.recommendedDiningGuides
+      : params.curatedDest?.foodGuides.map((f) => ({
+          title: f.title,
+          tier: f.tier,
+          mealFit: f.mealFit,
+          cuisineType: f.cuisineType,
+          vegetarianFriendly: f.vegetarianFriendly,
+          areaLabel: f.areaLabel,
+        })) ?? [];
+
   const untrustedContext = wrapUntrustedUserData("TRIP_PARAMETERS", {
     destination: safeDestination,
     origin: safeOrigin || null,
@@ -250,11 +289,15 @@ export async function runMultiStepAiTripPipeline(params: {
     totalBudget: params.input.totalBudget,
     currency: params.input.currency,
     travelStyle: params.input.travelStyle,
+    diningTier: effectiveDiningTier,
+    perMealBudgetRange: params.perMealBudgetRangeLabel ?? null,
+    vegetarianPreference: Boolean(params.vegetarianPref),
     interests: params.input.interests,
     preferencesNote: safePrefs || null,
     journeyWindow: params.journeyWindow,
     expectedTransportEstimateTotal: params.recommendedTransportTotal,
     groundingLandmarks: curatedAttractions.length > 0 ? curatedAttractions : osmCandidates,
+    groundingDiningOptions: groundingDiningPool,
   });
 
   // STAGE 1: Destination Researcher
@@ -287,7 +330,7 @@ export async function runMultiStepAiTripPipeline(params: {
   const researchSummary: AiResearcherOutput | null = researcherRes.ok ? researcherRes.data : null;
 
   // STAGE 2: Itinerary Builder
-  const builderSystemPrompt = `${AI_SAFETY_SYSTEM_RULES} You are Stage 2 (Itinerary Builder). Build a realistic ${params.durationDays}-day itinerary returning strictly valid JSON matching: { title, overviewDescription, practicalTips, days: [{ dayNumber, title, summary, practicalTip, activities: [{ period: "MORNING"|"AFTERNOON"|"EVENING", category: "ATTRACTION"|"RESTAURANT"|"LODGING"|"TRANSPORT"|"OTHER", title, description, startTime: "HH:MM", endTime: "HH:MM", durationMinutes, estimatedCost, cuisineType, reason }] }], expenses: [{ category: 7 exact categories ACCOMMODATION, LOCAL_TRANSPORT, FOOD, ATTRACTIONS, ACTIVITIES, SHOPPING, MISCELLANEOUS, estimatedAmount, notes }] }. Keep Day 1 after ${params.journeyWindow.day1ArrivalStartTime} and Day ${params.durationDays} ending before ${params.journeyWindow.lastDayReturnCutoffTime}. Avoid cross-day duplicates and avoid time overlaps.`;
+  const builderSystemPrompt = `${AI_SAFETY_SYSTEM_RULES} You are Stage 2 (Itinerary Builder). Build a realistic ${params.durationDays}-day itinerary returning strictly valid JSON matching: { title, overviewDescription, practicalTips, days: [{ dayNumber, title, summary, practicalTip, activities: [{ period: "MORNING"|"AFTERNOON"|"EVENING", category: "ATTRACTION"|"RESTAURANT"|"LODGING"|"TRANSPORT"|"OTHER", title, description, startTime: "HH:MM", endTime: "HH:MM", durationMinutes, estimatedCost, cuisineType, reason }] }], expenses: [{ category: 7 exact categories ACCOMMODATION, LOCAL_TRANSPORT, FOOD, ATTRACTIONS, ACTIVITIES, SHOPPING, MISCELLANEOUS, estimatedAmount, notes }] }. Keep Day 1 after ${params.journeyWindow.day1ArrivalStartTime} and Day ${params.durationDays} ending before ${params.journeyWindow.lastDayReturnCutoffTime}. Avoid cross-day attraction duplicates and time overlaps. DINING RULES (STRICT): Use resolved diningTier=${effectiveDiningTier} (${diningTierStyleGuidance}); keep per-meal cost around ${params.perMealBudgetRangeLabel ?? "the trip budget tier"}${params.vegetarianPref ? "; prioritize vegetarian-friendly spots" : ""}; lunch and dinner on the same day MUST be different restaurants or areas; NEVER repeat any restaurant venue name across any day of the trip; prefer curated groundingDiningOptions matching diningTier before broader area-level descriptions; never claim meal prices, availability, or opening hours are live-verified.`;
 
   const builderUserPrompt = stripEmailsAndSecrets(
     `Create complete JSON itinerary and 7 expenses within budget ${params.input.totalBudget} ${params.input.currency}.\nResearcher Brief: ${JSON.stringify(
@@ -366,6 +409,7 @@ export async function runMultiStepAiTripPipeline(params: {
     budgetConstrained: params.budgetConstrained,
     journeyWindow: params.journeyWindow,
     avoidTerms,
+    diningTier: effectiveDiningTier,
   });
 
   if (!critic.passed && deadlineAt - Date.now() >= 3500) {
@@ -396,6 +440,7 @@ export async function runMultiStepAiTripPipeline(params: {
         budgetConstrained: params.budgetConstrained,
         journeyWindow: params.journeyWindow,
         avoidTerms,
+        diningTier: effectiveDiningTier,
       });
     }
   }

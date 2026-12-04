@@ -1,5 +1,12 @@
-import { calculateBudgetSummary } from "@/lib/budget/calculator";
-import { findCuratedDestination } from "@/lib/planner/destinations";
+import { calculateBudgetSummary, convertFromInrEstimate, convertToInrEstimate } from "@/lib/budget/calculator";
+import { DEFAULT_COST_BASELINE_INR, findCuratedDestination } from "@/lib/planner/destinations";
+import {
+  formatMealStopText,
+  pickMealVenue,
+  resolveDiningTier,
+  type DiningTier,
+} from "@/lib/planner/dining-picker";
+import { getDestinationLifestyleGuide } from "@/lib/planner/guide-enrichment";
 import { prisma } from "@/lib/prisma";
 import { formatCurrency } from "@/lib/utils";
 import {
@@ -82,6 +89,83 @@ function isMutationIntent(questionLower: string): boolean {
   );
 }
 
+function pickReplacementDiningProposal(params: {
+  trip: NonNullable<Awaited<ReturnType<typeof loadGroundedTripSnapshot>>>["trip"];
+  targetDay: NonNullable<Awaited<ReturnType<typeof loadGroundedTripSnapshot>>>["trip"]["days"][number];
+  targetAct: NonNullable<Awaited<ReturnType<typeof loadGroundedTripSnapshot>>>["trip"]["days"][number]["activities"][number];
+  targetTier: DiningTier;
+}) {
+  const curated =
+    findCuratedDestination(params.trip.destinationPlaceId) ??
+    findCuratedDestination(params.trip.destinationName);
+  const lifestyle = getDestinationLifestyleGuide({
+    destinationId: params.trip.destinationPlaceId,
+    destinationName: params.trip.destinationName,
+  });
+  const usedFoodIds = new Set<string>();
+  const sameDayIds = new Set<string>();
+  const excludedIds = new Set<string>();
+
+  for (const d of params.trip.days) {
+    for (const a of d.activities) {
+      if (a.category !== "RESTAURANT") continue;
+      const cleanId = a.googlePlaceId?.replace(/^(curated-food:|archetype-food:)/, "");
+      if (cleanId) {
+        if (a.id === params.targetAct.id) excludedIds.add(cleanId);
+        else {
+          usedFoodIds.add(cleanId);
+          if (d.id === params.targetDay.id) sameDayIds.add(cleanId);
+        }
+      }
+    }
+  }
+
+  const mealType = params.targetAct.period === "EVENING" ? "DINNER" : "LUNCH";
+  const vegetarianPref = (params.trip.additionalPreferences ?? "")
+    .toLowerCase()
+    .includes("vegetarian");
+  const picked = pickMealVenue({
+    guides: curated?.foodGuides ?? [],
+    tier: params.targetTier,
+    mealType,
+    dayNumber: params.targetDay.dayNumber,
+    usedIds: usedFoodIds,
+    sameDayIds,
+    excludedIds,
+    vegetarianPref,
+    interests: params.trip.interests,
+    seedOffset: params.targetDay.dayNumber + 1,
+    destinationName: params.trip.destinationName,
+    reasonableFoodArea: lifestyle.reasonableFoodArea,
+  });
+
+  const perPersonInr =
+    params.targetTier === "BUDGET"
+      ? picked.guide.budgetCostPerPersonInr
+      : params.targetTier === "LUXURY"
+        ? picked.guide.luxuryCostPerPersonInr
+        : picked.guide.moderateCostPerPersonInr;
+
+  const estimatedCost = convertFromInrEstimate(
+    perPersonInr * params.trip.travellersCount,
+    params.trip.currency
+  );
+  const formatted = formatMealStopText({
+    tier: params.targetTier,
+    mealType,
+    guide: picked.guide,
+    famousDishes: lifestyle.famousDishes,
+    vegetarianPref,
+    travellersCount: params.trip.travellersCount,
+  });
+
+  return {
+    title: formatted.title,
+    description: formatted.description,
+    estimatedCost,
+  };
+}
+
 function buildDeterministicProposal(params: {
   questionLower: string;
   trip: NonNullable<Awaited<ReturnType<typeof loadGroundedTripSnapshot>>>["trip"];
@@ -110,8 +194,32 @@ function buildDeterministicProposal(params: {
 
     for (const act of paidActs.slice(0, 2)) {
       const prevCost = Number(act.estimatedCost);
-      const nextCost =
-        act.category === "RESTAURANT" ? Math.round(prevCost * 0.6) : 0;
+      if (act.category === "RESTAURANT") {
+        const replacement = pickReplacementDiningProposal({
+          trip,
+          targetDay,
+          targetAct: act,
+          targetTier: "BUDGET",
+        });
+        const nextCost = Math.min(replacement.estimatedCost, Math.round(prevCost * 0.65));
+        const saved = prevCost - nextCost;
+        if (saved <= 0) continue;
+        delta -= saved;
+
+        ops.push({
+          op: "UPDATE_ACTIVITY",
+          activityId: act.id,
+          dayNumber: targetDay.dayNumber,
+          previousTitle: act.title,
+          newTitle: replacement.title,
+          newDescription: `${replacement.description} Estimated saving: ~${formatCurrency(saved, trip.currency)}.`,
+          previousCost: prevCost,
+          newEstimatedCost: nextCost,
+        });
+        continue;
+      }
+
+      const nextCost = 0;
       const saved = prevCost - nextCost;
       if (saved <= 0) continue;
       delta -= saved;
@@ -121,14 +229,8 @@ function buildDeterministicProposal(params: {
         activityId: act.id,
         dayNumber: targetDay.dayNumber,
         previousTitle: act.title,
-        newTitle:
-          act.category === "RESTAURANT"
-            ? `${act.title} (Budget Local Tiffin)`
-            : `${act.title} (Free Exterior / Public Walk)`,
-        newDescription:
-          act.category === "RESTAURANT"
-            ? `Switched to a reasonable local tiffin/thali option around ${trip.destinationName} to save ~${formatCurrency(saved, trip.currency)}.`
-            : `Explores outer heritage grounds/public viewpoint without paid interior entry tickets to save ${formatCurrency(saved, trip.currency)}.`,
+        newTitle: `${act.title} (Free Exterior / Public Walk)`,
+        newDescription: `Explores outer heritage grounds/public viewpoint without paid interior entry tickets to save ${formatCurrency(saved, trip.currency)}.`,
         previousCost: prevCost,
         newEstimatedCost: nextCost,
       });
@@ -194,11 +296,56 @@ function buildDeterministicProposal(params: {
     };
   }
 
-  // Intent 3: Swap an activity
-  const swapTarget =
-    targetDay.activities.find((a) => a.category !== "RESTAURANT") ?? targetDay.activities[0];
+  // Intent 3: Swap an activity (supporting specific meal swaps too)
+  const swapTarget = /lunch/i.test(questionLower)
+    ? (targetDay.activities.find((a) => a.category === "RESTAURANT" && a.period !== "EVENING") ??
+        targetDay.activities.find((a) => a.category === "RESTAURANT"))
+    : /dinner/i.test(questionLower)
+      ? (targetDay.activities.find((a) => a.category === "RESTAURANT" && a.period === "EVENING") ??
+          targetDay.activities.find((a) => a.category === "RESTAURANT"))
+      : /(restaurant|dining|meal|food|cafe)/i.test(questionLower)
+        ? targetDay.activities.find((a) => a.category === "RESTAURANT")
+        : (targetDay.activities.find((a) => a.category !== "RESTAURANT") ??
+            targetDay.activities[0]);
   if (!swapTarget) {
     return { answer: `Day ${targetDay.dayNumber} has no activity to swap.`, proposal: null };
+  }
+
+  if (swapTarget.category === "RESTAURANT") {
+    const perPersonDayInr =
+      convertToInrEstimate(Number(trip.totalBudget), trip.currency) /
+      Math.max(1, trip.durationDays * trip.travellersCount);
+    const tier = resolveDiningTier(
+      trip.travelStyle,
+      perPersonDayInr,
+      curated?.dailyCostsInr ?? DEFAULT_COST_BASELINE_INR,
+      { prefLower: (trip.additionalPreferences ?? "").toLowerCase() }
+    );
+    const replacement = pickReplacementDiningProposal({
+      trip,
+      targetDay,
+      targetAct: swapTarget,
+      targetTier: tier,
+    });
+    return {
+      answer: `I proposed swapping "${swapTarget.title}" on Day ${targetDay.dayNumber} with "${replacement.title}". Check the preview diff below before saving.`,
+      proposal: {
+        summary: `Swap Day ${targetDay.dayNumber} dining venue to ${replacement.title}`,
+        estimatedBudgetDelta: replacement.estimatedCost - Number(swapTarget.estimatedCost),
+        operations: [
+          {
+            op: "UPDATE_ACTIVITY",
+            activityId: swapTarget.id,
+            dayNumber: targetDay.dayNumber,
+            previousTitle: swapTarget.title,
+            newTitle: replacement.title,
+            newDescription: replacement.description,
+            previousCost: Number(swapTarget.estimatedCost),
+            newEstimatedCost: replacement.estimatedCost,
+          },
+        ],
+      },
+    };
   }
 
   const unusedCurated = curated?.attractions.find(

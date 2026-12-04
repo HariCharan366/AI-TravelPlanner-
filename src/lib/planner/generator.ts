@@ -1497,6 +1497,24 @@ async function generateAndSaveTripInternal(params: {
   const recommendedTransportTotal =
     initialCostPlan.expenses.find((e) => e.category === "LOCAL_TRANSPORT")?.estimatedAmount ?? 0;
 
+  const vegetarianPref =
+    prefCombined.includes("vegetarian") || prefCombined.includes("vegan");
+  const tierPerPersonMealInr =
+    initialCostPlan.diningTier === "BUDGET"
+      ? { min: 140, max: 320 }
+      : initialCostPlan.diningTier === "LUXURY"
+        ? { min: 1100, max: 3200 }
+        : { min: 380, max: 850 };
+  const perMealMinCur = convertFromInrEstimate(
+    tierPerPersonMealInr.min * input.travellersCount,
+    input.currency
+  );
+  const perMealMaxCur = convertFromInrEstimate(
+    tierPerPersonMealInr.max * input.travellersCount,
+    input.currency
+  );
+  const perMealBudgetRangeLabel = `${perMealMinCur}-${perMealMaxCur} ${input.currency} for ${input.travellersCount} pax (${initialCostPlan.diningTier})`;
+
   const aiResult = await runMultiStepAiTripPipeline({
     input,
     displayDestination,
@@ -1507,6 +1525,17 @@ async function generateAndSaveTripInternal(params: {
     budgetConstrained: initialCostPlan.budgetConstrained,
     perUserAiRateAllowed: aiRate.allowed,
     recommendedTransportTotal,
+    diningTier: initialCostPlan.diningTier,
+    perMealBudgetRangeLabel,
+    vegetarianPref,
+    recommendedDiningGuides: curatedDest?.foodGuides.map((f) => ({
+      title: f.title,
+      tier: f.tier,
+      mealFit: f.mealFit,
+      cuisineType: f.cuisineType,
+      vegetarianFriendly: f.vegetarianFriendly,
+      areaLabel: f.areaLabel,
+    })),
   });
 
   const plannedDays: PlannedDayDraft[] = [];
