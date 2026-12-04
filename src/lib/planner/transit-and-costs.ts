@@ -1,7 +1,79 @@
 import { convertFromInrEstimate, convertToInrEstimate, roundMoney } from "@/lib/budget/calculator";
+import { buildGoogleFlightsSearchUrl } from "@/lib/maps/links";
+import { resolveFlightRoute, type AirportRecord } from "@/lib/planner/airports";
 import { calculateHaversineDistanceMeters } from "@/lib/planner/guide-enrichment";
 import { normalizeText } from "@/lib/planner/destinations";
-import type { TravelStyle } from "@/lib/validation/trip";
+import type { IntercityTransportMode, TravelStyle } from "@/lib/validation/trip";
+
+/** Average commercial jet cruise speed (km/h) for point-to-point flight estimates. */
+export const FLIGHT_CRUISE_SPEED_KMH = 750;
+/** Taxi, climb, approach, and landing turnaround buffer (minutes) added to flight time. */
+export const FLIGHT_TAXI_AND_CLIMB_MINUTES = 30;
+/** Pre-departure check-in and security screening buffer (minutes) at the origin airport. */
+export const AIRPORT_CHECKIN_BUFFER_MINUTES = 120;
+/** Post-landing baggage claim and terminal exit buffer (minutes) at the destination airport. */
+export const AIRPORT_BAGGAGE_EXIT_MINUTES = 45;
+/** Average road transfer speed (km/h) between city centers and nearby commercial airports. */
+export const AIRPORT_TRANSFER_SPEED_KMH = 38;
+/** Fixed pickup/congestion buffer (minutes) per city-to-airport ground transfer leg. */
+export const AIRPORT_TRANSFER_FIXED_MINUTES = 10;
+
+/** Average express rail speed (km/h) used when estimating overland train durations. */
+export const TRAIN_CRUISE_SPEED_KMH = 56;
+/** Origin/destination station buffer (minutes) for door-to-door rail estimates. */
+export const TRAIN_STATION_BUFFER_MINUTES = 45;
+/** Average intercity coach speed (km/h) used when estimating highway bus durations. */
+export const BUS_CRUISE_SPEED_KMH = 44;
+/** Terminal boarding/exit buffer (minutes) for door-to-door bus estimates. */
+export const BUS_TERMINAL_BUFFER_MINUTES = 35;
+
+/** One-way road distance threshold (km) above which AUTO recommends considering FLIGHT. */
+export const LONG_DISTANCE_FLIGHT_THRESHOLD_KM = 700;
+
+/**
+ * One-way per-person economy base airfare distance bands in INR (before style multipliers).
+ * These are offline planning estimates only, never live airline pricing.
+ */
+export const FLIGHT_FARE_BANDS_INR: ReadonlyArray<{
+  maxGreatCircleKm: number;
+  oneWayPerPersonBaseInr: number;
+}> = [
+  { maxGreatCircleKm: 500, oneWayPerPersonBaseInr: 3200 },
+  { maxGreatCircleKm: 1000, oneWayPerPersonBaseInr: 4600 },
+  { maxGreatCircleKm: 2000, oneWayPerPersonBaseInr: 6400 },
+  { maxGreatCircleKm: 4000, oneWayPerPersonBaseInr: 14500 },
+  { maxGreatCircleKm: 7500, oneWayPerPersonBaseInr: 28000 },
+  { maxGreatCircleKm: Number.POSITIVE_INFINITY, oneWayPerPersonBaseInr: 46000 },
+];
+
+/** Multiplier scaling economy flight estimates by selected travel style. */
+export const FLIGHT_STYLE_MULTIPLIERS: Record<TravelStyle, number> = {
+  BUDGET: 0.85,
+  MODERATE: 1.0,
+  LUXURY: 2.1,
+};
+
+/**
+ * One-way taxi/cab transfer fare bands per vehicle (up to 4 pax) in INR by airport road km.
+ */
+export const AIRPORT_TRANSFER_COST_BANDS_INR: ReadonlyArray<{
+  maxRoadKm: number;
+  perCabInr: number;
+}> = [
+  { maxRoadKm: 15, perCabInr: 450 },
+  { maxRoadKm: 35, perCabInr: 850 },
+  { maxRoadKm: 75, perCabInr: 1550 },
+  { maxRoadKm: Number.POSITIVE_INFINITY, perCabInr: 2600 },
+];
+
+export const FLIGHT_AIRPORT_OVER_BAND_PER_KM_INR = 24;
+
+export type ResolvedIntercityMode =
+  | "TRAIN"
+  | "BUS"
+  | "FLIGHT"
+  | "FLIGHT_OR_LONG_RAIL"
+  | "LOCAL_ONLY";
 
 export interface LocalTransitModeOption {
   mode: string;
@@ -47,14 +119,40 @@ export interface StopToStopHopCalculation {
   estimatedFareInCurrency: number;
 }
 
+export interface FlightEstimateDetails {
+  available: boolean;
+  label: string;
+  originAirport: AirportRecord | null;
+  destinationAirport: AirportRecord | null;
+  greatCircleKm: number | null;
+  originTransferRoadKm: number | null;
+  destinationTransferRoadKm: number | null;
+  originTransferMinutes: number | null;
+  destinationTransferMinutes: number | null;
+  estimatedFlightMinutes: number | null;
+  doorToDoorMinutes: number | null;
+  estimatedTransferRoundTripCost: number | null;
+  estimatedRoundTripCost: number | null;
+  rangeLabel: string;
+  note: string;
+  googleFlightsUrl: string | null;
+  unavailableReason: string | null;
+}
+
 export interface ExpectedTravelCalculation {
   originLabel: string | null;
   destinationLabel: string;
   approxRoadKmOneWay: number | null;
   distanceBasisLabel: string;
+  requestedIntercityMode: IntercityTransportMode;
+  resolvedIntercityMode: ResolvedIntercityMode;
+  modeFallbackWarning: string | null;
+  flightAdvisoryNote: string | null;
+  estimatedFlightSavingsMinutes: number | null;
   trainEstimate: {
     available: boolean;
     label: string;
+    estimatedDoorToDoorMinutes: number | null;
     estimatedRoundTripCost: number | null;
     rangeLabel: string;
     note: string;
@@ -62,11 +160,13 @@ export interface ExpectedTravelCalculation {
   busEstimate: {
     available: boolean;
     label: string;
+    estimatedDoorToDoorMinutes: number | null;
     estimatedRoundTripCost: number | null;
     rangeLabel: string;
     note: string;
   };
-  recommendedIntercityMode: "TRAIN" | "BUS" | "FLIGHT_OR_LONG_RAIL" | "LOCAL_ONLY";
+  flightEstimate: FlightEstimateDetails;
+  recommendedIntercityMode: ResolvedIntercityMode;
   intercityAllocatedCost: number;
   localTransitAllocatedCost: number;
   dailyLocalRateInCurrency: number;
@@ -1247,11 +1347,360 @@ export function findTransitProfile(
   };
 }
 
+export interface IntercityModeResolution {
+  effectiveMode: ResolvedIntercityMode;
+  recommendedAutoMode: ResolvedIntercityMode;
+  usedRequestedFallback: boolean;
+  fallbackWarning: string | null;
+  flightAdvisedInAuto: boolean;
+  estimatedFlightSavingsMinutes: number | null;
+  advisoryNote: string | null;
+}
+
+/**
+ * Estimates one-way city-center <-> airport taxi/cab fare in INR for all travellers.
+ */
+export function estimateAirportTransferCostInr(
+  roadKm: number,
+  travellersCount: number
+): number {
+  const pax = Math.max(1, travellersCount);
+  const vehicles = Math.max(1, Math.ceil(pax / 4));
+  const cleanKm = Math.max(0, roadKm);
+  if (cleanKm > 75) {
+    return Math.round((cleanKm * FLIGHT_AIRPORT_OVER_BAND_PER_KM_INR + 350) * vehicles);
+  }
+  const band =
+    AIRPORT_TRANSFER_COST_BANDS_INR.find((b) => cleanKm <= b.maxRoadKm) ??
+    AIRPORT_TRANSFER_COST_BANDS_INR[AIRPORT_TRANSFER_COST_BANDS_INR.length - 1]!;
+  return band.perCabInr * vehicles;
+}
+
+/**
+ * Looks up the distance-band one-way economy fare in INR scaled by travel style.
+ */
+export function estimateFlightFarePerPersonOneWayInr(
+  greatCircleKm: number,
+  style: TravelStyle
+): number {
+  const cleanKm = Math.max(1, greatCircleKm);
+  const band =
+    FLIGHT_FARE_BANDS_INR.find((b) => cleanKm <= b.maxGreatCircleKm) ??
+    FLIGHT_FARE_BANDS_INR[FLIGHT_FARE_BANDS_INR.length - 1]!;
+  return Math.round(band.oneWayPerPersonBaseInr * FLIGHT_STYLE_MULTIPLIERS[style]);
+}
+
+function resolveAutoOverlandBaseline(
+  estimates: {
+    train: { available: boolean };
+    bus: { available: boolean };
+  },
+  approxRoadKmOneWay: number | null
+): ResolvedIntercityMode {
+  const distanceBasis = approxRoadKmOneWay ?? 160;
+  if (distanceBasis > 1400) return "FLIGHT_OR_LONG_RAIL";
+  if (estimates.train.available) return "TRAIN";
+  if (estimates.bus.available) return "BUS";
+  return "FLIGHT_OR_LONG_RAIL";
+}
+
+function formatSavingsHoursLabel(savingsMinutes: number): string {
+  return (Math.max(60, savingsMinutes) / 60).toFixed(1).replace(/\.0$/, "");
+}
+
+/**
+ * Resolves the active intercity transport mode from user preference, route availability,
+ * distances, and optional budget constraints.
+ * - AUTO keeps existing overland selection and recommends FLIGHT on 700+ km routes without forcing it.
+ * - Explicit TRAIN/BUS/FLIGHT uses the requested mode or falls back to AUTO with an explanatory warning.
+ */
+export function resolveIntercityMode(
+  requestedMode: IntercityTransportMode,
+  estimates: {
+    train: {
+      available: boolean;
+      estimatedDoorToDoorMinutes: number | null;
+      estimatedRoundTripCost: number | null;
+    };
+    bus: {
+      available: boolean;
+      estimatedDoorToDoorMinutes: number | null;
+      estimatedRoundTripCost: number | null;
+    };
+    flight: {
+      available: boolean;
+      doorToDoorMinutes: number | null;
+      estimatedRoundTripCost: number | null;
+      unavailableReason: string | null;
+    };
+  },
+  distances: {
+    hasOrigin: boolean;
+    approxRoadKmOneWay: number | null;
+  },
+  _budget?: { totalBudget?: number; currency?: string; budgetConstrained?: boolean }
+): IntercityModeResolution {
+  void _budget;
+  if (!distances.hasOrigin) {
+    return {
+      effectiveMode: "LOCAL_ONLY",
+      recommendedAutoMode: "LOCAL_ONLY",
+      usedRequestedFallback: false,
+      fallbackWarning: null,
+      flightAdvisedInAuto: false,
+      estimatedFlightSavingsMinutes: null,
+      advisoryNote: null,
+    };
+  }
+
+  const autoBaseline = resolveAutoOverlandBaseline(estimates, distances.approxRoadKmOneWay);
+  const roadKm = distances.approxRoadKmOneWay ?? 0;
+
+  const computeSavingsAgainstOverland = (modeMinutes: number | null): number | null => {
+    if (!estimates.flight.available || estimates.flight.doorToDoorMinutes == null) return null;
+    if (modeMinutes == null) return null;
+    const diff = modeMinutes - estimates.flight.doorToDoorMinutes;
+    return diff >= 90 ? diff : null;
+  };
+
+  const baselineOverlandMinutes =
+    autoBaseline === "BUS"
+      ? estimates.bus.estimatedDoorToDoorMinutes
+      : (estimates.train.estimatedDoorToDoorMinutes ??
+          (roadKm > 0 ? Math.round((roadKm / TRAIN_CRUISE_SPEED_KMH) * 60 + 45) : null));
+  const flightAdvisedInAuto =
+    roadKm >= LONG_DISTANCE_FLIGHT_THRESHOLD_KM && estimates.flight.available;
+  const recommendedAutoMode: ResolvedIntercityMode = flightAdvisedInAuto ? "FLIGHT" : autoBaseline;
+
+  if (requestedMode === "AUTO") {
+    const savingsMin = flightAdvisedInAuto
+      ? computeSavingsAgainstOverland(baselineOverlandMinutes)
+      : null;
+    const advisoryNote =
+      flightAdvisedInAuto && savingsMin
+        ? `Long corridor (~${roadKm} km road): Flight is recommended and could save about ${formatSavingsHoursLabel(savingsMin)} hours each way.`
+        : flightAdvisedInAuto
+          ? `Long corridor (~${roadKm} km road): Consider switching to Flight to maximize destination sightseeing time.`
+          : null;
+
+    return {
+      effectiveMode: autoBaseline,
+      recommendedAutoMode,
+      usedRequestedFallback: false,
+      fallbackWarning: null,
+      flightAdvisedInAuto,
+      estimatedFlightSavingsMinutes: savingsMin,
+      advisoryNote,
+    };
+  }
+
+  if (requestedMode === "FLIGHT") {
+    if (estimates.flight.available) {
+      return {
+        effectiveMode: "FLIGHT",
+        recommendedAutoMode: "FLIGHT",
+        usedRequestedFallback: false,
+        fallbackWarning: null,
+        flightAdvisedInAuto: false,
+        estimatedFlightSavingsMinutes: null,
+        advisoryNote: null,
+      };
+    }
+    const autoLabel = autoBaseline === "BUS" ? "Bus" : autoBaseline === "TRAIN" ? "Train" : "Auto";
+    return {
+      effectiveMode: autoBaseline,
+      recommendedAutoMode,
+      usedRequestedFallback: true,
+      fallbackWarning: `${estimates.flight.unavailableReason ?? "No commercial flight route available within 150 km"}; switched to Auto (${autoLabel}).`,
+      flightAdvisedInAuto: false,
+      estimatedFlightSavingsMinutes: null,
+      advisoryNote: null,
+    };
+  }
+
+  if (requestedMode === "TRAIN") {
+    if (estimates.train.available) {
+      const savingsMin =
+        roadKm >= LONG_DISTANCE_FLIGHT_THRESHOLD_KM
+          ? computeSavingsAgainstOverland(estimates.train.estimatedDoorToDoorMinutes)
+          : null;
+      return {
+        effectiveMode: "TRAIN",
+        recommendedAutoMode,
+        usedRequestedFallback: false,
+        fallbackWarning: null,
+        flightAdvisedInAuto: Boolean(savingsMin),
+        estimatedFlightSavingsMinutes: savingsMin,
+        advisoryNote: savingsMin
+          ? `Flight could save about ${formatSavingsHoursLabel(savingsMin)} hours each way on this corridor.`
+          : null,
+      };
+    }
+    const fallbackMode = estimates.bus.available
+      ? "BUS"
+      : estimates.flight.available
+        ? "FLIGHT"
+        : autoBaseline;
+    return {
+      effectiveMode: fallbackMode,
+      recommendedAutoMode,
+      usedRequestedFallback: true,
+      fallbackWarning: `Direct train estimate unavailable for this corridor; switched to Auto (${fallbackMode}).`,
+      flightAdvisedInAuto: false,
+      estimatedFlightSavingsMinutes: null,
+      advisoryNote: null,
+    };
+  }
+
+  // requestedMode === "BUS"
+  if (estimates.bus.available) {
+    const savingsMin =
+      roadKm >= LONG_DISTANCE_FLIGHT_THRESHOLD_KM
+        ? computeSavingsAgainstOverland(estimates.bus.estimatedDoorToDoorMinutes)
+        : null;
+    return {
+      effectiveMode: "BUS",
+      recommendedAutoMode,
+      usedRequestedFallback: false,
+      fallbackWarning: null,
+      flightAdvisedInAuto: Boolean(savingsMin),
+      estimatedFlightSavingsMinutes: savingsMin,
+      advisoryNote: savingsMin
+        ? `Flight could save about ${formatSavingsHoursLabel(savingsMin)} hours each way on this corridor.`
+        : null,
+    };
+  }
+
+  const busFallbackMode = estimates.train.available
+    ? "TRAIN"
+    : estimates.flight.available
+      ? "FLIGHT"
+      : autoBaseline;
+  return {
+    effectiveMode: busFallbackMode,
+    recommendedAutoMode,
+    usedRequestedFallback: true,
+    fallbackWarning: `Intercity bus is unsuitable or unavailable for this distance (~${roadKm} km); switched to Auto (${busFallbackMode}).`,
+    flightAdvisedInAuto: false,
+    estimatedFlightSavingsMinutes: null,
+    advisoryNote: null,
+  };
+}
+
+function buildWindowFromMinutes(params: {
+  oneWayTravelMinutes: number;
+  days: number;
+  modeLabel: "Flight" | "Train" | "Bus";
+  isFlight: boolean;
+}): JourneyScheduleWindow {
+  const { oneWayTravelMinutes, days, modeLabel, isFlight } = params;
+  const roundTripTravelMinutes = oneWayTravelMinutes * 2;
+  const oneWayHours = (oneWayTravelMinutes / 60).toFixed(1).replace(/\.0$/, "");
+  const roundTripHours = (roundTripTravelMinutes / 60).toFixed(1).replace(/\.0$/, "");
+
+  if (isFlight) {
+    if (oneWayTravelMinutes <= 240) {
+      return {
+        hasIntercityTravel: true,
+        oneWayTravelMinutes,
+        roundTripTravelMinutes,
+        day1ArrivalStartTime: "10:00",
+        lastDayReturnCutoffTime: days === 1 ? "18:30" : "18:45",
+        feasibilityStatus: "COMFORTABLE",
+        summaryLine: `~${oneWayHours}h door-to-door Flight opens sightseeing from 10:00 on Day 1 and wraps by 18:${days === 1 ? "30" : "45"} on Day ${days}.`,
+      };
+    }
+    if (oneWayTravelMinutes <= 390) {
+      return {
+        hasIntercityTravel: true,
+        oneWayTravelMinutes,
+        roundTripTravelMinutes,
+        day1ArrivalStartTime: "11:30",
+        lastDayReturnCutoffTime: "17:00",
+        feasibilityStatus: days === 1 ? "TIGHT_TRANSIT" : "COMFORTABLE",
+        summaryLine: `~${oneWayHours}h door-to-door Flight leaves Day 1 active from 11:30 and Day ${days} return cutoff at 17:00.`,
+      };
+    }
+    if (oneWayTravelMinutes <= 540) {
+      return {
+        hasIntercityTravel: true,
+        oneWayTravelMinutes,
+        roundTripTravelMinutes,
+        day1ArrivalStartTime: "12:30",
+        lastDayReturnCutoffTime: "16:00",
+        feasibilityStatus: days <= 1 ? "TIGHT_TRANSIT" : "COMFORTABLE",
+        summaryLine: `~${oneWayHours}h door-to-door Flight starts sightseeing around 12:30 on Day 1 and wraps by 16:00 on Day ${days}.`,
+      };
+    }
+    return {
+      hasIntercityTravel: true,
+      oneWayTravelMinutes,
+      roundTripTravelMinutes,
+      day1ArrivalStartTime: "14:30",
+      lastDayReturnCutoffTime: "14:00",
+      feasibilityStatus: days <= 2 ? "NEEDS_FLIGHT_OR_MORE_DAYS" : "TIGHT_TRANSIT",
+      summaryLine: `Long-haul Flight (~${oneWayHours}h door-to-door each way): plan relaxed Day 1 arrival (14:30) and Day ${days} departure by 14:00.`,
+    };
+  }
+
+  if (oneWayTravelMinutes <= 65) {
+    return {
+      hasIntercityTravel: true,
+      oneWayTravelMinutes,
+      roundTripTravelMinutes,
+      day1ArrivalStartTime: "09:00",
+      lastDayReturnCutoffTime: days === 1 ? "19:00" : "19:15",
+      feasibilityStatus: "COMFORTABLE",
+      summaryLine: `~${oneWayHours}h ${modeLabel} transit fits comfortably inside your ${days}-day window.`,
+    };
+  }
+  if (oneWayTravelMinutes <= 115) {
+    return {
+      hasIntercityTravel: true,
+      oneWayTravelMinutes,
+      roundTripTravelMinutes,
+      day1ArrivalStartTime: "10:00",
+      lastDayReturnCutoffTime: days === 1 ? "18:30" : "18:45",
+      feasibilityStatus: "COMFORTABLE",
+      summaryLine: `Day 1 starts ~10:00 after ~${oneWayHours}h ${modeLabel} transit; Day ${days} wraps by ~18:30.`,
+    };
+  }
+  if (oneWayTravelMinutes <= 300) {
+    return {
+      hasIntercityTravel: true,
+      oneWayTravelMinutes,
+      roundTripTravelMinutes,
+      day1ArrivalStartTime: "12:00",
+      lastDayReturnCutoffTime: "16:30",
+      feasibilityStatus: days === 1 ? "TIGHT_TRANSIT" : "COMFORTABLE",
+      summaryLine:
+        days === 1
+          ? `Same-day ~${roundTripHours}h ${modeLabel} round-trip leaves a 12:00-16:30 sightseeing window.`
+          : `Day 1 begins at ~12:00 after ~${oneWayHours}h ${modeLabel}; Day ${days} departs by ~16:30.`,
+    };
+  }
+
+  return {
+    hasIntercityTravel: true,
+    oneWayTravelMinutes,
+    roundTripTravelMinutes,
+    day1ArrivalStartTime: "14:30",
+    lastDayReturnCutoffTime: "14:00",
+    feasibilityStatus: days <= 2 && oneWayTravelMinutes > 540 ? "NEEDS_FLIGHT_OR_MORE_DAYS" : days <= 1 ? "NEEDS_FLIGHT_OR_MORE_DAYS" : "TIGHT_TRANSIT",
+    summaryLine:
+      days <= 2
+        ? `Long corridor (~${roundTripHours}h ${modeLabel} round-trip): consider switching to Flight or extending past ${days} days.`
+        : `Allow ~${oneWayHours}h ${modeLabel} each way (Day 1 from 14:30; Day ${days} wraps by 14:00).`,
+  };
+}
+
 export function computeJourneyWindowForTrip(params: {
   approxRoadKmOneWay: number | null;
   durationDays: number;
   travelStyle: TravelStyle;
   hasOrigin: boolean;
+  selectedMode?: ResolvedIntercityMode;
+  modeOneWayMinutes?: number | null;
 }): JourneyScheduleWindow {
   const days = Math.max(1, params.durationDays);
   if (!params.hasOrigin) {
@@ -1264,6 +1713,28 @@ export function computeJourneyWindowForTrip(params: {
       feasibilityStatus: "COMFORTABLE",
       summaryLine: `All ${days} ${days === 1 ? "day focuses" : "days focus"} directly on exploring preferred places inside your destination.`,
     };
+  }
+
+  if (
+    params.selectedMode &&
+    params.modeOneWayMinutes != null &&
+    Number.isFinite(params.modeOneWayMinutes) &&
+    params.modeOneWayMinutes > 0 &&
+    (params.selectedMode === "FLIGHT" ||
+      params.selectedMode === "TRAIN" ||
+      params.selectedMode === "BUS")
+  ) {
+    return buildWindowFromMinutes({
+      oneWayTravelMinutes: Math.round(params.modeOneWayMinutes),
+      days,
+      modeLabel:
+        params.selectedMode === "FLIGHT"
+          ? "Flight"
+          : params.selectedMode === "BUS"
+            ? "Bus"
+            : "Train",
+      isFlight: params.selectedMode === "FLIGHT",
+    });
   }
 
   const km = params.approxRoadKmOneWay ?? 85;
@@ -1435,6 +1906,10 @@ export function calculateExpectedTravelPlan(params: {
   travellersCount: number;
   currency: string;
   travelStyle: TravelStyle;
+  intercityTransportMode?: IntercityTransportMode;
+  departureDate?: string | null;
+  returnDate?: string | null;
+  totalBudget?: number;
   totalStopDistanceMeters?: number;
   budgetConstrained?: boolean;
   plannedDaysForHops?: Array<{
@@ -1474,11 +1949,13 @@ export function calculateExpectedTravelPlan(params: {
   const pax = Math.max(1, params.travellersCount);
   const days = Math.max(1, params.durationDays);
   const style = params.budgetConstrained ? "BUDGET" : params.travelStyle;
+  const requestedMode: IntercityTransportMode = params.intercityTransportMode ?? "AUTO";
 
-  // 1. Intercity Train & Bus Expected Formulas
+  // 1. Intercity Train, Bus & Flight Expected Formulas
   let trainEstimate: ExpectedTravelCalculation["trainEstimate"] = {
     available: false,
     label: destProfile.railHubName ?? "Rail check required",
+    estimatedDoorToDoorMinutes: null,
     estimatedRoundTripCost: null,
     rangeLabel: "Enter Starting Location for round-trip train estimate",
     note: destProfile.hasRail
@@ -1489,13 +1966,39 @@ export function calculateExpectedTravelPlan(params: {
   let busEstimate: ExpectedTravelCalculation["busEstimate"] = {
     available: false,
     label: destProfile.busHubName ?? "Intercity Bus",
+    estimatedDoorToDoorMinutes: null,
     estimatedRoundTripCost: null,
     rangeLabel: "Enter Starting Location for round-trip bus estimate",
     note: `Central bus hub: ${destProfile.busHubName ?? `${destShort} Bus Stand`}`,
   };
 
-  let recommendedIntercityMode: ExpectedTravelCalculation["recommendedIntercityMode"] =
-    "LOCAL_ONLY";
+  let flightEstimate: FlightEstimateDetails = {
+    available: false,
+    label: destProfile.airportCode
+      ? `Flight (${destProfile.airportCode})`
+      : "Commercial Flight",
+    originAirport: null,
+    destinationAirport: null,
+    greatCircleKm: null,
+    originTransferRoadKm: null,
+    destinationTransferRoadKm: null,
+    originTransferMinutes: null,
+    destinationTransferMinutes: null,
+    estimatedFlightMinutes: null,
+    doorToDoorMinutes: null,
+    estimatedTransferRoundTripCost: null,
+    estimatedRoundTripCost: null,
+    rangeLabel: "Enter Starting Location for round-trip flight estimate",
+    note: "Estimated fare range, not a live price.",
+    googleFlightsUrl: null,
+    unavailableReason: trimmedOrigin ? null : "Starting location required.",
+  };
+
+  let recommendedIntercityMode: ResolvedIntercityMode = "LOCAL_ONLY";
+  let resolvedIntercityMode: ResolvedIntercityMode = "LOCAL_ONLY";
+  let modeFallbackWarning: string | null = null;
+  let flightAdvisoryNote: string | null = null;
+  let estimatedFlightSavingsMinutes: number | null = null;
   let intercityInr = 0;
 
   if (trimmedOrigin) {
@@ -1535,12 +2038,20 @@ export function calculateExpectedTravelPlan(params: {
       trainEstimate = {
         available: true,
         label: `Train (${destProfile.railHubName ?? "Railway Station"})`,
+        estimatedDoorToDoorMinutes: Math.round(
+          (distanceBasis / TRAIN_CRUISE_SPEED_KMH) * 60 + TRAIN_STATION_BUFFER_MINUTES
+        ),
         estimatedRoundTripCost: midConv,
         rangeLabel: `~${minConv}–${maxConv} ${params.currency} (round-trip for ${pax})`,
         note:
           distanceBasis <= 75
             ? `MEMU / Intercity Passenger trains exist (~${distanceBasis} km corridor). Check IRCTC/NTES live.`
             : `Express 2S / Sleeper / AC rail (~${distanceBasis} km one-way est.). Check IRCTC live.`,
+      };
+    } else if (!trainEstimate.available) {
+      trainEstimate = {
+        ...trainEstimate,
+        rangeLabel: "Not available for this route",
       };
     }
 
@@ -1556,21 +2067,168 @@ export function calculateExpectedTravelPlan(params: {
       busEstimate = {
         available: true,
         label: `Bus (${destProfile.busHubName ?? `${destShort} Bus Stand`})`,
+        estimatedDoorToDoorMinutes: Math.round(
+          (distanceBasis / BUS_CRUISE_SPEED_KMH) * 60 + BUS_TERMINAL_BUFFER_MINUTES
+        ),
         estimatedRoundTripCost: convertFromInrEstimate(midBusInr, params.currency),
         rangeLabel: `~${convertFromInrEstimate(minBusInr, params.currency)}–${convertFromInrEstimate(maxBusInr, params.currency)} ${params.currency} (round-trip for ${pax})`,
         note: `Direct State RTC / Express coaches run between bus terminals (~${distanceBasis} km one-way est.).`,
       };
+    } else {
+      busEstimate = {
+        ...busEstimate,
+        rangeLabel: "Not available for this route",
+        note: `Overland bus corridor unavailable for ~${distanceBasis} km routes.`,
+      };
     }
 
-    if (distanceBasis > 1400) {
-      recommendedIntercityMode = "FLIGHT_OR_LONG_RAIL";
-      intercityInr = Math.round(Math.min(distanceBasis, 2500) * (style === "BUDGET" ? 1.2 : 2.8) * 2 * pax);
-    } else if (trainEstimate.available && trainEstimate.estimatedRoundTripCost !== null) {
-      recommendedIntercityMode = "TRAIN";
+    // Commercial Flight estimate via bundled offline OurAirports dataset
+    const originCoordsResolved =
+      effOrigLat !== 0 && effOrigLng !== 0 ? { lat: effOrigLat, lng: effOrigLng } : null;
+    const destCoordsResolved =
+      effDestLat !== 0 && effDestLng !== 0 ? { lat: effDestLat, lng: effDestLng } : null;
+    const flightRoute = resolveFlightRoute(originCoordsResolved, destCoordsResolved);
+
+    if (flightRoute.available) {
+      const estimatedFlightMinutes = Math.round(
+        (flightRoute.greatCircleKm / FLIGHT_CRUISE_SPEED_KMH) * 60 +
+          FLIGHT_TAXI_AND_CLIMB_MINUTES
+      );
+      const originTransferMinutes = Math.max(
+        15,
+        Math.round(
+          (flightRoute.originAirportRoadKm / AIRPORT_TRANSFER_SPEED_KMH) * 60 +
+            AIRPORT_TRANSFER_FIXED_MINUTES
+        )
+      );
+      const destinationTransferMinutes = Math.max(
+        15,
+        Math.round(
+          (flightRoute.destAirportRoadKm / AIRPORT_TRANSFER_SPEED_KMH) * 60 +
+            AIRPORT_TRANSFER_FIXED_MINUTES
+        )
+      );
+      const doorToDoorMinutes =
+        originTransferMinutes +
+        AIRPORT_CHECKIN_BUFFER_MINUTES +
+        estimatedFlightMinutes +
+        AIRPORT_BAGGAGE_EXIT_MINUTES +
+        destinationTransferMinutes;
+
+      const airfareStyle = requestedMode === "FLIGHT" ? params.travelStyle : style;
+      const oneWayFarePerPersonInr = estimateFlightFarePerPersonOneWayInr(
+        flightRoute.greatCircleKm,
+        airfareStyle
+      );
+      const transferRoundTripInr =
+        (estimateAirportTransferCostInr(flightRoute.originAirportRoadKm, pax) +
+          estimateAirportTransferCostInr(flightRoute.destAirportRoadKm, pax)) *
+        2;
+      const airfareRoundTripInr = oneWayFarePerPersonInr * 2 * pax;
+      const midFlightTotalInr = airfareRoundTripInr + transferRoundTripInr;
+      const minFlightTotalInr = Math.round(airfareRoundTripInr * 0.78) + transferRoundTripInr;
+      const maxFlightTotalInr = Math.round(airfareRoundTripInr * 1.45) + transferRoundTripInr;
+
+      const transferCostConv = convertFromInrEstimate(transferRoundTripInr, params.currency);
+      const midConv = convertFromInrEstimate(midFlightTotalInr, params.currency);
+      const minConv = convertFromInrEstimate(minFlightTotalInr, params.currency);
+      const maxConv = convertFromInrEstimate(maxFlightTotalInr, params.currency);
+
+      const googleFlightsUrl = buildGoogleFlightsSearchUrl({
+        originIata: flightRoute.originAirport.iata,
+        destinationIata: flightRoute.destinationAirport.iata,
+        departureDate: params.departureDate,
+        returnDate: params.returnDate,
+      });
+
+      flightEstimate = {
+        available: true,
+        label: `Flight (${flightRoute.originAirport.iata} → ${flightRoute.destinationAirport.iata})`,
+        originAirport: flightRoute.originAirport,
+        destinationAirport: flightRoute.destinationAirport,
+        greatCircleKm: flightRoute.greatCircleKm,
+        originTransferRoadKm: flightRoute.originAirportRoadKm,
+        destinationTransferRoadKm: flightRoute.destAirportRoadKm,
+        originTransferMinutes,
+        destinationTransferMinutes,
+        estimatedFlightMinutes,
+        doorToDoorMinutes,
+        estimatedTransferRoundTripCost: transferCostConv,
+        estimatedRoundTripCost: midConv,
+        rangeLabel: `~${minConv}–${maxConv} ${params.currency} (round-trip for ${pax})`,
+        note: `Estimated fare range, not a live price. Includes ~${transferCostConv} ${params.currency} airport cab transfers (${flightRoute.originAirport.iata} ~${flightRoute.originAirportRoadKm} km, ${flightRoute.destinationAirport.iata} ~${flightRoute.destAirportRoadKm} km).`,
+        googleFlightsUrl,
+        unavailableReason: null,
+      };
+    } else {
+      flightEstimate = {
+        ...flightEstimate,
+        rangeLabel: "Not available for this route",
+        note: `Estimated fare range, not a live price. ${flightRoute.reason}`,
+        unavailableReason: flightRoute.reason,
+      };
+    }
+
+    const modeResolution = resolveIntercityMode(
+      requestedMode,
+      {
+        train: {
+          available: trainEstimate.available,
+          estimatedDoorToDoorMinutes: trainEstimate.estimatedDoorToDoorMinutes,
+          estimatedRoundTripCost: trainEstimate.estimatedRoundTripCost,
+        },
+        bus: {
+          available: busEstimate.available,
+          estimatedDoorToDoorMinutes: busEstimate.estimatedDoorToDoorMinutes,
+          estimatedRoundTripCost: busEstimate.estimatedRoundTripCost,
+        },
+        flight: {
+          available: flightEstimate.available,
+          doorToDoorMinutes: flightEstimate.doorToDoorMinutes,
+          estimatedRoundTripCost: flightEstimate.estimatedRoundTripCost,
+          unavailableReason: flightEstimate.unavailableReason,
+        },
+      },
+      {
+        hasOrigin: true,
+        approxRoadKmOneWay: approxRoadKmOneWay ?? distanceBasis,
+      },
+      {
+        totalBudget: params.totalBudget,
+        currency: params.currency,
+        budgetConstrained: params.budgetConstrained,
+      }
+    );
+
+    resolvedIntercityMode = modeResolution.effectiveMode;
+    recommendedIntercityMode =
+      requestedMode === "AUTO" ? resolvedIntercityMode : resolvedIntercityMode;
+    modeFallbackWarning = modeResolution.fallbackWarning;
+    flightAdvisoryNote = modeResolution.advisoryNote;
+    estimatedFlightSavingsMinutes = modeResolution.estimatedFlightSavingsMinutes;
+
+    if (
+      resolvedIntercityMode === "FLIGHT" &&
+      flightEstimate.available &&
+      flightEstimate.estimatedRoundTripCost !== null
+    ) {
+      intercityInr = convertToInrEstimate(flightEstimate.estimatedRoundTripCost, params.currency);
+    } else if (
+      resolvedIntercityMode === "TRAIN" &&
+      trainEstimate.available &&
+      trainEstimate.estimatedRoundTripCost !== null
+    ) {
       intercityInr = convertToInrEstimate(trainEstimate.estimatedRoundTripCost, params.currency);
-    } else if (busEstimate.available && busEstimate.estimatedRoundTripCost !== null) {
-      recommendedIntercityMode = "BUS";
+    } else if (
+      resolvedIntercityMode === "BUS" &&
+      busEstimate.available &&
+      busEstimate.estimatedRoundTripCost !== null
+    ) {
       intercityInr = convertToInrEstimate(busEstimate.estimatedRoundTripCost, params.currency);
+    } else {
+      intercityInr = Math.round(
+        Math.min(distanceBasis, 2500) * (style === "BUDGET" ? 1.2 : 2.8) * 2 * pax
+      );
     }
   }
 
@@ -1627,11 +2285,22 @@ export function calculateExpectedTravelPlan(params: {
   const intercityAllocatedCost = convertFromInrEstimate(intercityInr, params.currency);
   const dailyLocalRateInCurrency = roundMoney(localTransitAllocatedCost / days);
 
+  const activeModeMinutes =
+    resolvedIntercityMode === "FLIGHT"
+      ? flightEstimate.doorToDoorMinutes
+      : resolvedIntercityMode === "BUS"
+        ? busEstimate.estimatedDoorToDoorMinutes
+        : resolvedIntercityMode === "TRAIN"
+          ? trainEstimate.estimatedDoorToDoorMinutes
+          : null;
+
   const journeyWindow = computeJourneyWindowForTrip({
     approxRoadKmOneWay,
     durationDays: days,
     travelStyle: style,
     hasOrigin: Boolean(trimmedOrigin),
+    selectedMode: requestedMode === "AUTO" ? undefined : resolvedIntercityMode,
+    modeOneWayMinutes: requestedMode === "AUTO" ? null : activeModeMinutes,
   });
 
   const unavailable: string[] = [];
@@ -1649,9 +2318,20 @@ export function calculateExpectedTravelPlan(params: {
         ? `${trimmedOrigin} ↔ ${destShort}: `
         : `Inside ${destShort}: `;
 
+  const modeSummaryLabel =
+    resolvedIntercityMode === "FLIGHT"
+      ? flightEstimate.originAirport && flightEstimate.destinationAirport
+        ? `Flight (${flightEstimate.originAirport.iata}->${flightEstimate.destinationAirport.iata})`
+        : "Flight"
+      : resolvedIntercityMode === "TRAIN"
+        ? "Train"
+        : resolvedIntercityMode === "BUS"
+          ? "Bus"
+          : "Long-distance transit";
+
   const intercityShort =
     intercityAllocatedCost > 0
-      ? `${recommendedIntercityMode === "TRAIN" ? "Train" : "Bus"} est. ${intercityAllocatedCost} ${params.currency} (round-trip) + `
+      ? `${modeSummaryLabel} est. ${intercityAllocatedCost} ${params.currency} (round-trip) + `
       : "";
 
   const hopSummaryBit =
@@ -1671,8 +2351,14 @@ export function calculateExpectedTravelPlan(params: {
     distanceBasisLabel: approxRoadKmOneWay
       ? `~${approxRoadKmOneWay} km one-way corridor estimate`
       : "Hub-to-hub route estimate (verify exact highway/rail distance in Maps)",
+    requestedIntercityMode: requestedMode,
+    resolvedIntercityMode,
+    modeFallbackWarning,
+    flightAdvisoryNote,
+    estimatedFlightSavingsMinutes,
     trainEstimate,
     busEstimate,
+    flightEstimate,
     recommendedIntercityMode,
     intercityAllocatedCost,
     localTransitAllocatedCost,

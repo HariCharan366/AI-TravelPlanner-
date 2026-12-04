@@ -53,8 +53,13 @@ import type {
   ActivitySourceType,
   CreateTripInput,
   ExpenseCategory,
+  IntercityTransportMode,
   TravelStyle,
 } from "@/lib/validation/trip";
+
+export type GenerateTripRequestInput = Omit<CreateTripInput, "intercityTransportMode"> & {
+  intercityTransportMode?: IntercityTransportMode;
+};
 
 export const INTERNAL_PLANNER_VERSION = "TravelMate-RuleEngine-v2";
 
@@ -881,6 +886,9 @@ function buildExpensesForTrip(params: {
   totalBudget: number;
   currency: string;
   travelStyle: TravelStyle;
+  intercityTransportMode?: IntercityTransportMode;
+  departureDate?: string | null;
+  returnDate?: string | null;
   prefLower: string;
   totalStopDistanceMeters?: number;
   scheduledAttractionCostSum?: number;
@@ -892,6 +900,7 @@ function buildExpensesForTrip(params: {
   expenses: PlannedExpenseDraft[];
   budgetGuidanceTips: string[];
   budgetConstrained: boolean;
+  overBudgetFromFlight: boolean;
   diningTier: DiningTier;
   allocatedPerMealCost: number;
   travelPlan: ExpectedTravelCalculation;
@@ -915,7 +924,7 @@ function buildExpensesForTrip(params: {
   const nights = days <= 1 ? 0 : days - 1;
   const rooms = Math.max(1, Math.ceil(params.travellersCount / 2));
 
-  // First evaluate travel plan at user's chosen style
+  // First evaluate travel plan at user's chosen style & requested intercity mode
   const rawTravelPlan = calculateExpectedTravelPlan({
     originName: params.originName,
     originCoords: params.originCoords,
@@ -926,6 +935,10 @@ function buildExpensesForTrip(params: {
     travellersCount: params.travellersCount,
     currency: params.currency,
     travelStyle: params.travelStyle,
+    intercityTransportMode: params.intercityTransportMode ?? "AUTO",
+    departureDate: params.departureDate,
+    returnDate: params.returnDate,
+    totalBudget: params.totalBudget,
     totalStopDistanceMeters: params.totalStopDistanceMeters,
     budgetConstrained: false,
     plannedDaysForHops: params.plannedDaysForHops,
@@ -951,13 +964,19 @@ function buildExpensesForTrip(params: {
   const userBudgetInr = convertToInrEstimate(params.totalBudget, params.currency);
   const perPersonPerDayBudgetInr =
     userBudgetInr / Math.max(1, days * params.travellersCount);
-  const isBudgetConstrained = totalBaselineWithTravelInr > userBudgetInr;
+  const userSelectedActiveFlight =
+    (params.intercityTransportMode ?? "AUTO") === "FLIGHT" &&
+    rawTravelPlan.resolvedIntercityMode === "FLIGHT";
+  const exceedsBudgetRaw = totalBaselineWithTravelInr > userBudgetInr;
+  // Never silently scale down user-selected FLIGHT costs; surface honest over-budget totals instead.
+  const overBudgetFromFlight = userSelectedActiveFlight && exceedsBudgetRaw;
+  const isBudgetConstrained = exceedsBudgetRaw && !userSelectedActiveFlight;
   const diningTier = resolveDiningTier(
     params.travelStyle,
     perPersonPerDayBudgetInr,
     baselineTable,
     {
-      budgetConstrained: isBudgetConstrained,
+      budgetConstrained: exceedsBudgetRaw,
       prefLower: params.prefLower,
     }
   );
@@ -967,7 +986,7 @@ function buildExpensesForTrip(params: {
   });
   const topLodgeZone = lifestyle.stayZones[0]?.zoneName ?? "Central Railway/Bus Zone";
 
-  if (totalBaselineWithTravelInr <= userBudgetInr) {
+  if (!isBudgetConstrained) {
     const accomTotal = convertFromInrEstimate(adjustedAccomInr, params.currency);
     const transportTotal = roundMoney(
       rawTravelPlan.intercityAllocatedCost + rawTravelPlan.localTransitAllocatedCost
@@ -985,24 +1004,38 @@ function buildExpensesForTrip(params: {
     const allocatedPerMealCost = roundMoney(foodTotal / Math.max(2, days * 2));
 
     const excludedExpenses = params.originName?.trim()
-      ? [
-          `Flight/AC-tier upgrades beyond expected ${rawTravelPlan.recommendedIntercityMode === "TRAIN" ? "Train" : "Bus"} estimate (${rawTravelPlan.trainEstimate.rangeLabel})`,
-          "Personal shopping splurges, travel insurance, and medical emergencies",
-          "Seasonal festival surge tariffs (verify live IRCTC/RTC/hotel rates before booking)",
-        ]
+      ? rawTravelPlan.resolvedIntercityMode === "FLIGHT"
+        ? [
+            "Airport checked baggage upgrades, seat selection, and peak-season dynamic airfare surges (verify live on Google Flights)",
+            "Personal shopping splurges, travel insurance, and medical emergencies",
+            "Live hotel tariff fluctuations",
+          ]
+        : [
+            `Flight/AC-tier upgrades beyond expected ${rawTravelPlan.recommendedIntercityMode === "TRAIN" ? "Train" : "Bus"} estimate (${rawTravelPlan.trainEstimate.rangeLabel})`,
+            "Personal shopping splurges, travel insurance, and medical emergencies",
+            "Seasonal festival surge tariffs (verify live IRCTC/RTC/hotel rates before booking)",
+          ]
       : [
-          "Long-distance rail, bus, or flight tickets (enter Starting Location to calculate Bus/Train fares)",
+          "Long-distance rail, bus, or flight tickets (enter Starting Location to calculate Bus/Train/Flight fares)",
           "Personal shopping splurges, travel insurance, and medical emergencies",
           "Live hotel surge tariffs and peak-season price changes",
         ];
 
+    const extraTips = overBudgetFromFlight
+      ? [
+          `Flight Over-Budget Alert: Estimated round-trip airfare + transfers (${rawTravelPlan.flightEstimate.rangeLabel}) push total estimated expenses past your ${params.totalBudget} ${params.currency} budget. Consider Train/Bus or expanding your budget.`,
+        ]
+      : [];
+
     return {
       budgetConstrained: false,
+      overBudgetFromFlight,
       diningTier,
       allocatedPerMealCost,
       travelPlan: rawTravelPlan,
       excludedExpenses,
       budgetGuidanceTips: [
+        ...extraTips,
         rawTravelPlan.transportSummaryLine,
         nights > 0
           ? `Clean Stay Zones (~${perNightRoom} ${params.currency}/night): ${lifestyle.stayZones.map((s) => s.zoneName).join(" or ")} — verify live rooms in Google Maps.`
@@ -1066,6 +1099,10 @@ function buildExpensesForTrip(params: {
     travellersCount: params.travellersCount,
     currency: params.currency,
     travelStyle: "BUDGET",
+    intercityTransportMode: params.intercityTransportMode ?? "AUTO",
+    departureDate: params.departureDate,
+    returnDate: params.returnDate,
+    totalBudget: params.totalBudget,
     totalStopDistanceMeters: params.totalStopDistanceMeters,
     budgetConstrained: true,
     plannedDaysForHops: params.plannedDaysForHops,
@@ -1173,6 +1210,7 @@ function buildExpensesForTrip(params: {
 
   return {
     budgetConstrained: true,
+    overBudgetFromFlight: false,
     diningTier,
     allocatedPerMealCost: perMealTotal,
     travelPlan: constrainedTravelPlan,
@@ -1237,13 +1275,14 @@ function buildExpensesForTrip(params: {
 
 const inFlightTripGenerations = new Map<string, Promise<GeneratedTripResult>>();
 
-function buildTripRequestFingerprint(userId: string, input: CreateTripInput): string {
+function buildTripRequestFingerprint(userId: string, input: GenerateTripRequestInput): string {
   const sortedInterests = [...input.interests].map((s) => s.toLowerCase()).sort().join(",");
   return [
     userId,
     input.destinationName.trim().toLowerCase(),
     input.destinationPlaceId?.trim().toLowerCase() ?? "",
     input.originName?.trim().toLowerCase() ?? "",
+    input.intercityTransportMode ?? "AUTO",
     input.departureDate,
     input.returnDate,
     String(input.travellersCount),
@@ -1257,7 +1296,7 @@ function buildTripRequestFingerprint(userId: string, input: CreateTripInput): st
 
 export async function generateAndSaveTrip(params: {
   userId: string;
-  input: CreateTripInput;
+  input: GenerateTripRequestInput;
 }): Promise<GeneratedTripResult> {
   const fingerprint = buildTripRequestFingerprint(params.userId, params.input);
   const inFlight = inFlightTripGenerations.get(fingerprint);
@@ -1312,7 +1351,7 @@ async function findRecentMatchingTrip(
   db: Pick<typeof prisma, "trip">,
   params: {
     userId: string;
-    input: CreateTripInput;
+    input: GenerateTripRequestInput;
     departureDate: Date;
     returnDate: Date;
     windowMs?: number;
@@ -1376,7 +1415,7 @@ async function findRecentMatchingTrip(
 
 async function generateAndSaveTripInternal(params: {
   userId: string;
-  input: CreateTripInput;
+  input: GenerateTripRequestInput;
 }): Promise<GeneratedTripResult> {
   const startedAt = Date.now();
   const { userId, input } = params;
@@ -1485,6 +1524,9 @@ async function generateAndSaveTripInternal(params: {
     totalBudget: input.totalBudget,
     currency: input.currency,
     travelStyle: input.travelStyle,
+    intercityTransportMode: input.intercityTransportMode ?? "AUTO",
+    departureDate: input.departureDate,
+    returnDate: input.returnDate,
     prefLower: prefCombined,
   });
 
@@ -1522,6 +1564,12 @@ async function generateAndSaveTripInternal(params: {
     curatedDest,
     publicLandmarks: publicLookup?.landmarks ?? [],
     journeyWindow: initialCostPlan.travelPlan.journeyWindow,
+    intercityModeUsed: initialCostPlan.travelPlan.resolvedIntercityMode,
+    intercityModeLabel:
+      initialCostPlan.travelPlan.resolvedIntercityMode === "FLIGHT" &&
+      initialCostPlan.travelPlan.flightEstimate.available
+        ? initialCostPlan.travelPlan.flightEstimate.label
+        : undefined,
     budgetConstrained: initialCostPlan.budgetConstrained,
     perUserAiRateAllowed: aiRate.allowed,
     recommendedTransportTotal,
@@ -1650,6 +1698,10 @@ async function generateAndSaveTripInternal(params: {
       travellersCount: input.travellersCount,
       currency: input.currency,
       travelStyle: input.travelStyle,
+      intercityTransportMode: input.intercityTransportMode ?? "AUTO",
+      departureDate: input.departureDate,
+      returnDate: input.returnDate,
+      totalBudget: input.totalBudget,
       totalStopDistanceMeters: aiStopDistMeters,
       budgetConstrained: initialCostPlan.budgetConstrained,
       plannedDaysForHops: plannedDays,
@@ -1659,6 +1711,24 @@ async function generateAndSaveTripInternal(params: {
       estimatedAmount: roundMoney(e.estimatedAmount),
       notes: e.notes,
     }));
+    // When user explicitly selected FLIGHT, keep LOCAL_TRANSPORT reflecting full flight estimate if budget would exceed
+    if (
+      (input.intercityTransportMode ?? "AUTO") === "FLIGHT" &&
+      finalTravelPlan.resolvedIntercityMode === "FLIGHT"
+    ) {
+      const targetTransportMin = roundMoney(
+        finalTravelPlan.intercityAllocatedCost + finalTravelPlan.localTransitAllocatedCost
+      );
+      expenses = expenses.map((e) =>
+        e.category === "LOCAL_TRANSPORT" && e.estimatedAmount < targetTransportMin
+          ? {
+              ...e,
+              estimatedAmount: targetTransportMin,
+              notes: `${finalTravelPlan.transportSummaryLine}`.slice(0, 290),
+            }
+          : e
+      );
+    }
   }
 
   if (plannedDays.length === 0) {
@@ -1718,6 +1788,9 @@ async function generateAndSaveTripInternal(params: {
       totalBudget: input.totalBudget,
       currency: input.currency,
       travelStyle: input.travelStyle,
+      intercityTransportMode: input.intercityTransportMode ?? "AUTO",
+      departureDate: input.departureDate,
+      returnDate: input.returnDate,
       prefLower: prefCombined,
       totalStopDistanceMeters,
       scheduledAttractionCostSum,
@@ -1731,6 +1804,9 @@ async function generateAndSaveTripInternal(params: {
   }
 
   const warnings: string[] = [];
+  if (finalTravelPlan.modeFallbackWarning) {
+    warnings.push(finalTravelPlan.modeFallbackWarning);
+  }
   if (finalTravelPlan.journeyWindow.feasibilityStatus === "NEEDS_FLIGHT_OR_MORE_DAYS") {
     warnings.push(finalTravelPlan.journeyWindow.summaryLine);
   }
@@ -1779,6 +1855,12 @@ async function generateAndSaveTripInternal(params: {
       notes: e.notes,
     })),
   });
+
+  if (summaryCalc.isOverBudget) {
+    warnings.push(
+      `Estimated total (${summaryCalc.estimatedTotalCost} ${summaryCalc.currency}) exceeds your stated budget of ${input.totalBudget} ${input.currency} by ${summaryCalc.overBudgetAmount} ${summaryCalc.currency}.`
+    );
+  }
 
   const tripTitle = aiPlanOverride
     ? aiPlanOverride.title
@@ -1971,6 +2053,9 @@ async function generateAndSaveTripInternal(params: {
 export function generateSingleDayPreview(params: {
   destinationName: string;
   destinationPlaceId: string;
+  originName?: string | null;
+  originCoords?: { lat: number; lng: number } | null;
+  intercityTransportMode?: IntercityTransportMode;
   dayNumber: number;
   date: Date;
   travellersCount: number;
@@ -1992,6 +2077,20 @@ export function generateSingleDayPreview(params: {
   const curatedDest =
     findCuratedDestination(params.destinationPlaceId) ??
     findCuratedDestination(params.destinationName);
+
+  const regenTravelPlan = params.originName?.trim()
+    ? calculateExpectedTravelPlan({
+        originName: params.originName,
+        originCoords: params.originCoords ?? null,
+        destinationId: curatedDest?.id ?? params.destinationPlaceId,
+        destinationName: curatedDest?.fullName ?? params.destinationName,
+        durationDays: params.durationDays ?? Math.max(2, params.dayNumber),
+        travellersCount: params.travellersCount,
+        currency: params.currency,
+        travelStyle: params.travelStyle,
+        intercityTransportMode: params.intercityTransportMode ?? "AUTO",
+      })
+    : undefined;
 
   const usedSet = new Set<string>();
   const usedFoodIds = new Set<string>();
@@ -2047,6 +2146,7 @@ export function generateSingleDayPreview(params: {
     destinationName: curatedDest?.fullName ?? params.destinationName,
     destinationPlaceId: params.destinationPlaceId,
     dayNumber: params.dayNumber,
+    durationDays: params.durationDays,
     date: params.date,
     travellersCount: params.travellersCount,
     currency: params.currency,
@@ -2059,6 +2159,7 @@ export function generateSingleDayPreview(params: {
     diningTier,
     budgetConstrained: isBudgetConstrained,
     allocatedPerMealCost: null,
+    journeyWindow: regenTravelPlan?.journeyWindow,
     seedOffset: params.seedOffset ?? (Date.now() % 7) + params.dayNumber + 1,
   });
 
