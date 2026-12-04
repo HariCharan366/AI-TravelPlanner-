@@ -260,12 +260,8 @@ export function pickMealVenue(params: {
     });
 
   const chooseFromPool = (pool: PickedMealCandidate[]): PickedMealCandidate => {
-    const vegFiltered = params.vegetarianPref
-      ? pool.filter((c) => c.guide.vegetarianFriendly)
-      : pool;
-    const activePool = vegFiltered.length > 0 ? vegFiltered : pool;
     const sorted = sortCandidatesForPicker(
-      activePool,
+      pool,
       params.mealType,
       params.vegetarianPref,
       foodFocused
@@ -280,30 +276,46 @@ export function pickMealVenue(params: {
     return chosen;
   };
 
-  // Pass A: honor excludedIds (e.g. Regenerate Day) cleanly inside exact/adjacent/archetype pools
-  for (let b = 0; b < buckets.length; b += 1) {
-    const unused = filterUnused(buckets[b]!, true);
-    if (unused.length > 0) {
-      // If bucket 0 has a single exact-fit item and seedOffset > 0 (e.g. direct caller test
-      // without excludedIds), expand to bucket 1 (exact tier, all fits) when it adds variety.
-      if (b === 0 && seedOffset > 0 && unused.length === 1) {
-        const wider = filterUnused(buckets[1]!, true);
-        if (wider.length > 1) {
-          return chooseFromPool(wider);
+  // When vegetarianPref is requested, try to pick a vegetarianFriendly venue across the
+  // bucket hierarchy first before falling back to non-vegetarian options.
+  const pickAcrossBuckets = (honorExcluded: boolean, vegOnly: boolean): PickedMealCandidate | null => {
+    for (let b = 0; b < buckets.length; b += 1) {
+      const baseUnused = filterUnused(buckets[b]!, honorExcluded);
+      const filtered = vegOnly
+        ? baseUnused.filter((c) => c.guide.vegetarianFriendly)
+        : baseUnused;
+      if (filtered.length > 0) {
+        if (b === 0 && seedOffset > 0 && filtered.length === 1) {
+          const widerBase = filterUnused(buckets[1]!, honorExcluded);
+          const wider = vegOnly
+            ? widerBase.filter((c) => c.guide.vegetarianFriendly)
+            : widerBase;
+          if (wider.length > 1) {
+            return chooseFromPool(wider);
+          }
         }
+        return chooseFromPool(filtered);
       }
-      return chooseFromPool(unused);
     }
+    return null;
+  };
+
+  // Pass A: honor excludedIds (e.g. Regenerate Day), preferring vegetarianFriendly when requested
+  if (params.vegetarianPref) {
+    const vegPick = pickAcrossBuckets(true, true);
+    if (vegPick) return vegPick;
   }
+  const primaryPick = pickAcrossBuckets(true, false);
+  if (primaryPick) return primaryPick;
 
   // Pass B: relax excludedIds if all unused items were previously excluded
   if (params.excludedIds && params.excludedIds.size > 0) {
-    for (const bucket of buckets) {
-      const unused = filterUnused(bucket, false);
-      if (unused.length > 0) {
-        return chooseFromPool(unused);
-      }
+    if (params.vegetarianPref) {
+      const vegFallback = pickAcrossBuckets(false, true);
+      if (vegFallback) return vegFallback;
     }
+    const excludedFallback = pickAcrossBuckets(false, false);
+    if (excludedFallback) return excludedFallback;
   }
 
   // Pass C: entire curated + archetype pool exhausted on very long trips; allow reuse while

@@ -89,6 +89,11 @@ function isMutationIntent(questionLower: string): boolean {
   );
 }
 
+function clampProposalText(text: string, maxLen: number): string {
+  const clean = text.trim();
+  return clean.length <= maxLen ? clean : `${clean.slice(0, maxLen - 1).trimEnd()}...`;
+}
+
 function pickReplacementDiningProposal(params: {
   trip: NonNullable<Awaited<ReturnType<typeof loadGroundedTripSnapshot>>>["trip"];
   targetDay: NonNullable<Awaited<ReturnType<typeof loadGroundedTripSnapshot>>>["trip"]["days"][number];
@@ -160,8 +165,8 @@ function pickReplacementDiningProposal(params: {
   });
 
   return {
-    title: formatted.title,
-    description: formatted.description,
+    title: clampProposalText(formatted.title, 118),
+    description: clampProposalText(formatted.description, 320),
     estimatedCost,
   };
 }
@@ -210,9 +215,12 @@ function buildDeterministicProposal(params: {
           op: "UPDATE_ACTIVITY",
           activityId: act.id,
           dayNumber: targetDay.dayNumber,
-          previousTitle: act.title,
-          newTitle: replacement.title,
-          newDescription: `${replacement.description} Estimated saving: ~${formatCurrency(saved, trip.currency)}.`,
+          previousTitle: clampProposalText(act.title, 138),
+          newTitle: clampProposalText(replacement.title, 118),
+          newDescription: clampProposalText(
+            `${replacement.description} Estimated saving: ~${formatCurrency(saved, trip.currency)}.`,
+            355
+          ),
           previousCost: prevCost,
           newEstimatedCost: nextCost,
         });
@@ -330,16 +338,19 @@ function buildDeterministicProposal(params: {
     return {
       answer: `I proposed swapping "${swapTarget.title}" on Day ${targetDay.dayNumber} with "${replacement.title}". Check the preview diff below before saving.`,
       proposal: {
-        summary: `Swap Day ${targetDay.dayNumber} dining venue to ${replacement.title}`,
+        summary: clampProposalText(
+          `Swap Day ${targetDay.dayNumber} dining venue to ${replacement.title}`,
+          295
+        ),
         estimatedBudgetDelta: replacement.estimatedCost - Number(swapTarget.estimatedCost),
         operations: [
           {
             op: "UPDATE_ACTIVITY",
             activityId: swapTarget.id,
             dayNumber: targetDay.dayNumber,
-            previousTitle: swapTarget.title,
-            newTitle: replacement.title,
-            newDescription: replacement.description,
+            previousTitle: clampProposalText(swapTarget.title, 138),
+            newTitle: clampProposalText(replacement.title, 118),
+            newDescription: clampProposalText(replacement.description, 355),
             previousCost: Number(swapTarget.estimatedCost),
             newEstimatedCost: replacement.estimatedCost,
           },

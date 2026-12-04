@@ -106,6 +106,30 @@ export const GENERIC_DINING_ARCHETYPES: DiningArchetypeTemplate[] = [
     costPerPersonInr: 175,
     mapSearchTemplate: "local bakery cafe affordable meals {city}",
   },
+  {
+    id: "arch-budget-lunch-temple",
+    tier: "BUDGET",
+    mealFit: "LUNCH",
+    titleTemplate: "Old Quarter Vegetarian Meal Hall & Chaat Counter ({city})",
+    cuisineType: "Homestyle Pure Vegetarian",
+    descriptionTemplate:
+      "Traditional daytime dining hall in {area} serving wholesome rice platters, lentils, and spiced chaats.",
+    vegetarianFriendly: true,
+    costPerPersonInr: 165,
+    mapSearchTemplate: "pure vegetarian meal hall old town {city}",
+  },
+  {
+    id: "arch-budget-dinner-dhaba",
+    tier: "BUDGET",
+    mealFit: "DINNER",
+    titleTemplate: "Station Quarter Dhaba & Hearth Breads Kitchen ({city})",
+    cuisineType: "Casual Evening Hearth & Curries",
+    descriptionTemplate:
+      "Lively casual diner near {city} transit corridors known for fresh oven flatbreads and rich evening curries.",
+    vegetarianFriendly: true,
+    costPerPersonInr: 205,
+    mapSearchTemplate: "casual budget dinner restaurant tandoor {city}",
+  },
 
   // MODERATE (6 entries)
   {
@@ -180,6 +204,30 @@ export const GENERIC_DINING_ARCHETYPES: DiningArchetypeTemplate[] = [
     costPerPersonInr: 550,
     mapSearchTemplate: "highly rated vegetarian friendly restaurant {city}",
   },
+  {
+    id: "arch-moderate-lunch-bakery",
+    tier: "MODERATE",
+    mealFit: "LUNCH",
+    titleTemplate: "Riverside Artisan Roastery & Bistro Terrace ({city})",
+    cuisineType: "Contemporary Café & Savory Tartines",
+    descriptionTemplate:
+      "Relaxed afternoon roastery in {area} combining specialty brews with plated regional sandwiches and warm soups.",
+    vegetarianFriendly: true,
+    costPerPersonInr: 510,
+    mapSearchTemplate: "specialty coffee bistro terrace {city}",
+  },
+  {
+    id: "arch-moderate-dinner-courtyard",
+    tier: "MODERATE",
+    mealFit: "DINNER",
+    titleTemplate: "Lantern Courtyard Cultural Kitchen ({city})",
+    cuisineType: "Heritage Courtyard Regional",
+    descriptionTemplate:
+      "Evening courtyard restaurant near central {city} highlighting slow-cooked regional recipes and tranquil ambiance.",
+    vegetarianFriendly: true,
+    costPerPersonInr: 640,
+    mapSearchTemplate: "courtyard dinner restaurant cultural {city}",
+  },
 
   // LUXURY (6 entries)
   {
@@ -253,5 +301,29 @@ export const GENERIC_DINING_ARCHETYPES: DiningArchetypeTemplate[] = [
     vegetarianFriendly: true,
     costPerPersonInr: 1750,
     mapSearchTemplate: "five star hotel flagship restaurant {city}",
+  },
+  {
+    id: "arch-luxury-lunch-colonial",
+    tier: "LUXURY",
+    mealFit: "LUNCH",
+    titleTemplate: "Historic Club Lounge & Sunlit Salon ({city})",
+    cuisineType: "Refined Heritage & Botanical Tasting",
+    descriptionTemplate:
+      "Quiet heritage-quarter fine-dining salon featuring curated midday platters, artisan teas, and polished service.",
+    vegetarianFriendly: true,
+    costPerPersonInr: 1680,
+    mapSearchTemplate: "heritage luxury club salon dining {city}",
+  },
+  {
+    id: "arch-luxury-dinner-private",
+    tier: "LUXURY",
+    mealFit: "DINNER",
+    titleTemplate: "Curated Chef Table & Fine Regional Wine Room ({city})",
+    cuisineType: "Contemporary Degustation & Fine Dining",
+    descriptionTemplate:
+      "Intimate upscale dining space crafting multi-course evening tastings drawn from seasonal local ingredients.",
+    vegetarianFriendly: true,
+    costPerPersonInr: 2350,
+    mapSearchTemplate: "chef tasting table fine dining dinner {city}",
   },
 ];

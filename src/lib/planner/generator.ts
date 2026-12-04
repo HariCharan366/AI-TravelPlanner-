@@ -16,7 +16,6 @@ import {
   normalizeText,
   type CuratedAttractionItem,
   type CuratedDestination,
-  type StyleDailyCostBaselineInr,
 } from "@/lib/planner/destinations";
 import {
   formatMealStopText,
