@@ -11,7 +11,7 @@ import {
 import { getWeatherForTrip } from "@/lib/live/weather";
 import { lookupCityCoordinates } from "@/lib/planner/public-places";
 import { calculateExpectedTravelPlan, findTransitProfile } from "@/lib/planner/transit-and-costs";
-import type { TravelStyle } from "@/lib/validation/trip";
+import type { IntercityTransportMode, TravelStyle } from "@/lib/validation/trip";
 import { TripWorkspace } from "@/components/trips/trip-workspace";
 import { TravelAssistantPanel } from "@/components/trips/travel-assistant-panel";
 
@@ -156,6 +156,7 @@ export default async function TripDetailsPage({
         totalBudget: Number(trip.totalBudget),
         currency: trip.currency,
         travelStyle: trip.travelStyle,
+        intercityTransportMode: trip.intercityTransportMode as IntercityTransportMode,
         interests: trip.interests,
         additionalPreferences: trip.additionalPreferences,
         overviewDescription: trip.overviewDescription,

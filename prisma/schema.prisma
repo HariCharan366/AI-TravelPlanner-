@@ -12,6 +12,13 @@ enum TravelStyle {
   LUXURY
 }
 
+enum IntercityTransportMode {
+  AUTO
+  TRAIN
+  BUS
+  FLIGHT
+}
+
 enum TripStatus {
   DRAFT
   GENERATED
@@ -154,6 +161,7 @@ model Trip {
   destinationPlaceId    String
   originName            String?
   originPlaceId         String?
+  intercityTransportMode IntercityTransportMode  @default(AUTO)
   departureDate         DateTime                 @db.Date
   returnDate            DateTime                 @db.Date
   durationDays          Int

@@ -7,6 +7,7 @@ import type {
   ActivityCategory,
   ActivityPeriod,
   ActivitySourceType,
+  IntercityTransportMode,
   TravelStyle,
 } from "@/lib/validation/trip";
 
@@ -64,6 +65,7 @@ export interface TripWorkspaceData {
   destinationName: string;
   destinationPlaceId: string;
   originName: string | null;
+  intercityTransportMode?: IntercityTransportMode;
   departureDate: string;
   returnDate: string;
   durationDays: number;

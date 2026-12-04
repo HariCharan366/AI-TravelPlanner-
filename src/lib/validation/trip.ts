@@ -17,6 +17,7 @@ export const TRAVEL_INTERESTS = [
 ] as const;
 
 export const TRAVEL_STYLES = ["BUDGET", "MODERATE", "LUXURY"] as const;
+export const INTERCITY_TRANSPORT_MODES = ["AUTO", "TRAIN", "BUS", "FLIGHT"] as const;
 
 export const EXPENSE_CATEGORIES = [
   "ACCOMMODATION",
@@ -61,6 +62,7 @@ export const createTripSchema = z
       .default(""),
     originName: z.string().trim().max(200).optional().or(z.literal("")),
     originPlaceId: z.string().trim().max(255).optional().or(z.literal("")),
+    intercityTransportMode: z.enum(INTERCITY_TRANSPORT_MODES).default("AUTO"),
     departureDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Select a valid departure date."),
     returnDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Select a valid return date."),
     travellersCount: z.coerce
@@ -123,6 +125,7 @@ export const updateTripMetadataSchema = z
     travellersCount: z.coerce.number().int().min(1).max(20).optional(),
     totalBudget: z.coerce.number().positive().max(50_000_000).optional(),
     travelStyle: z.enum(TRAVEL_STYLES).optional(),
+    intercityTransportMode: z.enum(INTERCITY_TRANSPORT_MODES).optional(),
     additionalPreferences: z.string().trim().max(1000).optional(),
     status: z.enum(["DRAFT", "GENERATED", "SAVED", "ARCHIVED"]).optional(),
   })
@@ -229,6 +232,7 @@ export type CreateTripInput = z.infer<typeof createTripSchema>;
 export type DestinationRecommendInput = z.infer<typeof destinationRecommendSchema>;
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
 export type TravelStyle = (typeof TRAVEL_STYLES)[number];
+export type IntercityTransportMode = (typeof INTERCITY_TRANSPORT_MODES)[number];
 export type ActivityPeriod = (typeof ACTIVITY_PERIODS)[number];
 export type ActivityCategory = (typeof ACTIVITY_CATEGORIES)[number];
 export type ActivitySourceType = (typeof ACTIVITY_SOURCE_TYPES)[number];

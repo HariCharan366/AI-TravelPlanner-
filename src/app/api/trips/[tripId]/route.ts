@@ -7,7 +7,11 @@ import { findCuratedDestination } from "@/lib/planner/destinations";
 import { getDestinationLifestyleGuide } from "@/lib/planner/guide-enrichment";
 import { lookupCityCoordinates } from "@/lib/planner/public-places";
 import { calculateExpectedTravelPlan, findTransitProfile } from "@/lib/planner/transit-and-costs";
-import { updateTripMetadataSchema, type TravelStyle } from "@/lib/validation/trip";
+import {
+  updateTripMetadataSchema,
+  type IntercityTransportMode,
+  type TravelStyle,
+} from "@/lib/validation/trip";
 
 export async function GET(
   _request: NextRequest,
@@ -126,6 +130,7 @@ export async function GET(
       totalBudget: Number(trip.totalBudget),
       currency: trip.currency,
       travelStyle: trip.travelStyle,
+      intercityTransportMode: trip.intercityTransportMode as IntercityTransportMode,
       interests: trip.interests,
       additionalPreferences: trip.additionalPreferences,
       overviewDescription: trip.overviewDescription,
@@ -203,6 +208,9 @@ export async function PATCH(
         : {}),
       ...(parsed.data.totalBudget !== undefined ? { totalBudget: parsed.data.totalBudget } : {}),
       ...(parsed.data.travelStyle !== undefined ? { travelStyle: parsed.data.travelStyle } : {}),
+      ...(parsed.data.intercityTransportMode !== undefined
+        ? { intercityTransportMode: parsed.data.intercityTransportMode }
+        : {}),
       ...(parsed.data.additionalPreferences !== undefined
         ? { additionalPreferences: parsed.data.additionalPreferences || null }
         : {}),
@@ -233,6 +241,7 @@ export async function PATCH(
       travellersCount: updated.travellersCount,
       totalBudget: Number(updated.totalBudget),
       travelStyle: updated.travelStyle,
+      intercityTransportMode: updated.intercityTransportMode as IntercityTransportMode,
       additionalPreferences: updated.additionalPreferences,
       status: updated.status,
     },

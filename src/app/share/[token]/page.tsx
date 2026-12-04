@@ -34,6 +34,7 @@ export default async function PublicSharedTripPage({
       totalBudget: true,
       currency: true,
       travelStyle: true,
+      intercityTransportMode: true,
       overviewDescription: true,
       practicalTips: true,
       excludedExpenses: true,

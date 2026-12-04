@@ -32,6 +32,7 @@ export async function GET() {
       totalBudget: Number(t.totalBudget),
       currency: t.currency,
       travelStyle: t.travelStyle,
+      intercityTransportMode: t.intercityTransportMode,
       status: t.status,
       updatedAt: t.updatedAt.toISOString(),
     })),
