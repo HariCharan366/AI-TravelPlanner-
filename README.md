@@ -45,7 +45,7 @@ An AI-powered, budget-aware, end-to-end travel planning platform built on **free
   - Streams responses via Server-Sent Events (`text/event-stream`) and generates interactive **unapplied preview diffs** for `"Make Day 2 cheaper"`, `"Swap an activity"`, and `"Add a relaxed evening"` before writing inside a Prisma transaction (`POST /api/trips/[tripId]/assistant/apply`).
 - **Live Free Travel Intelligence (Cached & Offline-Safe)**:
   - **Weather Forecast & Pacing** (`Open-Meteo`): Live 16-day forecast + seamless seasonal archive fallback for far-future trips, decoding WMO codes into indoor/outdoor pacing recommendations (CC-BY 4.0).
-  - **Multi-Currency Budget Converter** (`Frankfurter.dev`): 24h-cached European Central Bank reference rates inside the 7-category budget manager.
+  - **Multi-Currency Budget Converter & Estimated Budget by Travel Style** (`Frankfurter.dev` + `src/lib/budget/style-estimates.ts`): 24h-cached European Central Bank reference rates inside the 7-category budget manager, plus a live zero-AI **Estimated budget by travel style** panel in Trip Creation showing Budget/Moderate/Luxury ranges, category splits, `General estimate` vs `Curated baseline` confidence badges, and one-click low-budget suggestions (`Switch to Moderate`, `Use N days`, `Set budget`, or `Switch transport`).
   - **Interactive Day-Wise Map & Intercity Mode Selector** (`Leaflet` + `OpenStreetMap` + `OurAirports`): Numbered itinerary pins, sequential route polylines, external Google Maps links, plus **"How will you travel?"** (`Auto`, `Train`, `Bus`, `Flight`) offline door-to-door time/fare estimates and Google Flights search links.
 - **Product Polish & Portability**:
   - Recharts Category Donut & Daily Stacked Bar charts with live overrun alerts.
@@ -179,6 +179,7 @@ See `.env.example` for copy-ready defaults:
 | `GET /api/health` | Public | DB readiness + configured AI provider count |
 | `GET /api/health/ai` | Session or `x-ai-health-secret` | Rate-limited live AI quota ledger & provider model probe |
 | `POST /api/auth/{register,login,logout,forgot-password,reset-password}` | Public / Token | Argon2id account management & session cookies |
+| `POST /api/budget/estimate` | Session | Pure deterministic Budget/Moderate/Luxury cost ranges, status, and low-budget suggestions (0 AI calls) |
 | `POST /api/transit/estimate` | Session | Offline intercity `Auto` / `Train` / `Bus` / `Flight` route estimates & airport lookup |
 | `GET / POST /api/trips` | Session + Owner | List trips; generate AI/fallback itinerary + telemetry |
 | `GET / PATCH / DELETE /api/trips/[tripId]` | Session + Owner | Read, update metadata, or delete a saved trip |
@@ -221,7 +222,7 @@ All metrics below come directly from running the repo's real test suites and ben
 2. **Limited Curated Destination Data**: Rich pre-verified attraction, neighborhood lodge zone, and local fare guides cover a finite curated catalog; destinations outside that list rely on live OpenStreetMap Nominatim/Overpass queries and AI synthesis.
 3. **Nominatim 1 req/sec Usage Policy**: Outbound OpenStreetMap Nominatim lookups are strictly serialized through an in-process `1.1s` queue with PostgreSQL TTL caching, adding ~1 second latency for uncached global destinations under concurrent requests.
 4. **Free Database Cold Starts**: Serverless PostgreSQL free tiers (such as Neon Free) automatically suspend idle compute after inactivity, causing brief wake latency on the first cold request.
-5. **Estimated (Not Live) Prices, Fares & Curated Place / Dining Suggestions**: All 7-category expense totals, daily breakdowns, hotel bands, activity entry allowances, and intercity flight/train/bus durations and fares (`estimated`, backed by distance-band models and the offline public-domain `OurAirports` catalog) are planning estimates—never live airline, rail, hotel, or ticket inventory quotes. Place and restaurant names (tiered across Budget, Moderate, and Luxury dining pools with area-level fallback archetypes) are curated suggestions rather than live venue listings; verify current opening hours, menus, prices, and live airfares on Google Maps / Google Flights before booking or visiting.
+5. **Estimated (Not Live) Prices, Style Ranges & Curated Place / Dining Suggestions**: All style budget ranges (`Estimated budget by travel style` and `Budget suggestions`), 7-category expense totals, daily breakdowns, hotel bands, activity entry allowances, and intercity flight/train/bus durations and fares (`estimated`, backed by distance-band models, shared destination baselines, and the offline public-domain `OurAirports` catalog) are planning estimates—never live airline, rail, hotel, or ticket inventory quotes. Place and restaurant names (tiered across Budget, Moderate, and Luxury dining pools with area-level fallback archetypes) are curated suggestions rather than live venue listings; verify current opening hours, menus, prices, and live airfares on Google Maps / Google Flights before booking or visiting.
 
 ---
 
