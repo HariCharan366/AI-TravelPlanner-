@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closePrismaForTests, prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/auth/password";
+import { estimateBudgetByStyle } from "@/lib/budget/style-estimates";
 import { generateAndSaveTrip, INTERNAL_PLANNER_VERSION } from "@/lib/planner/generator";
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
@@ -320,5 +321,49 @@ describe.skipIf(!hasDatabase)("Free Trip Generation PostgreSQL persistence & ide
     const tightTransport = tightTrip!.expenses.find((e) => e.category === "LOCAL_TRANSPORT");
     expect(Number(tightTransport?.estimatedAmount)).toBeGreaterThan(8000);
     expect(tightFlightRes.warnings.some((w) => /exceeds|over budget|flight/i.test(w))).toBe(true);
+  });
+
+  it("keeps generated trip expense totals consistent with estimateBudgetByStyle within documented tolerance", async () => {
+    const styleEstResult = estimateBudgetByStyle({
+      destinationId: "curated:goa-india",
+      destinationName: "Goa, India",
+      durationDays: 4,
+      travellersCount: 2,
+      currency: "INR",
+      originName: "Hyderabad, India",
+      intercityTransportMode: "TRAIN",
+    });
+    const modEst = styleEstResult.estimates.MODERATE;
+
+    // Generate with a budget above moderate estimatedTotal (unconstrained baseline allocation)
+    const genRes = await generateAndSaveTrip({
+      userId,
+      input: {
+        destinationName: "Goa, India",
+        destinationPlaceId: "curated:goa-india",
+        originName: "Hyderabad, India",
+        originPlaceId: "hub:hyderabad",
+        departureDate: "2026-12-20",
+        returnDate: "2026-12-23",
+        travellersCount: 2,
+        totalBudget: Math.round(modEst.highTotal + 5000),
+        currency: "INR" as const,
+        travelStyle: "MODERATE" as const,
+        intercityTransportMode: "TRAIN" as const,
+        interests: ["Beaches" as const, "Food" as const],
+        additionalPreferences: "",
+        idempotencyKey: `idem-consistency-goa-${Date.now()}`,
+      },
+    });
+
+    const saved = await prisma.trip.findUnique({
+      where: { id: genRes.tripId },
+      include: { expenses: true },
+    });
+    const savedTotal = saved!.expenses.reduce((sum, e) => sum + Number(e.estimatedAmount), 0);
+
+    // Tolerance: within -15% to +15% of estimator midpoint (actual attraction gates & city transit hub table can vary slightly from flat baseline)
+    expect(savedTotal).toBeGreaterThanOrEqual(modEst.estimatedTotal * 0.85);
+    expect(savedTotal).toBeLessThanOrEqual(modEst.highTotal);
   });
 });

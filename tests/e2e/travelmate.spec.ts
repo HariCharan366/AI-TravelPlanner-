@@ -51,6 +51,15 @@ test.describe("TravelMate AI — Completely Free End-to-End User Journey", () =>
         name: /Plan budget-validated AI itineraries with live weather/i,
       })
     ).toBeVisible();
+    await expect(
+      page.getByText(/Free AI Trip Planner · Live Weather · Interactive Maps · Try for free/i)
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", {
+        name: /How TravelMate AI builds validated itineraries on free tiers/i,
+      })
+    ).toBeVisible();
+    await expect(page.getByText(/Try it for free\./i)).toBeVisible();
     await expect(page.getByTestId("venue-disclaimer").first()).toContainText(
       /Place and restaurant names are curated suggestions, not live listings/i
     );
@@ -407,5 +416,68 @@ test.describe("TravelMate AI — Completely Free End-to-End User Journey", () =>
     await expect(
       page.getByRole("link", { name: /Search live fares on Google Flights/i }).first()
     ).toHaveAttribute("href", /google\.com\/travel\/flights/);
+  });
+
+  test("shows estimated budget by style panel, offers Luxury low-budget suggestions, applies Switch to Moderate, and renders adapted-budget note on trip Budget tab", async ({
+    page,
+  }) => {
+    const email = `style-est-e2e-${Date.now()}@example.com`;
+    const password = "BudgetPass!2026";
+
+    await page.goto("/register");
+    await page.getByLabel("Full name").fill("Budget Estimator");
+    await page.getByLabel("Email address").fill(email);
+    await page.locator("#register-password").fill(password);
+    await page.locator("#register-confirm-password").fill(password);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: /Create Account/i }).click();
+    await expect(page).toHaveURL(/\/login\?registered=1/);
+
+    await page.getByLabel("Email address").fill(email);
+    await page.locator("#login-password").fill(password);
+    await page.getByRole("button", { name: /^Sign In$/i }).click();
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    await page.goto("/trips/new");
+    await page.locator("#trip-destination").fill("Goa");
+
+    const start = new Date();
+    start.setDate(start.getDate() + 14);
+    const end = new Date(start);
+    end.setDate(start.getDate() + 3); // 4 days
+    await page.locator("#trip-departure").fill(start.toISOString().slice(0, 10));
+    await page.locator("#trip-return").fill(end.toISOString().slice(0, 10));
+    await page.locator("#trip-travellers").fill("2");
+
+    // Estimate panel appears without requiring a budget yet
+    const estimatePanel = page.getByTestId("style-budget-panel");
+    await expect(estimatePanel).toBeVisible();
+    await expect(page.getByTestId("style-estimate-card-luxury")).toBeVisible({ timeout: 10000 });
+
+    // Choose Luxury with an INR 65,000 budget (below Luxury range, fits Moderate ~62,800) -> shows Budget suggestions
+    await page.locator("#trip-budget").fill("65000");
+    await page.getByRole("button", { name: /^Luxury/i }).click();
+
+    const suggestionsCard = page.getByTestId("budget-suggestions-card");
+    await expect(suggestionsCard).toBeVisible({ timeout: 10000 });
+    await suggestionsCard.getByRole("button", { name: /Switch to Moderate/i }).click();
+
+    // Verify style switches cleanly to Moderate
+    await expect(page.getByRole("button", { name: /^Moderate/i })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+
+    // Lower budget to INR 35,000 (< Moderate lowTotal ~55,264) -> triggers adapted note on trip page
+    await page.locator("#trip-budget").fill("35000");
+    await page.getByRole("button", { name: /^Beaches$/i }).click();
+    await page.getByRole("button", { name: /^Food$/i }).click();
+    await page.getByRole("button", { name: /Generate Trip Itinerary/i }).click();
+    await page.waitForURL(/\/trips\/(?!new$)[a-z0-9]{8,}/i, { timeout: 35000 });
+
+    await page.getByRole("tab", { name: /Budget & Expenses/i }).click();
+    await expect(page.getByTestId("budget-adapted-note")).toContainText(
+      /Your budget was below the typical Moderate estimate, so the plan was adapted to fit\./i
+    );
   });
 });

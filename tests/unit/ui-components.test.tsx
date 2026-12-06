@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { CreateTripForm } from "@/components/trips/create-trip-form";
+import { StyleBudgetPanel } from "@/components/trips/style-budget-panel";
 import { TransportModeSelector } from "@/components/trips/transport-mode-selector";
+import { estimateBudgetByStyle, suggestBudgetFixes } from "@/lib/budget/style-estimates";
 import { BudgetManager } from "@/components/trips/budget-manager";
 import { TripNavigationPanel } from "@/components/trips/trip-navigation-panel";
 import { StayAndFoodGuideCard } from "@/components/trips/stay-and-food-guide-card";
@@ -792,5 +794,150 @@ describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel",
     expect(screen.getByText(/Long Transit Notice/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Edit Trip Details/i).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByRole("button", { name: /Open Edit Trip Details/i })).toBeInTheDocument();
+  });
+
+  it("renders StyleBudgetPanel skeletons while loading without requiring budget, shows General estimate badge, and triggers BudgetManager adapted-budget note", async () => {
+    const sampleEstimate = estimateBudgetByStyle({
+      destinationName: "Custom Coastal Town",
+      durationDays: 4,
+      travellersCount: 2,
+      currency: "INR",
+    });
+
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/budget/estimate")) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            ...sampleEstimate,
+            selectedStyle: null,
+            enteredBudget: null,
+            status: null,
+            suggestions: [],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <CreateTripForm
+        defaults={{
+          currency: "INR",
+          travelStyle: null,
+          interests: [],
+          additionalNotes: "",
+        }}
+      />
+    );
+
+    // Fill destination, dates, and travellers — leave budget intentionally empty!
+    fireEvent.change(screen.getByLabelText(/^Destination/i), {
+      target: { value: "Custom Coastal Town" },
+    });
+    fireEvent.change(screen.getByLabelText(/Departure Date/i), {
+      target: { value: "2026-12-20" },
+    });
+    fireEvent.change(screen.getByLabelText(/Return Date/i), {
+      target: { value: "2026-12-23" },
+    });
+    fireEvent.change(screen.getByLabelText(/Number of Travellers/i), {
+      target: { value: "2" },
+    });
+
+    // Immediate loading skeletons appear with ZERO "Enter a positive budget first" red block
+    expect(screen.getByTestId("style-budget-skeletons")).toBeInTheDocument();
+    expect(screen.queryByText(/Enter a positive budget first/i)).not.toBeInTheDocument();
+
+    // After 500ms debounce, fetched estimates render with General estimate badge
+    await waitFor(
+      () => {
+        expect(screen.getByText(/General estimate/i)).toBeInTheDocument();
+        expect(screen.getByTestId("style-estimate-card-budget")).toBeInTheDocument();
+        expect(screen.getByTestId("style-estimate-card-moderate")).toBeInTheDocument();
+        expect(screen.getByTestId("style-estimate-card-luxury")).toBeInTheDocument();
+      },
+      { timeout: 2500 }
+    );
+    expect(
+      screen.getByText(
+        /Estimates are based on built-in destination cost data for your group size and trip length\. They are not live prices\. You choose your final budget\./i
+      )
+    ).toBeInTheDocument();
+
+    vi.unstubAllGlobals();
+
+    // Standalone StyleBudgetPanel low-budget suggestions + dismiss + apply callback check
+    const goaEst = estimateBudgetByStyle({
+      destinationId: "curated:goa-india",
+      destinationName: "Goa, India",
+      durationDays: 4,
+      travellersCount: 2,
+      currency: "INR",
+    });
+    const lowBudget = 20000;
+    const fixes = suggestBudgetFixes({
+      selectedStyle: "LUXURY",
+      enteredBudget: lowBudget,
+      estimates: goaEst.estimates,
+      durationDays: 4,
+      travellersCount: 2,
+      destinationId: "curated:goa-india",
+      destinationName: "Goa, India",
+      currency: "INR",
+    });
+    const applySpy = vi.fn();
+    render(
+      <StyleBudgetPanel
+        data={{
+          ...goaEst,
+          selectedStyle: "LUXURY",
+          enteredBudget: lowBudget,
+          status: "BELOW_ESTIMATE",
+          suggestions: fixes,
+        }}
+        isLoading={false}
+        selectedStyle="LUXURY"
+        enteredBudget={lowBudget}
+        onApplySuggestion={applySpy}
+      />
+    );
+    expect(screen.getByTestId("budget-suggestions-card")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Switch to Budget/i }));
+    expect(applySpy).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "SET_STYLE", value: "BUDGET" })
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Dismiss budget suggestions/i }));
+    expect(screen.queryByTestId("budget-suggestions-card")).not.toBeInTheDocument();
+
+    // BudgetManager shows low-budget adaptation note cleanly
+    const lowSummary = calculateBudgetSummary({
+      totalBudget: 15000,
+      travellersCount: 2,
+      currency: "INR",
+      expenses: [
+        { category: "ACCOMMODATION", estimatedAmount: 5000 },
+        { category: "LOCAL_TRANSPORT", estimatedAmount: 3000 },
+        { category: "FOOD", estimatedAmount: 4000 },
+      ],
+    });
+    render(
+      <BudgetManager
+        tripId="trip-low-note"
+        travellersCount={2}
+        budgetSummary={lowSummary}
+        travelStyle="MODERATE"
+        budgetBelowStyleLow
+        days={[]}
+        onBudgetUpdated={vi.fn()}
+        onJumpToItinerary={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId("budget-adapted-note")).toHaveTextContent(
+      /Your budget was below the typical Moderate estimate, so the plan was adapted to fit\./i
+    );
   });
 });

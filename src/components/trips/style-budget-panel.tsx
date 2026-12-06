@@ -228,6 +228,9 @@ export function StyleBudgetPanel({
                       key={style}
                       role={onSelectStyle ? "button" : undefined}
                       tabIndex={onSelectStyle ? 0 : undefined}
+                      aria-label={
+                        onSelectStyle ? `Select ${STYLE_LABELS[style]} style estimate` : undefined
+                      }
                       aria-pressed={onSelectStyle ? isSelected : undefined}
                       onClick={() => onSelectStyle?.(style)}
                       onKeyDown={(e) => {
