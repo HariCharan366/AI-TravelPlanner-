@@ -342,4 +342,70 @@ test.describe("TravelMate AI — Completely Free End-to-End User Journey", () =>
     await page.goto("/trips/new");
     await expect(page.locator("#trip-currency")).toContainText(/USD/i);
   });
+
+  test("allows selecting FLIGHT mode in 'How will you travel?' and renders flight estimate, not-live notice, and Google Flights link", async ({
+    page,
+  }) => {
+    const email = `flight-e2e-${Date.now()}@example.com`;
+    const password = "FlightPass!2026";
+
+    await page.goto("/register");
+    await page.getByLabel("Full name").fill("Flight Planner");
+    await page.getByLabel("Email address").fill(email);
+    await page.locator("#register-password").fill(password);
+    await page.locator("#register-confirm-password").fill(password);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: /Create Account/i }).click();
+    await expect(page).toHaveURL(/\/login\?registered=1/);
+
+    await page.getByLabel("Email address").fill(email);
+    await page.locator("#login-password").fill(password);
+    await page.getByRole("button", { name: /^Sign In$/i }).click();
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    await page.goto("/trips/new");
+
+    // Selector must not appear before an origin is provided
+    await expect(
+      page.getByRole("radiogroup", { name: /How will you travel to the destination/i })
+    ).toHaveCount(0);
+
+    await page.locator("#trip-destination").fill("Goa");
+    await page.locator("#trip-origin").fill("Hyderabad");
+
+    const modeGroup = page.getByRole("radiogroup", {
+      name: /How will you travel to the destination/i,
+    });
+    await expect(modeGroup).toBeVisible();
+
+    const start = new Date();
+    start.setDate(start.getDate() + 14);
+    const end = new Date(start);
+    end.setDate(start.getDate() + 3);
+    await page.locator("#trip-departure").fill(start.toISOString().slice(0, 10));
+    await page.locator("#trip-return").fill(end.toISOString().slice(0, 10));
+    await page.locator("#trip-travellers").fill("2");
+    await page.locator("#trip-budget").fill("50000");
+
+    // Live estimate hint loads from /api/transit/estimate and lets the user pick Flight
+    await page.locator("label[for='intercity-mode-flight']").click();
+    await expect(page.getByRole("link", { name: /Search live fares on Google Flights/i })).toBeVisible({
+      timeout: 10000,
+    });
+
+    await page.getByRole("button", { name: /^Moderate/i }).click();
+    await page.getByRole("button", { name: /^Beaches$/i }).click();
+    await page.getByRole("button", { name: /^Food$/i }).click();
+
+    await page.getByRole("button", { name: /Generate Trip Itinerary/i }).click();
+    await page.waitForURL(/\/trips\/(?!new$)[a-z0-9]{8,}/i, { timeout: 35000 });
+
+    // Workspace Onward Journey displays Flight badge, offline estimate notice, and Google Flights link
+    await expect(page.getByText(/Onward Journey:/i)).toBeVisible();
+    await expect(page.getByText(/^Flight$/).first()).toBeVisible();
+    await expect(page.getByText(/not a live price/i).first()).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /Search live fares on Google Flights/i }).first()
+    ).toHaveAttribute("href", /google\.com\/travel\/flights/);
+  });
 });

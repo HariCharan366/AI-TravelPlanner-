@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { CreateTripForm } from "@/components/trips/create-trip-form";
+import { TransportModeSelector } from "@/components/trips/transport-mode-selector";
 import { BudgetManager } from "@/components/trips/budget-manager";
 import { TripNavigationPanel } from "@/components/trips/trip-navigation-panel";
 import { StayAndFoodGuideCard } from "@/components/trips/stay-and-food-guide-card";
@@ -679,5 +680,117 @@ describe("UI Components — CreateTripForm, BudgetManager, TripNavigationPanel",
     expect(screen.queryByTestId("advisor-fallback-diagnostics")).not.toBeInTheDocument();
 
     vi.unstubAllGlobals();
+  });
+
+  it("shows 'How will you travel?' radio cards only when Origin is filled in CreateTripForm, and renders flight hints + Google Flights links in selector & BudgetManager", () => {
+    render(
+      <CreateTripForm
+        defaults={{
+          currency: "INR",
+          travelStyle: null,
+          interests: [],
+          additionalNotes: "",
+        }}
+      />
+    );
+
+    // Hidden while Starting Location is empty
+    expect(
+      screen.queryByRole("radiogroup", { name: /How will you travel to the destination/i })
+    ).not.toBeInTheDocument();
+
+    // Entering an origin reveals the 4 accessible radio options
+    fireEvent.change(screen.getByLabelText(/Starting Location/i), {
+      target: { value: "Hyderabad, India" },
+    });
+    const group = screen.getByRole("radiogroup", {
+      name: /How will you travel to the destination/i,
+    });
+    expect(group).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Auto \(best fit\)/i })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /^Train/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /^Bus/i })).toBeInTheDocument();
+    const flightRadio = screen.getByRole("radio", { name: /^Flight/i });
+    fireEvent.click(flightRadio);
+    expect(flightRadio).toBeChecked();
+
+    // Clearing origin hides the selector again
+    fireEvent.click(screen.getByRole("button", { name: /Clear Starting Location/i }));
+    expect(
+      screen.queryByRole("radiogroup", { name: /How will you travel to the destination/i })
+    ).not.toBeInTheDocument();
+
+    // Standalone TransportModeSelector + BudgetManager checks for Hyderabad -> Goa (Flight) & Delhi -> Kochi (Long Transit)
+    const flightEstimate = calculateExpectedTravelPlan({
+      originName: "Hyderabad",
+      destinationId: "goa-india",
+      destinationName: "Goa, India",
+      durationDays: 4,
+      travellersCount: 2,
+      currency: "INR",
+      travelStyle: "MODERATE",
+      intercityTransportMode: "FLIGHT",
+      departureDate: "2026-12-10",
+      returnDate: "2026-12-13",
+    });
+
+    render(
+      <TransportModeSelector
+        value="FLIGHT"
+        onChange={vi.fn()}
+        estimate={flightEstimate}
+        currency="INR"
+      />
+    );
+    expect(screen.getByRole("link", { name: /Search live fares on Google Flights/i })).toHaveAttribute(
+      "href",
+      expect.stringContaining("https://www.google.com/travel/flights?q=")
+    );
+    expect(screen.getAllByText(/not live|not a live price/i).length).toBeGreaterThan(0);
+
+    const longOverlandEstimate = calculateExpectedTravelPlan({
+      originName: "Delhi",
+      destinationId: "kochi-india",
+      destinationName: "Kochi, Kerala, India",
+      durationDays: 2,
+      travellersCount: 2,
+      currency: "INR",
+      travelStyle: "MODERATE",
+      intercityTransportMode: "TRAIN",
+    });
+
+    const summary = calculateBudgetSummary({
+      totalBudget: 45000,
+      travellersCount: 2,
+      currency: "INR",
+      expenses: [
+        { category: "ACCOMMODATION", estimatedAmount: 10000 },
+        { category: "LOCAL_TRANSPORT", estimatedAmount: 8000 },
+        { category: "FOOD", estimatedAmount: 6000 },
+        { category: "ATTRACTIONS", estimatedAmount: 2000 },
+        { category: "ACTIVITIES", estimatedAmount: 2000 },
+        { category: "SHOPPING", estimatedAmount: 1500 },
+        { category: "MISCELLANEOUS", estimatedAmount: 1500 },
+      ],
+    });
+
+    render(
+      <BudgetManager
+        tripId="trip-flight-ui"
+        travellersCount={2}
+        destinationName="Kochi, Kerala, India"
+        originName="Delhi"
+        expectedTravelPlan={longOverlandEstimate}
+        budgetSummary={summary}
+        days={[]}
+        onBudgetUpdated={vi.fn()}
+        onJumpToItinerary={vi.fn()}
+        onOpenEditDetails={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Long Transit Notice/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Edit Trip Details/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole("button", { name: /Open Edit Trip Details/i })).toBeInTheDocument();
   });
 });

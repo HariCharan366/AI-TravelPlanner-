@@ -262,4 +262,63 @@ describe.skipIf(!hasDatabase)("Free Trip Generation PostgreSQL persistence & ide
       );
     expect(withMinutes).toBe(true);
   });
+
+  it("persists FLIGHT intercityTransportMode and reflects round-trip flight estimate + over-budget alert without hiding costs", async () => {
+    const flightInput = {
+      destinationName: "Goa, India",
+      destinationPlaceId: "curated:goa-india",
+      originName: "Hyderabad, India",
+      originPlaceId: "hub:hyderabad",
+      departureDate: "2026-12-10",
+      returnDate: "2026-12-13",
+      travellersCount: 2,
+      totalBudget: 45000,
+      currency: "INR" as const,
+      travelStyle: "MODERATE" as const,
+      intercityTransportMode: "FLIGHT" as const,
+      interests: ["Beaches" as const, "Food" as const],
+      additionalPreferences: "",
+      idempotencyKey: `idem-hyd-goa-flight-${Date.now()}`,
+    };
+
+    const flightRes = await generateAndSaveTrip({ userId, input: flightInput });
+    const flightTrip = await prisma.trip.findUnique({
+      where: { id: flightRes.tripId },
+      include: {
+        expenses: true,
+        days: {
+          orderBy: { dayNumber: "asc" },
+          include: { activities: { orderBy: { orderIndex: "asc" } } },
+        },
+      },
+    });
+
+    expect(flightTrip?.intercityTransportMode).toBe("FLIGHT");
+    const flightTransport = flightTrip!.expenses.find((e) => e.category === "LOCAL_TRANSPORT");
+    expect(Number(flightTransport?.estimatedAmount)).toBeGreaterThanOrEqual(15000);
+    expect(flightTransport?.notes).toMatch(/Flight|HYD|GOI|GOX|not live/i);
+
+    // Day 1 arrival window starts earlier by air than long overland travel (Hyderabad -> Goa road is ~13h)
+    const day1First = flightTrip!.days[0]?.activities[0];
+    expect(day1First).toBeDefined();
+    expect(Number(day1First!.startTime.split(":")[0])).toBeLessThanOrEqual(13);
+
+    // Tight budget (INR 8000 for 2 pax flights) must NOT shrink flight cost silently -> explicit overrun warning
+    const tightFlightRes = await generateAndSaveTrip({
+      userId,
+      input: {
+        ...flightInput,
+        totalBudget: 8000,
+        idempotencyKey: `idem-hyd-goa-flight-over-${Date.now()}`,
+      },
+    });
+    const tightTrip = await prisma.trip.findUnique({
+      where: { id: tightFlightRes.tripId },
+      include: { expenses: true },
+    });
+
+    const tightTransport = tightTrip!.expenses.find((e) => e.category === "LOCAL_TRANSPORT");
+    expect(Number(tightTransport?.estimatedAmount)).toBeGreaterThan(8000);
+    expect(tightFlightRes.warnings.some((w) => /exceeds|over budget|flight/i.test(w))).toBe(true);
+  });
 });

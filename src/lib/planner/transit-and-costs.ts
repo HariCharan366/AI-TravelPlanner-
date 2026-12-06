@@ -1507,11 +1507,14 @@ export function resolveIntercityMode(
       };
     }
     const autoLabel = autoBaseline === "BUS" ? "Bus" : autoBaseline === "TRAIN" ? "Train" : "Auto";
+    const flightReason = (
+      estimates.flight.unavailableReason ?? "No commercial flight route available within 150 km"
+    ).replace(/\.+$/, "");
     return {
       effectiveMode: autoBaseline,
       recommendedAutoMode,
       usedRequestedFallback: true,
-      fallbackWarning: `${estimates.flight.unavailableReason ?? "No commercial flight route available within 150 km"}; switched to Auto (${autoLabel}).`,
+      fallbackWarning: `${flightReason}; switched to Auto (${autoLabel}).`,
       flightAdvisedInAuto: false,
       estimatedFlightSavingsMinutes: null,
       advisoryNote: null,
