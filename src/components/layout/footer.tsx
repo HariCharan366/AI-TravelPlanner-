@@ -77,7 +77,7 @@ export function Footer() {
         </div>
 
         <div className="mt-10 flex flex-col items-start justify-between gap-4 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center">
-          <p>&copy; {new Date().getFullYear()} TravelMate AI. Free AI travel planning platform ($0 forever).</p>
+          <p>&copy; {new Date().getFullYear()} TravelMate AI. Free AI travel planning platform. Try it for free.</p>
           <p>Multi-Provider Free AI · Live Open-Meteo &amp; ECB FX · Interactive Route Maps</p>
         </div>
       </div>

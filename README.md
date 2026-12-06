@@ -9,7 +9,7 @@
 
 **Live App:** https://travelplanner-ai-seven.vercel.app
 
-An AI-powered, budget-aware, end-to-end travel planning platform built on **100% permanent free-tier infrastructure** (zero credit cards, zero paid subscriptions). Connects a multi-provider free LLM orchestration pipeline (with strict Zod v4 validation, Critic re-plan loop, and instant deterministic rule-based fallback) with live Open-Meteo weather forecasts, Frankfurter ECB currency conversion, embedded OpenStreetMap Leaflet route maps, interactive Recharts budget analytics, revocable public share links, PDF & `.ics` calendar exports.
+An AI-powered, budget-aware, end-to-end travel planning platform built on **free-tier APIs and open infrastructure** (no credit cards, no paid subscriptions required). Connects a multi-provider free LLM orchestration pipeline (with strict Zod v4 validation, Critic re-plan loop, and instant deterministic rule-based fallback) with live Open-Meteo weather forecasts, Frankfurter ECB currency conversion, embedded OpenStreetMap Leaflet route maps, interactive Recharts budget analytics, revocable public share links, PDF & `.ics` calendar exports.
 
 ---
 
@@ -56,7 +56,7 @@ An AI-powered, budget-aware, end-to-end travel planning platform built on **100%
 
 ## Free Stack (Zero Credit Cards Required)
 
-Every external integration below has an un-carded permanent free tier (or is keyless) and degrades cleanly into PostgreSQL caches or built-in fallbacks:
+Every external integration below offers a free tier without credit cards (or is keyless) and degrades cleanly into PostgreSQL caches or built-in fallbacks:
 
 | Capability | Service / Library | Verified Free Tier Limits | Graceful Degradation / Fallback |
 | --- | --- | --- | --- |
@@ -71,7 +71,7 @@ Every external integration below has an un-carded permanent free tier (or is key
 | **Airport Data** | OurAirports Public Domain (`airports.json`) | Bundled `3,245` scheduled commercial airports (`< 500 KB`), zero API keys | Falls back to overland `AUTO` (`Train`/`Bus`) with clear notice beyond `150 km` catchment |
 | **Database** | PostgreSQL (`Neon` free / local Docker) | Neon `1 GB` storage, `100 CU-hrs/mo`, auto-wake | Health check cleanly handles cold starts (`SELECT 1`) |
 | **Hosting & CI** | Vercel Hobby + GitHub Actions | `100 GB/mo` non-commercial; unlimited CI on public repos | Self-hostable anytime via included `Dockerfile` & `docker-compose.yml` |
-| **Email** | Console / Dev Outbox (Resend optional) | `$0` local console; Resend optional `100/day`, `3,000/mo` | Defaults to `EMAIL_PROVIDER="console"` safely |
+| **Email** | Console / Dev Outbox (Resend optional) | Free local console; Resend optional `100/day`, `3,000/mo` | Defaults to `EMAIL_PROVIDER="console"` safely |
 
 ---
 

@@ -271,7 +271,7 @@ export function TravelAssistantPanel({
             </div>
             <CardDescription>
               Grounded strictly in your saved {destinationName} schedule &amp; 7-category budget,
-              with zero-cost automatic failover.
+              with free-tier automatic failover.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

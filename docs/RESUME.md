@@ -1,7 +1,7 @@
 # TravelMate AI — Resume & Portfolio Assets
 
 ## 2-Line Project Description
-**TravelMate AI** is an AI-powered full-stack travel planner built on Next.js 16, React 19, TypeScript, Prisma 7, and PostgreSQL using 100% permanent free-tier APIs. It combines a multi-provider LLM pipeline (with Zod schema validation, critic budget re-planning, and rule-based fallback), SSE streaming itinerary diffs, live weather, currency conversion, and Leaflet maps.
+**TravelMate AI** is an AI-powered full-stack travel planner built on Next.js 16, React 19, TypeScript, Prisma 7, and PostgreSQL using free-tier APIs. It combines a multi-provider LLM pipeline (with Zod schema validation, critic budget re-planning, and rule-based fallback), SSE streaming itinerary diffs, live weather, currency conversion, and Leaflet maps.
 
 ---
 
@@ -18,7 +18,7 @@
 
 ## LinkedIn Project Post Draft
 
-Excited to share **TravelMate AI** — a full-stack AI travel planner engineered on **100% permanent free-tier infrastructure ($0/month)** using Next.js 16, React 19, TypeScript, Prisma 7, and PostgreSQL.
+Excited to share **TravelMate AI** — a full-stack AI travel planner engineered on **free-tier infrastructure** using Next.js 16, React 19, TypeScript, Prisma 7, and PostgreSQL.
 
 Here is how I made free-tier generative AI reliable in production:
 1. **Multi-Provider Failover & Critic Loop**: Routes across Gemini (`gemini-3.5-flash-lite` -> `gemini-3.1-flash-lite`), Groq (`openai/gpt-oss-120b`), OpenRouter `:free`, and Cloudflare Workers AI with Zod validation retries, budget critic re-planning, and instant built-in fallback (**60% -> 90%** recovery in mocked fault-injection tests; **90% -> 95%** completion across **20** live trips at `12,103ms` avg latency and **5%** fallback on **2026-12-03**).

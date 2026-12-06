@@ -96,7 +96,7 @@ export default async function HomePage() {
             <div className="space-y-6 lg:col-span-6">
               <Badge variant="outline" className="px-3 py-1 text-xs font-medium">
                 <Compass className="mr-1 h-3.5 w-3.5 text-primary" />
-                Free AI Trip Planner · Live Weather · Interactive Maps · $0 Forever
+                Free AI Trip Planner · Live Weather · Interactive Maps · Try for free
               </Badge>
 
               <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl lg:leading-[1.12]">
@@ -180,7 +180,7 @@ export default async function HomePage() {
               Workflow
             </p>
             <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground">
-              How TravelMate AI builds validated itineraries on $0 tiers
+              How TravelMate AI builds validated itineraries on free tiers
             </h2>
             <p className="mt-3 text-base text-muted-foreground">
               Every trip passes through a 4-stage AI generation and budget-verification loop backed
