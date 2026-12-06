@@ -29,7 +29,11 @@ TravelMate AI follows a **hybrid AI + deterministic architecture** built on Next
    - **`weather.ts`**: Integrates Open-Meteo `forecast` (<= 15 days out, 6h TTL) and `archive` (> 15 days seasonal same-date reference, 7d TTL), decoding WMO weather codes into indoor/outdoor planning hints.
    - **`currency.ts`**: Fetches keyless ECB daily rates via Frankfurter.dev (24h TTL) with deterministic offline reference table fallback (`fallbackUsed: true`).
 
-5. **Product Export, Share & Visual Analytics**
+5. **Offline Intercity Transit & Airport Lookup (`src/lib/planner/airports.ts`, `transit-and-costs.ts`, `/api/transit/estimate`)**
+   - **`airports.ts`**: Queries the bundled `3,245`-airport public-domain OurAirports catalog (`src/lib/planner/data/airports.json`, `< 500 KB`) completely offline, resolving commercial origin/destination pairs inside `MAX_AIRPORT_CATCHMENT_KM` (`150 km`) and rejecting same-airport or >`150 km` catchments with explicit reasons.
+   - **`resolveIntercityMode` & Mode-Driven Windows**: Evaluates `AUTO`, `TRAIN`, `BUS`, or `FLIGHT`. `AUTO` preserves standard overland fit while recommending `FLIGHT` on `>= 700 km` corridors without forcing it; explicit `FLIGHT` uses door-to-door minutes (cab transfer + check-in + jet flight + baggage exit + cab transfer), distance-band INR airfares scaled by `travelStyle`, mode-aware Day-1 arrival / Day-N departure windows, over-budget flight warnings, and keyless Google Flights search links.
+
+6. **Product Export, Share & Visual Analytics**
    - **Maps**: Imperative `LeafletRouteMap` dynamically loaded with `ssr: false`, displaying numbered stop pins & sequential routes alongside external Google Maps links.
    - **Analytics**: Recharts `BudgetCharts` (category donut + daily stacked breakdown) synchronized live with `BudgetManager`.
    - **Sharing, Disclaimers & Exports**: Revocable cryptographic `shareToken` (`POST/DELETE /api/trips/[tripId]/share`) backing `/share/[token]` (notes & account info excluded), reusable `<VenueDisclaimer />` notices across itinerary/places/guide/landing/share views reminding travellers to verify hours/prices on Google Maps, plus RFC 5545 `.ics` export (`src/lib/export/ics.ts`) and client-side `jsPDF` generation (`src/lib/export/pdf.ts`).
