@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -28,12 +28,18 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { DestinationSelectorInput } from "@/components/trips/destination-selector-input";
 import { TransportModeSelector } from "@/components/trips/transport-mode-selector";
+import {
+  StyleBudgetPanel,
+  type StyleBudgetEstimateResponse,
+} from "@/components/trips/style-budget-panel";
+import type { BudgetFixApplyAction } from "@/lib/budget/style-estimates";
 import type { DestinationRecommendation } from "@/lib/planner/recommendations";
 import type { ExpectedTravelCalculation } from "@/lib/planner/transit-and-costs";
 import {
   calculateDurationDays,
   cn,
   formatCurrency,
+  parseIsoDateOnly,
   SUPPORTED_CURRENCIES,
 } from "@/lib/utils";
 import { useSessionDraft } from "@/lib/draft-storage";
@@ -53,6 +59,32 @@ const QUICK_PREFERENCE_HINTS = [
   "Prefer nature destinations",
   "Prefer relaxed schedules",
 ];
+
+function subscribeDesktopViewport(callback: () => void) {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return () => {};
+  }
+  const mql = window.matchMedia("(min-width: 1024px)");
+  mql.addEventListener("change", callback);
+  return () => mql.removeEventListener("change", callback);
+}
+
+function getDesktopViewportSnapshot(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return true;
+  }
+  return window.matchMedia("(min-width: 1024px)").matches;
+}
+
+function getServerDesktopViewportSnapshot(): boolean {
+  return true;
+}
+
+function addDaysToIsoDate(baseIso: string, deltaDays: number): string {
+  const dt = parseIsoDateOnly(baseIso);
+  dt.setUTCDate(dt.getUTCDate() + deltaDays);
+  return dt.toISOString().slice(0, 10);
+}
 
 const CREATE_TRIP_DRAFT_KEY = "create-trip:v1";
 
@@ -169,11 +201,22 @@ export function CreateTripForm({
     updateDraft({ recommendations: v });
 
   const [loadingRecs, setLoadingRecs] = useState(false);
+  const [recsNotice, setRecsNotice] = useState<string | null>(null);
   const [routeEstimateState, setRouteEstimateState] = useState<{
     key: string;
     data: ExpectedTravelCalculation;
   } | null>(null);
   const [estimatingRoute, setEstimatingRoute] = useState(false);
+  const [styleBudgetState, setStyleBudgetState] = useState<{
+    key: string;
+    data: StyleBudgetEstimateResponse | null;
+    error: string | null;
+  } | null>(null);
+  const isDesktopViewport = useSyncExternalStore(
+    subscribeDesktopViewport,
+    getDesktopViewportSnapshot,
+    getServerDesktopViewportSnapshot
+  );
 
   const trimmedOrigin = originName.trim();
   const trimmedDest = destinationName.trim();
@@ -280,6 +323,129 @@ export function CreateTripForm({
     }
   }, [departureDate, returnDate]);
 
+  const parsedBudgetPax = Number.parseInt(travellersCount, 10);
+  const hasValidPax =
+    Number.isInteger(parsedBudgetPax) && parsedBudgetPax >= 1 && parsedBudgetPax <= 20;
+  const parsedEnteredBudget = Number.parseFloat(totalBudget);
+  const hasValidEnteredBudget = Number.isFinite(parsedEnteredBudget) && parsedEnteredBudget > 0;
+  const canEstimateBudget =
+    trimmedDest.length >= 2 && durationResult.valid && hasValidPax;
+  const currentStyleBudgetKey = canEstimateBudget
+    ? [
+        destinationPlaceId,
+        trimmedDest,
+        durationResult.days,
+        departureDate,
+        returnDate,
+        parsedBudgetPax,
+        currency,
+        trimmedOrigin,
+        hasOriginInput ? intercityTransportMode : "AUTO",
+        hasValidEnteredBudget ? parsedEnteredBudget : 0,
+        travelStyle ?? "",
+        interests.join(","),
+      ].join("|")
+    : null;
+
+  const budgetDays = durationResult.valid ? durationResult.days : null;
+
+  useEffect(() => {
+    if (!canEstimateBudget || !currentStyleBudgetKey || !budgetDays) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/budget/estimate", {
+          method: "POST",
+          signal: controller.signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            destinationId: destinationPlaceId,
+            destinationPlaceId,
+            destinationName: trimmedDest,
+            durationDays: budgetDays,
+            departureDate,
+            returnDate,
+            travellersCount: parsedBudgetPax,
+            currency,
+            originName: trimmedOrigin.length >= 2 ? trimmedOrigin : "",
+            intercityTransportMode: hasOriginInput ? intercityTransportMode : "AUTO",
+            enteredBudget: hasValidEnteredBudget ? parsedEnteredBudget : null,
+            selectedStyle: travelStyle,
+            interests,
+          }),
+        });
+        if (!res.ok) {
+          setStyleBudgetState((prev) => ({
+            key: currentStyleBudgetKey,
+            data: prev?.data ?? null,
+            error: "Unable to calculate style estimates right now.",
+          }));
+          return;
+        }
+        const json = (await res.json()) as StyleBudgetEstimateResponse;
+        setStyleBudgetState({
+          key: currentStyleBudgetKey,
+          data: json,
+          error: null,
+        });
+      } catch {
+        // Ignore aborted requests; next input cycle recomputes cleanly
+      }
+    }, 500);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    canEstimateBudget,
+    currentStyleBudgetKey,
+    destinationPlaceId,
+    trimmedDest,
+    budgetDays,
+    departureDate,
+    returnDate,
+    parsedBudgetPax,
+    currency,
+    trimmedOrigin,
+    hasOriginInput,
+    intercityTransportMode,
+    hasValidEnteredBudget,
+    parsedEnteredBudget,
+    travelStyle,
+    interests,
+  ]);
+
+  const activeStyleBudgetData = canEstimateBudget ? styleBudgetState?.data ?? null : null;
+  const isStyleBudgetLoading =
+    canEstimateBudget && styleBudgetState?.key !== currentStyleBudgetKey;
+  const activeStyleBudgetError =
+    canEstimateBudget && styleBudgetState?.key === currentStyleBudgetKey
+      ? styleBudgetState.error
+      : null;
+
+  function handleApplyBudgetSuggestion(action: BudgetFixApplyAction) {
+    if (action.type === "SET_STYLE") {
+      setTravelStyle(action.value as TravelStyle);
+      toast.success(`Updated style to ${String(action.value).toLowerCase()}.`);
+    } else if (action.type === "SET_BUDGET") {
+      setTotalBudget(String(action.value));
+      toast.success(`Updated budget target to ${formatCurrency(Number(action.value), currency)}.`);
+    } else if (action.type === "SET_TRANSPORT") {
+      setIntercityTransportMode(action.value as IntercityTransportMode);
+      toast.success(`Switched intercity mode to ${String(action.value).toLowerCase()}.`);
+    } else if (action.type === "SET_DAYS") {
+      const targetDays = Math.max(1, Number(action.value));
+      if (departureDate) {
+        setReturnDate(addDaysToIsoDate(departureDate, targetDays - 1));
+        toast.success(`Adjusted return date for ${targetDays} ${targetDays === 1 ? "day" : "days"}.`);
+      }
+    }
+  }
+
   function toggleInterest(interest: string) {
     setInterests((prev) =>
       prev.includes(interest) ? prev.filter((item) => item !== interest) : [...prev, interest]
@@ -295,9 +461,10 @@ export function CreateTripForm({
 
   async function handleSuggestDestinations() {
     setError(null);
+    setRecsNotice(null);
     const budgetNum = Number(totalBudget);
     if (!Number.isFinite(budgetNum) || budgetNum <= 0) {
-      setError("Enter a positive budget first to get matched destination recommendations.");
+      setRecsNotice("Add a target budget in Section 2 first to rank destinations by budget fit.");
       return;
     }
     if (!durationResult.valid && !durationResult.empty) {
@@ -649,6 +816,21 @@ export function CreateTripForm({
             </CardContent>
           </Card>
 
+          {!isDesktopViewport && canEstimateBudget ? (
+            <div className="lg:hidden">
+              <StyleBudgetPanel
+                data={activeStyleBudgetData}
+                isLoading={isStyleBudgetLoading}
+                error={activeStyleBudgetError}
+                selectedStyle={travelStyle}
+                enteredBudget={hasValidEnteredBudget ? parsedEnteredBudget : null}
+                onSelectStyle={setTravelStyle}
+                onApplySuggestion={handleApplyBudgetSuggestion}
+                collapsible
+              />
+            </div>
+          ) : null}
+
           <Card>
             <CardHeader>
               <CardTitle>3. Travel Style, Interests &amp; Preferences</CardTitle>
@@ -774,6 +956,11 @@ export function CreateTripForm({
                 )}
               </Button>
             </CardHeader>
+            {recsNotice ? (
+              <CardContent className="pt-0 pb-3">
+                <p className="text-xs text-muted-foreground">{recsNotice}</p>
+              </CardContent>
+            ) : null}
             {recommendations.length > 0 ? (
               <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {recommendations.map((rec) => (
@@ -850,7 +1037,19 @@ export function CreateTripForm({
         </div>
 
         {/* Right Sticky Summary Column */}
-        <div className="lg:col-span-4">
+        <div className="space-y-6 lg:col-span-4">
+          {isDesktopViewport && canEstimateBudget ? (
+            <StyleBudgetPanel
+              data={activeStyleBudgetData}
+              isLoading={isStyleBudgetLoading}
+              error={activeStyleBudgetError}
+              selectedStyle={travelStyle}
+              enteredBudget={hasValidEnteredBudget ? parsedEnteredBudget : null}
+              onSelectStyle={setTravelStyle}
+              onApplySuggestion={handleApplyBudgetSuggestion}
+            />
+          ) : null}
+
           <Card className="sticky top-24">
             <CardHeader>
               <Badge variant="outline" className="w-fit">

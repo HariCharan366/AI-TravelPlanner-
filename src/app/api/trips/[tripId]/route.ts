@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { assertTripOwnership, requireApiUser } from "@/lib/auth/guards";
 import { selectPrimaryGenerationMetadata } from "@/lib/ai/engine-label";
 import { calculateBudgetSummary, roundMoney } from "@/lib/budget/calculator";
+import { estimateBudgetByStyle } from "@/lib/budget/style-estimates";
 import { findCuratedDestination } from "@/lib/planner/destinations";
 import { getDestinationLifestyleGuide } from "@/lib/planner/guide-enrichment";
 import { lookupCityCoordinates } from "@/lib/planner/public-places";
@@ -91,6 +92,29 @@ export async function GET(
     needOriginCoord && trip.originName ? lookupCityCoordinates(trip.originName) : Promise.resolve(null),
   ]);
 
+  const styleLowEstimate = estimateBudgetByStyle({
+    destinationId: curatedDest?.id ?? trip.destinationPlaceId,
+    destinationName: trip.destinationName,
+    destinationCoords: resolvedDestGeo
+      ? { lat: resolvedDestGeo.lat, lng: resolvedDestGeo.lng }
+      : null,
+    durationDays: trip.durationDays,
+    travellersCount: trip.travellersCount,
+    currency: trip.currency,
+    originName: trip.originName,
+    originCoords: resolvedOriginGeo
+      ? { lat: resolvedOriginGeo.lat, lng: resolvedOriginGeo.lng }
+      : null,
+    intercityTransportMode: trip.intercityTransportMode as IntercityTransportMode,
+    departureDate: trip.departureDate.toISOString().slice(0, 10),
+    returnDate: trip.returnDate.toISOString().slice(0, 10),
+  }).estimates[trip.travelStyle as TravelStyle];
+
+  const budgetBelowStyleLow =
+    Number(trip.totalBudget) < styleLowEstimate.lowTotal ||
+    (trip.title.includes("Budget") &&
+      Number(trip.totalBudget) < styleLowEstimate.estimatedTotal);
+
   const expectedTravelPlan = calculateExpectedTravelPlan({
     originName: trip.originName,
     originCoords: resolvedOriginGeo
@@ -110,7 +134,7 @@ export async function GET(
     returnDate: trip.returnDate.toISOString().slice(0, 10),
     totalBudget: Number(trip.totalBudget),
     totalStopDistanceMeters,
-    budgetConstrained: trip.title.includes("Budget"),
+    budgetConstrained: budgetBelowStyleLow || trip.title.includes("Budget"),
     plannedDaysForHops: trip.days.map((d) => ({
       dayNumber: d.dayNumber,
       activities: d.activities.map((a) => ({
@@ -144,6 +168,7 @@ export async function GET(
       bestSeason: curatedDest?.bestSeason ?? null,
       lifestyleGuide,
       expectedTravelPlan,
+      budgetBelowStyleLow,
       generationMetadata: selectPrimaryGenerationMetadata(trip.generationMetadata),
       days: trip.days.map((d) => ({
         id: d.id,
@@ -330,6 +355,21 @@ export async function PATCH(
       status: updated.tripRow.status,
     },
     budgetSummary,
+    budgetBelowStyleLow: (() => {
+      const curated =
+        findCuratedDestination(updated.tripRow.destinationPlaceId) ??
+        findCuratedDestination(updated.tripRow.destinationName);
+      const lowEst = estimateBudgetByStyle({
+        destinationId: curated?.id ?? updated.tripRow.destinationPlaceId,
+        destinationName: updated.tripRow.destinationName,
+        durationDays: updated.tripRow.durationDays,
+        travellersCount: updated.tripRow.travellersCount,
+        currency: updated.tripRow.currency,
+        originName: updated.tripRow.originName,
+        intercityTransportMode: updated.tripRow.intercityTransportMode as IntercityTransportMode,
+      }).estimates[updated.tripRow.travelStyle as TravelStyle].lowTotal;
+      return Number(updated.tripRow.totalBudget) < lowEst;
+    })(),
     ...(updated.recomputedPlan ? { expectedTravelPlan: updated.recomputedPlan } : {}),
   });
 }

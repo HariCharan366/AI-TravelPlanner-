@@ -450,6 +450,7 @@ export function TripWorkspace({
         };
         budgetSummary?: typeof budgetSummary;
         expectedTravelPlan?: ExpectedTravelCalculation;
+        budgetBelowStyleLow?: boolean;
         error?: string;
       };
       if (!res.ok || !json.trip) {
@@ -463,6 +464,9 @@ export function TripWorkspace({
         travellersCount: json.trip!.travellersCount,
         intercityTransportMode: json.trip!.intercityTransportMode ?? prev.intercityTransportMode,
         ...(json.expectedTravelPlan ? { expectedTravelPlan: json.expectedTravelPlan } : {}),
+        ...(typeof json.budgetBelowStyleLow === "boolean"
+          ? { budgetBelowStyleLow: json.budgetBelowStyleLow }
+          : {}),
       }));
       if (json.budgetSummary) {
         setBudgetSummary(json.budgetSummary);
@@ -895,7 +899,7 @@ export function TripWorkspace({
                         <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
                           <span>
                             {trip.expectedTravelPlan.resolvedIntercityMode === "FLIGHT" &&
-                            trip.expectedTravelPlan.flightEstimate.available ? (
+                              trip.expectedTravelPlan.flightEstimate.available ? (
                               <>
                                 {trip.expectedTravelPlan.flightEstimate.label}:{" "}
                                 {trip.expectedTravelPlan.flightEstimate.rangeLabel} · Estimated
@@ -907,14 +911,14 @@ export function TripWorkspace({
                                   ? `Train: ${trip.expectedTravelPlan.trainEstimate.rangeLabel}`
                                   : null}
                                 {trip.expectedTravelPlan.trainEstimate.available &&
-                                trip.expectedTravelPlan.busEstimate.available
+                                  trip.expectedTravelPlan.busEstimate.available
                                   ? " · "
                                   : null}
                                 {trip.expectedTravelPlan.busEstimate.available
                                   ? `Bus: ${trip.expectedTravelPlan.busEstimate.rangeLabel}`
                                   : null}
                                 {!trip.expectedTravelPlan.trainEstimate.available &&
-                                !trip.expectedTravelPlan.busEstimate.available
+                                  !trip.expectedTravelPlan.busEstimate.available
                                   ? trip.expectedTravelPlan.distanceBasisLabel
                                   : null}
                               </>
@@ -922,9 +926,9 @@ export function TripWorkspace({
                           </span>
                           <div className="flex flex-wrap items-center gap-3">
                             {trip.expectedTravelPlan.flightEstimate.available &&
-                            trip.expectedTravelPlan.flightEstimate.googleFlightsUrl &&
-                            (trip.expectedTravelPlan.resolvedIntercityMode === "FLIGHT" ||
-                              trip.expectedTravelPlan.flightAdvisoryNote) ? (
+                              trip.expectedTravelPlan.flightEstimate.googleFlightsUrl &&
+                              (trip.expectedTravelPlan.resolvedIntercityMode === "FLIGHT" ||
+                                trip.expectedTravelPlan.flightAdvisoryNote) ? (
                               <a
                                 href={
                                   buildGoogleFlightsSearchUrl({
@@ -1199,7 +1203,7 @@ export function TripWorkspace({
                         <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
                           <span>
                             {trip.expectedTravelPlan.resolvedIntercityMode === "FLIGHT" &&
-                            trip.expectedTravelPlan.flightEstimate.available ? (
+                              trip.expectedTravelPlan.flightEstimate.available ? (
                               <>
                                 {trip.expectedTravelPlan.flightEstimate.label} · Estimated duration
                                 &amp; fare only, not a live price
@@ -1210,7 +1214,7 @@ export function TripWorkspace({
                                   ? trip.expectedTravelPlan.trainEstimate.label
                                   : ""}
                                 {trip.expectedTravelPlan.trainEstimate.available &&
-                                trip.expectedTravelPlan.busEstimate.available
+                                  trip.expectedTravelPlan.busEstimate.available
                                   ? " or "
                                   : ""}
                                 {trip.expectedTravelPlan.busEstimate.available
@@ -1221,9 +1225,9 @@ export function TripWorkspace({
                           </span>
                           <div className="flex flex-wrap items-center gap-3">
                             {trip.expectedTravelPlan.flightEstimate.available &&
-                            trip.expectedTravelPlan.flightEstimate.googleFlightsUrl &&
-                            (trip.expectedTravelPlan.resolvedIntercityMode === "FLIGHT" ||
-                              trip.expectedTravelPlan.flightAdvisoryNote) ? (
+                              trip.expectedTravelPlan.flightEstimate.googleFlightsUrl &&
+                              (trip.expectedTravelPlan.resolvedIntercityMode === "FLIGHT" ||
+                                trip.expectedTravelPlan.flightAdvisoryNote) ? (
                               <a
                                 href={
                                   buildGoogleFlightsSearchUrl({
@@ -1309,6 +1313,8 @@ export function TripWorkspace({
             originName={trip.originName}
             expectedTravelPlan={trip.expectedTravelPlan}
             budgetSummary={budgetSummary}
+            travelStyle={trip.travelStyle}
+            budgetBelowStyleLow={trip.budgetBelowStyleLow}
             days={trip.days}
             onBudgetUpdated={setBudgetSummary}
             onJumpToItinerary={() => setActiveTab("itinerary")}

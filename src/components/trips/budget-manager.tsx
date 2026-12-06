@@ -42,6 +42,8 @@ export function BudgetManager({
   originName,
   expectedTravelPlan,
   budgetSummary,
+  travelStyle,
+  budgetBelowStyleLow = false,
   days = [],
   onBudgetUpdated,
   onJumpToItinerary,
@@ -53,6 +55,8 @@ export function BudgetManager({
   originName?: string | null;
   expectedTravelPlan?: ExpectedTravelCalculation;
   budgetSummary: BudgetSummary;
+  travelStyle?: string;
+  budgetBelowStyleLow?: boolean;
   days?: TripDayItem[];
   onBudgetUpdated: (next: BudgetSummary) => void;
   onJumpToItinerary: () => void;
@@ -329,6 +333,26 @@ export function BudgetManager({
       </div>
 
       {/* Budget Status Banner */}
+      {budgetBelowStyleLow && travelStyle ? (
+        <div
+          data-testid="budget-adapted-note"
+          className="flex items-start gap-2.5 rounded-xl border border-border bg-secondary/45 px-4 py-3 text-xs text-foreground"
+        >
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+          <span>
+            Your budget was below the typical{" "}
+            <strong>
+              {travelStyle === "BUDGET"
+                ? "Budget"
+                : travelStyle === "LUXURY"
+                  ? "Luxury"
+                  : "Moderate"}
+            </strong>{" "}
+            estimate, so the plan was adapted to fit.
+          </span>
+        </div>
+      ) : null}
+
       {livePreview.isOverBudget ? (
         <div
           role="alert"

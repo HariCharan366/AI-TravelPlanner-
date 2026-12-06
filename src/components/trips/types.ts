@@ -86,6 +86,7 @@ export interface TripWorkspaceData {
   initialWeather?: TripWeatherSummary | null;
   lifestyleGuide?: DestinationLifestyleGuide;
   expectedTravelPlan?: ExpectedTravelCalculation;
+  budgetBelowStyleLow?: boolean;
   generationMetadata?: TripGenerationSummary | null;
   days: TripDayItem[];
   notes: TripNoteItem[];
