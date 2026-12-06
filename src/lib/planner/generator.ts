@@ -42,7 +42,7 @@ import {
   type ExpectedTravelCalculation,
   type JourneyScheduleWindow,
 } from "@/lib/planner/transit-and-costs";
-import { estimateDestinationTotalInr } from "@/lib/planner/recommendations";
+import { estimateDestinationTotalInr } from "@/lib/budget/baseline";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { runMultiStepAiTripPipeline } from "@/lib/ai/pipeline";
 import { describeAiReasonCode } from "@/lib/ai/reason-codes";
@@ -920,9 +920,9 @@ function buildExpensesForTrip(params: {
     lowCostFocus,
   });
 
-  const days = Math.max(1, params.durationDays);
-  const nights = days <= 1 ? 0 : days - 1;
-  const rooms = Math.max(1, Math.ceil(params.travellersCount / 2));
+  const days = estInr.nights + 1;
+  const nights = estInr.nights;
+  const rooms = estInr.rooms;
 
   // First evaluate travel plan at user's chosen style & requested intercity mode
   const rawTravelPlan = calculateExpectedTravelPlan({
@@ -949,8 +949,8 @@ function buildExpensesForTrip(params: {
     rawTravelPlan.localTransitAllocatedCost,
     params.currency
   );
-  // Adjust 1-day stay cleanly to 0 overnight nights
-  const adjustedAccomInr = nights === 0 ? 0 : estInr.accommodation;
+  // Single source of truth: estInr.accommodation already assigns 0 nights for a 1-day trip.
+  const adjustedAccomInr = estInr.accommodation;
   const totalBaselineWithTravelInr =
     adjustedAccomInr +
     intercityInr +

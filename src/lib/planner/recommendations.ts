@@ -3,25 +3,16 @@ import {
   convertToInrEstimate,
   roundMoney,
 } from "@/lib/budget/calculator";
+import { estimateDestinationTotalInr } from "@/lib/budget/baseline";
 import {
   CURATED_DESTINATIONS,
   type CuratedDestination,
-  type StyleDailyCostBaselineInr,
 } from "@/lib/planner/destinations";
 import type { TravelStyle } from "@/lib/validation/trip";
 
-export type BudgetFitLevel = "FITS_COMFORTABLY" | "CLOSE_FIT" | "OVER_BUDGET";
+export { estimateDestinationTotalInr, type DestinationCostBreakdownInr } from "@/lib/budget/baseline";
 
-export interface DestinationCostBreakdownInr {
-  accommodation: number;
-  localTransport: number;
-  food: number;
-  attractions: number;
-  activities: number;
-  shopping: number;
-  misc: number;
-  total: number;
-}
+export type BudgetFitLevel = "FITS_COMFORTABLY" | "CLOSE_FIT" | "OVER_BUDGET";
 
 export interface DestinationRecommendation {
   destinationId: string;
@@ -42,49 +33,6 @@ export interface DestinationRecommendation {
   budgetDelta: number;
   reasons: string[];
   budgetTip: string | null;
-}
-
-export function estimateDestinationTotalInr(params: {
-  baseline: StyleDailyCostBaselineInr;
-  durationDays: number;
-  travellersCount: number;
-  lowCostFocus?: boolean;
-}): DestinationCostBreakdownInr {
-  const days = Math.max(1, params.durationDays);
-  const nights = Math.max(1, days - 1);
-  const rooms = Math.max(1, Math.ceil(params.travellersCount / 2));
-  const shoppingMultiplier = params.lowCostFocus ? 0.5 : 1;
-
-  const accommodation = roundMoney(params.baseline.accommodationPerRoomNight * rooms * nights);
-  const localTransport = roundMoney(
-    params.baseline.localTransportPerPersonDay * params.travellersCount * days
-  );
-  const food = roundMoney(params.baseline.foodPerPersonDay * params.travellersCount * days);
-  const attractions = roundMoney(
-    params.baseline.attractionsPerPersonDay * params.travellersCount * days
-  );
-  const activities = roundMoney(
-    params.baseline.activitiesPerPersonDay * params.travellersCount * days
-  );
-  const shopping = roundMoney(
-    params.baseline.shoppingPerPersonDay * params.travellersCount * days * shoppingMultiplier
-  );
-  const misc = roundMoney(params.baseline.miscPerPersonDay * params.travellersCount * days);
-
-  const total = roundMoney(
-    accommodation + localTransport + food + attractions + activities + shopping + misc
-  );
-
-  return {
-    accommodation,
-    localTransport,
-    food,
-    attractions,
-    activities,
-    shopping,
-    misc,
-    total,
-  };
 }
 
 function scoreDestination(
