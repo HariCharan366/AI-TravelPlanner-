@@ -242,9 +242,58 @@ export const transitEstimateRequestSchema = z.object({
   intercityTransportMode: z.enum(INTERCITY_TRANSPORT_MODES).optional().default("AUTO"),
 });
 
+export const budgetEstimateRequestSchema = z
+  .object({
+    destinationId: z.string().trim().max(255).optional().default(""),
+    destinationPlaceId: z.string().trim().max(255).optional().default(""),
+    destinationName: z.string().trim().min(2, "Enter a destination name.").max(160),
+    durationDays: z.number().int().min(1).max(30).optional(),
+    departureDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    returnDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    travellersCount: z.number().int().min(1).max(20),
+    currency: z.enum(currencyCodes).optional().default("INR"),
+    originName: z.string().trim().max(160).optional().default(""),
+    intercityTransportMode: z.enum(INTERCITY_TRANSPORT_MODES).optional().default("AUTO"),
+    enteredBudget: z.number().finite().positive().max(50_000_000).nullable().optional(),
+    selectedStyle: z.enum(TRAVEL_STYLES).nullable().optional(),
+    interests: z.array(z.string().trim().min(1).max(60)).max(12).optional().default([]),
+  })
+  .superRefine((val, ctx) => {
+    const hasDates = Boolean(val.departureDate && val.returnDate);
+    if (!val.durationDays && !hasDates) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Provide either durationDays or both departureDate and returnDate.",
+        path: ["durationDays"],
+      });
+      return;
+    }
+    if (val.departureDate && val.returnDate) {
+      try {
+        const dep = parseIsoDateOnly(val.departureDate);
+        const ret = parseIsoDateOnly(val.returnDate);
+        const diff = calculateDurationDays(dep, ret);
+        if (diff > 30) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Trip length cannot exceed 30 days.",
+            path: ["returnDate"],
+          });
+        }
+      } catch (err) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: err instanceof Error ? err.message : "Invalid travel dates.",
+          path: ["returnDate"],
+        });
+      }
+    }
+  });
+
 export type CreateTripInput = z.infer<typeof createTripSchema>;
 export type DestinationRecommendInput = z.infer<typeof destinationRecommendSchema>;
 export type TransitEstimateRequestInput = z.infer<typeof transitEstimateRequestSchema>;
+export type BudgetEstimateRequestInput = z.infer<typeof budgetEstimateRequestSchema>;
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
 export type TravelStyle = (typeof TRAVEL_STYLES)[number];
 export type IntercityTransportMode = (typeof INTERCITY_TRANSPORT_MODES)[number];
