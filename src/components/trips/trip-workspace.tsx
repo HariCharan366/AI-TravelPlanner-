@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -19,6 +19,7 @@ import {
   MapPin,
   MessageSquareText,
   NotebookPen,
+  Plane,
   Plus,
   RefreshCw,
   Route,
@@ -61,6 +62,7 @@ import {
   type NavigationStopItem,
 } from "@/components/trips/trip-navigation-panel";
 import { BudgetManager } from "@/components/trips/budget-manager";
+import { TransportModeSelector, formatIntercityModeLabel } from "@/components/trips/transport-mode-selector";
 import { ActivityEditorDialog, RegenerateDayDialog } from "@/components/trips/activity-modals";
 import { PlacesDirectory } from "@/components/trips/places-directory";
 import { GenerationEngineBadge } from "@/components/trips/generation-engine-badge";
@@ -78,12 +80,20 @@ import { removeDraftPrefix, useSessionDraft } from "@/lib/draft-storage";
 import { downloadTripIcs } from "@/lib/export/ics";
 import type { PlacePhotoItem } from "@/lib/live/place-photos";
 import { buildTripShareText, exportTripItineraryPdf } from "@/lib/export/pdf";
-import { buildGoogleMapsDirectionsUrl, buildGoogleMapsSearchUrl } from "@/lib/maps/links";
+import {
+  buildGoogleFlightsSearchUrl,
+  buildGoogleMapsDirectionsUrl,
+  buildGoogleMapsSearchUrl,
+} from "@/lib/maps/links";
 import {
   formatApproxDistanceLabel,
   getActivityProperties,
 } from "@/lib/planner/guide-enrichment";
-import { estimateStopToStopTransfer } from "@/lib/planner/transit-and-costs";
+import {
+  estimateStopToStopTransfer,
+  type ExpectedTravelCalculation,
+} from "@/lib/planner/transit-and-costs";
+import type { IntercityTransportMode } from "@/lib/validation/trip";
 import { cn, formatCurrency, formatDateRange, formatDurationMinutes } from "@/lib/utils";
 
 export function TripWorkspace({
@@ -98,6 +108,18 @@ export function TripWorkspace({
   const [budgetSummary, setBudgetSummary] = useState(initialBudget);
   const [syncedProps, setSyncedProps] = useState({ initialTrip, initialBudget });
 
+  // Edit trip metadata modal
+  const [editMetaOpen, setEditMetaOpen] = useState(false);
+  const [metaTitle, setMetaTitle] = useState(initialTrip.title);
+  const [metaBudget, setMetaBudget] = useState(String(initialTrip.totalBudget));
+  const [metaTravellers, setMetaTravellers] = useState(String(initialTrip.travellersCount));
+  const [metaIntercityMode, setMetaIntercityMode] = useState<IntercityTransportMode>(
+    initialTrip.intercityTransportMode ?? "AUTO"
+  );
+  const [metaEstimate, setMetaEstimate] = useState<ExpectedTravelCalculation | null>(
+    initialTrip.expectedTravelPlan ?? null
+  );
+
   if (
     syncedProps.initialTrip !== initialTrip ||
     syncedProps.initialBudget !== initialBudget
@@ -105,6 +127,11 @@ export function TripWorkspace({
     setSyncedProps({ initialTrip, initialBudget });
     setTrip(initialTrip);
     setBudgetSummary(initialBudget);
+    setMetaTitle(initialTrip.title);
+    setMetaBudget(String(initialTrip.totalBudget));
+    setMetaTravellers(String(initialTrip.travellersCount));
+    setMetaIntercityMode(initialTrip.intercityTransportMode ?? "AUTO");
+    setMetaEstimate(initialTrip.expectedTravelPlan ?? null);
   }
 
   const defaultDayNum = initialTrip.days[0]?.dayNumber ?? 1;
@@ -147,13 +174,72 @@ export function TripWorkspace({
 
   const [selectedActivityId, setSelectedActivityId] = useState<string | null>(null);
 
-  // Edit trip metadata modal
-  const [editMetaOpen, setEditMetaOpen] = useState(false);
-  const [metaTitle, setMetaTitle] = useState(initialTrip.title);
-  const [metaBudget, setMetaBudget] = useState(String(initialTrip.totalBudget));
-  const [metaTravellers, setMetaTravellers] = useState(String(initialTrip.travellersCount));
+  // Dialog & operation busy flags
+  const [estimatingMeta, setEstimatingMeta] = useState(false);
   const [savingMeta, setSavingMeta] = useState(false);
   const [deletingTrip, setDeletingTrip] = useState(false);
+
+  useEffect(() => {
+    if (!editMetaOpen || !trip.originName?.trim()) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setEstimatingMeta(true);
+      try {
+        const pax = Number.parseInt(metaTravellers, 10);
+        const bud = Number.parseFloat(metaBudget);
+        const res = await fetch("/api/transit/estimate", {
+          method: "POST",
+          signal: controller.signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            originName: trip.originName,
+            destinationName: trip.destinationName,
+            destinationPlaceId: trip.destinationPlaceId,
+            departureDate: trip.departureDate,
+            returnDate: trip.returnDate,
+            travellersCount: Number.isFinite(pax) && pax >= 1 && pax <= 20 ? pax : trip.travellersCount,
+            totalBudget: Number.isFinite(bud) && bud >= 100 ? bud : trip.totalBudget,
+            currency: trip.currency,
+            travelStyle: trip.travelStyle,
+            intercityTransportMode: metaIntercityMode,
+          }),
+        });
+        if (!res.ok) return;
+        const json = (await res.json()) as { estimate?: ExpectedTravelCalculation };
+        if (json.estimate) {
+          setMetaEstimate(json.estimate);
+        }
+      } catch {
+        // Non-fatal preview error; PATCH still validates & recomputes server-side
+      } finally {
+        if (!controller.signal.aborted) {
+          setEstimatingMeta(false);
+        }
+      }
+    }, 250);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    editMetaOpen,
+    trip.originName,
+    trip.destinationName,
+    trip.destinationPlaceId,
+    trip.departureDate,
+    trip.returnDate,
+    trip.travellersCount,
+    trip.totalBudget,
+    trip.currency,
+    trip.travelStyle,
+    metaTravellers,
+    metaBudget,
+    metaIntercityMode,
+  ]);
 
   // Export & Share modals/states
   const [exportingPdf, setExportingPdf] = useState(false);
@@ -342,6 +428,8 @@ export function TripWorkspace({
   async function handleSaveTripMetadata(e: React.FormEvent) {
     e.preventDefault();
     setSavingMeta(true);
+    const modeChanged =
+      Boolean(trip.originName?.trim()) && metaIntercityMode !== trip.intercityTransportMode;
     try {
       const res = await fetch(`/api/trips/${trip.id}`, {
         method: "PATCH",
@@ -350,11 +438,18 @@ export function TripWorkspace({
           title: metaTitle,
           totalBudget: Number(metaBudget),
           travellersCount: Number(metaTravellers),
+          ...(trip.originName?.trim() ? { intercityTransportMode: metaIntercityMode } : {}),
         }),
       });
       const json = (await res.json()) as {
-        trip?: { title: string; totalBudget: number; travellersCount: number };
+        trip?: {
+          title: string;
+          totalBudget: number;
+          travellersCount: number;
+          intercityTransportMode?: IntercityTransportMode;
+        };
         budgetSummary?: typeof budgetSummary;
+        expectedTravelPlan?: ExpectedTravelCalculation;
         error?: string;
       };
       if (!res.ok || !json.trip) {
@@ -366,12 +461,18 @@ export function TripWorkspace({
         title: json.trip!.title,
         totalBudget: json.trip!.totalBudget,
         travellersCount: json.trip!.travellersCount,
+        intercityTransportMode: json.trip!.intercityTransportMode ?? prev.intercityTransportMode,
+        ...(json.expectedTravelPlan ? { expectedTravelPlan: json.expectedTravelPlan } : {}),
       }));
       if (json.budgetSummary) {
         setBudgetSummary(json.budgetSummary);
       }
       setEditMetaOpen(false);
-      toast.success("Trip details saved.");
+      toast.success(
+        modeChanged
+          ? "Trip transport mode and estimates saved. Use Regenerate Day if you want day timings reshaped."
+          : "Trip details saved."
+      );
       router.refresh();
     } catch {
       toast.error("Network error while updating trip details.");
@@ -558,7 +659,18 @@ export function TripWorkspace({
             Share
           </Button>
 
-          <Button variant="outline" size="sm" onClick={() => setEditMetaOpen(true)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setMetaTitle(trip.title);
+              setMetaBudget(String(trip.totalBudget));
+              setMetaTravellers(String(trip.travellersCount));
+              setMetaIntercityMode(trip.intercityTransportMode ?? "AUTO");
+              setMetaEstimate(trip.expectedTravelPlan ?? null);
+              setEditMetaOpen(true);
+            }}
+          >
             <Edit3 className="h-3.5 w-3.5" />
             Edit Trip Details
           </Button>
@@ -751,53 +863,108 @@ export function TripWorkspace({
 
                   <CardContent className="space-y-2.5">
                     {selectedDay.dayNumber === 1 &&
-                    trip.originName &&
-                    trip.expectedTravelPlan?.journeyWindow.hasIntercityTravel ? (
+                      trip.originName &&
+                      trip.expectedTravelPlan?.journeyWindow.hasIntercityTravel ? (
                       <div className="rounded-xl border border-primary/25 bg-primary/5 p-3.5 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="flex items-center gap-1.5 font-semibold text-foreground">
-                            <Route className="h-3.5 w-3.5 text-primary" />
-                            Onward Journey: {trip.originName} → {trip.destinationName}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                              {trip.expectedTravelPlan.resolvedIntercityMode === "FLIGHT" ? (
+                                <Plane className="h-3.5 w-3.5 text-primary" />
+                              ) : (
+                                <Route className="h-3.5 w-3.5 text-primary" />
+                              )}
+                              Onward Journey: {trip.originName} → {trip.destinationName}
+                            </p>
+                            <Badge variant="outline" className="text-[10px]">
+                              {formatIntercityModeLabel(
+                                trip.expectedTravelPlan.resolvedIntercityMode
+                              )}
+                            </Badge>
+                          </div>
                           <span className="font-medium text-primary">
                             ~
                             {(trip.expectedTravelPlan.journeyWindow.oneWayTravelMinutes / 60)
                               .toFixed(1)
                               .replace(/\.0$/, "")}
-                            h travel · Start sights ~
-                            {trip.expectedTravelPlan.journeyWindow.day1ArrivalStartTime}
+                            h door-to-door · Start sights ~
+                            {trip.expectedTravelPlan.journeyWindow.day1ArrivalStartTime} (est., not
+                            live)
                           </span>
                         </div>
                         <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
                           <span>
-                            {trip.expectedTravelPlan.trainEstimate.available
-                              ? `Train: ${trip.expectedTravelPlan.trainEstimate.rangeLabel}`
-                              : null}
-                            {trip.expectedTravelPlan.trainEstimate.available &&
-                            trip.expectedTravelPlan.busEstimate.available
-                              ? " · "
-                              : null}
-                            {trip.expectedTravelPlan.busEstimate.available
-                              ? `Bus: ${trip.expectedTravelPlan.busEstimate.rangeLabel}`
-                              : null}
-                            {!trip.expectedTravelPlan.trainEstimate.available &&
-                            !trip.expectedTravelPlan.busEstimate.available
-                              ? trip.expectedTravelPlan.distanceBasisLabel
-                              : null}
+                            {trip.expectedTravelPlan.resolvedIntercityMode === "FLIGHT" &&
+                            trip.expectedTravelPlan.flightEstimate.available ? (
+                              <>
+                                {trip.expectedTravelPlan.flightEstimate.label}:{" "}
+                                {trip.expectedTravelPlan.flightEstimate.rangeLabel} · Estimated
+                                duration &amp; fare only, not a live price
+                              </>
+                            ) : (
+                              <>
+                                {trip.expectedTravelPlan.trainEstimate.available
+                                  ? `Train: ${trip.expectedTravelPlan.trainEstimate.rangeLabel}`
+                                  : null}
+                                {trip.expectedTravelPlan.trainEstimate.available &&
+                                trip.expectedTravelPlan.busEstimate.available
+                                  ? " · "
+                                  : null}
+                                {trip.expectedTravelPlan.busEstimate.available
+                                  ? `Bus: ${trip.expectedTravelPlan.busEstimate.rangeLabel}`
+                                  : null}
+                                {!trip.expectedTravelPlan.trainEstimate.available &&
+                                !trip.expectedTravelPlan.busEstimate.available
+                                  ? trip.expectedTravelPlan.distanceBasisLabel
+                                  : null}
+                              </>
+                            )}
                           </span>
-                          <a
-                            href={buildGoogleMapsDirectionsUrl({
-                              origin: trip.originName,
-                              destination: trip.destinationName,
-                            })}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                          >
-                            Route &amp; Transit Options
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
+                          <div className="flex flex-wrap items-center gap-3">
+                            {trip.expectedTravelPlan.flightEstimate.available &&
+                            trip.expectedTravelPlan.flightEstimate.googleFlightsUrl &&
+                            (trip.expectedTravelPlan.resolvedIntercityMode === "FLIGHT" ||
+                              trip.expectedTravelPlan.flightAdvisoryNote) ? (
+                              <a
+                                href={
+                                  buildGoogleFlightsSearchUrl({
+                                    originIata:
+                                      trip.expectedTravelPlan.flightEstimate.originAirport
+                                        ?.iata ?? "",
+                                    destinationIata:
+                                      trip.expectedTravelPlan.flightEstimate.destinationAirport
+                                        ?.iata ?? "",
+                                    departureDate: trip.departureDate,
+                                    returnDate: trip.returnDate,
+                                  }) ?? trip.expectedTravelPlan.flightEstimate.googleFlightsUrl
+                                }
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                              >
+                                Search live fares on Google Flights
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            ) : null}
+                            <a
+                              href={buildGoogleMapsDirectionsUrl({
+                                origin: trip.originName,
+                                destination: trip.destinationName,
+                              })}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                            >
+                              Route &amp; Transit Options
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          </div>
                         </div>
+                        {trip.expectedTravelPlan.modeFallbackWarning ? (
+                          <p className="mt-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                            {trip.expectedTravelPlan.modeFallbackWarning}
+                          </p>
+                        ) : null}
                       </div>
                     ) : null}
 
@@ -823,20 +990,20 @@ export function TripWorkspace({
                         const prevTransfer =
                           prevAct && act.travelDistanceMeters && act.travelDistanceMeters > 0
                             ? estimateStopToStopTransfer({
-                                dayNumber: selectedDay.dayNumber,
-                                fromTitle: prevAct.title,
-                                toTitle: act.title,
-                                distanceMeters: act.travelDistanceMeters,
-                                destinationId: trip.destinationPlaceId,
-                                destinationName: trip.destinationName,
-                                travellersCount: trip.travellersCount,
-                                travelStyle: trip.travelStyle,
-                                currency: budgetSummary.currency,
-                                budgetConstrained:
-                                  budgetSummary.totalBudget > 0 &&
-                                  budgetSummary.estimatedTotalCost <= budgetSummary.totalBudget &&
-                                  trip.title.includes("Budget"),
-                              })
+                              dayNumber: selectedDay.dayNumber,
+                              fromTitle: prevAct.title,
+                              toTitle: act.title,
+                              distanceMeters: act.travelDistanceMeters,
+                              destinationId: trip.destinationPlaceId,
+                              destinationName: trip.destinationName,
+                              travellersCount: trip.travellersCount,
+                              travelStyle: trip.travelStyle,
+                              currency: budgetSummary.currency,
+                              budgetConstrained:
+                                budgetSummary.totalBudget > 0 &&
+                                budgetSummary.estimatedTotalCost <= budgetSummary.totalBudget &&
+                                trip.title.includes("Budget"),
+                            })
                             : null;
                         const stopProps = getActivityProperties({
                           googlePlaceId: act.googlePlaceId,
@@ -1001,48 +1168,95 @@ export function TripWorkspace({
                       })
                     )}
                     {selectedDay.dayNumber === trip.durationDays &&
-                    trip.originName &&
-                    trip.expectedTravelPlan?.journeyWindow.hasIntercityTravel ? (
+                      trip.originName &&
+                      trip.expectedTravelPlan?.journeyWindow.hasIntercityTravel ? (
                       <div className="rounded-xl border border-primary/25 bg-primary/5 p-3.5 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="flex items-center gap-1.5 font-semibold text-foreground">
-                            <Route className="h-3.5 w-3.5 text-primary" />
-                            Return Journey: {trip.destinationName} → {trip.originName}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                              {trip.expectedTravelPlan.resolvedIntercityMode === "FLIGHT" ? (
+                                <Plane className="h-3.5 w-3.5 text-primary" />
+                              ) : (
+                                <Route className="h-3.5 w-3.5 text-primary" />
+                              )}
+                              Return Journey: {trip.destinationName} → {trip.originName}
+                            </p>
+                            <Badge variant="outline" className="text-[10px]">
+                              {formatIntercityModeLabel(
+                                trip.expectedTravelPlan.resolvedIntercityMode
+                              )}
+                            </Badge>
+                          </div>
                           <span className="font-medium text-primary">
                             Depart ~{trip.expectedTravelPlan.journeyWindow.lastDayReturnCutoffTime}{" "}
                             · ~
                             {(trip.expectedTravelPlan.journeyWindow.oneWayTravelMinutes / 60)
                               .toFixed(1)
                               .replace(/\.0$/, "")}
-                            h back inside Day {trip.durationDays}
+                            h door-to-door back (est., not live)
                           </span>
                         </div>
                         <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
                           <span>
-                            {trip.expectedTravelPlan.trainEstimate.available
-                              ? trip.expectedTravelPlan.trainEstimate.label
-                              : ""}
-                            {trip.expectedTravelPlan.trainEstimate.available &&
-                            trip.expectedTravelPlan.busEstimate.available
-                              ? " or "
-                              : ""}
-                            {trip.expectedTravelPlan.busEstimate.available
-                              ? trip.expectedTravelPlan.busEstimate.label
-                              : ""}
+                            {trip.expectedTravelPlan.resolvedIntercityMode === "FLIGHT" &&
+                            trip.expectedTravelPlan.flightEstimate.available ? (
+                              <>
+                                {trip.expectedTravelPlan.flightEstimate.label} · Estimated duration
+                                &amp; fare only, not a live price
+                              </>
+                            ) : (
+                              <>
+                                {trip.expectedTravelPlan.trainEstimate.available
+                                  ? trip.expectedTravelPlan.trainEstimate.label
+                                  : ""}
+                                {trip.expectedTravelPlan.trainEstimate.available &&
+                                trip.expectedTravelPlan.busEstimate.available
+                                  ? " or "
+                                  : ""}
+                                {trip.expectedTravelPlan.busEstimate.available
+                                  ? trip.expectedTravelPlan.busEstimate.label
+                                  : ""}
+                              </>
+                            )}
                           </span>
-                          <a
-                            href={buildGoogleMapsDirectionsUrl({
-                              origin: trip.destinationName,
-                              destination: trip.originName,
-                            })}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                          >
-                            Return Directions
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
+                          <div className="flex flex-wrap items-center gap-3">
+                            {trip.expectedTravelPlan.flightEstimate.available &&
+                            trip.expectedTravelPlan.flightEstimate.googleFlightsUrl &&
+                            (trip.expectedTravelPlan.resolvedIntercityMode === "FLIGHT" ||
+                              trip.expectedTravelPlan.flightAdvisoryNote) ? (
+                              <a
+                                href={
+                                  buildGoogleFlightsSearchUrl({
+                                    originIata:
+                                      trip.expectedTravelPlan.flightEstimate.destinationAirport
+                                        ?.iata ?? "",
+                                    destinationIata:
+                                      trip.expectedTravelPlan.flightEstimate.originAirport
+                                        ?.iata ?? "",
+                                    departureDate: trip.returnDate,
+                                  }) ?? trip.expectedTravelPlan.flightEstimate.googleFlightsUrl
+                                }
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                              >
+                                Search live fares on Google Flights
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            ) : null}
+                            <a
+                              href={buildGoogleMapsDirectionsUrl({
+                                origin: trip.destinationName,
+                                destination: trip.originName,
+                              })}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                            >
+                              Return Directions
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          </div>
                         </div>
                       </div>
                     ) : null}
@@ -1098,6 +1312,14 @@ export function TripWorkspace({
             days={trip.days}
             onBudgetUpdated={setBudgetSummary}
             onJumpToItinerary={() => setActiveTab("itinerary")}
+            onOpenEditDetails={() => {
+              setMetaTitle(trip.title);
+              setMetaBudget(String(trip.totalBudget));
+              setMetaTravellers(String(trip.travellersCount));
+              setMetaIntercityMode(trip.intercityTransportMode ?? "AUTO");
+              setMetaEstimate(trip.expectedTravelPlan ?? null);
+              setEditMetaOpen(true);
+            }}
           />
         </TabsContent>
 
@@ -1338,11 +1560,11 @@ export function TripWorkspace({
 
       {/* Edit Trip Metadata Modal */}
       <Dialog open={editMetaOpen} onOpenChange={setEditMetaOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Edit Trip Details</DialogTitle>
             <DialogDescription>
-              Update your trip title, target budget, or traveller count.
+              Update your trip title, target budget, traveller count, or intercity travel mode.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSaveTripMetadata} className="space-y-4">
@@ -1355,7 +1577,7 @@ export function TripWorkspace({
                 required
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="meta-budget">Target Budget ({trip.currency})</Label>
                 <Input
@@ -1381,6 +1603,17 @@ export function TripWorkspace({
                 />
               </div>
             </div>
+            {trip.originName?.trim() ? (
+              <TransportModeSelector
+                value={metaIntercityMode}
+                onChange={setMetaIntercityMode}
+                estimate={metaEstimate ?? trip.expectedTravelPlan ?? null}
+                currency={trip.currency}
+                isLoading={estimatingMeta}
+                compact
+                idPrefix="meta-intercity-mode"
+              />
+            ) : null}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setEditMetaOpen(false)}>
                 Cancel

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -27,7 +27,9 @@ import {
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { DestinationSelectorInput } from "@/components/trips/destination-selector-input";
+import { TransportModeSelector } from "@/components/trips/transport-mode-selector";
 import type { DestinationRecommendation } from "@/lib/planner/recommendations";
+import type { ExpectedTravelCalculation } from "@/lib/planner/transit-and-costs";
 import {
   calculateDurationDays,
   cn,
@@ -39,6 +41,7 @@ import {
   createTripSchema,
   TRAVEL_INTERESTS,
   TRAVEL_STYLES,
+  type IntercityTransportMode,
   type TravelStyle,
 } from "@/lib/validation/trip";
 
@@ -64,6 +67,7 @@ interface CreateTripDraft {
   totalBudget: string;
   currency: string;
   travelStyle: TravelStyle | null;
+  intercityTransportMode: IntercityTransportMode;
   interests: string[];
   additionalPreferences: string;
   recommendations: DestinationRecommendation[];
@@ -109,6 +113,7 @@ export function CreateTripForm({
       totalBudget: "",
       currency: defaults.currency || "INR",
       travelStyle: defaults.travelStyle ?? null,
+      intercityTransportMode: "AUTO",
       interests: defaults.interests,
       additionalPreferences: defaults.additionalNotes || "",
       recommendations: [],
@@ -133,6 +138,7 @@ export function CreateTripForm({
     totalBudget,
     currency,
     travelStyle,
+    intercityTransportMode = "AUTO",
     interests,
     additionalPreferences,
     recommendations,
@@ -148,6 +154,8 @@ export function CreateTripForm({
   const setTotalBudget = (v: string) => updateDraft({ totalBudget: v });
   const setCurrency = (v: string) => updateDraft({ currency: v });
   const setTravelStyle = (v: TravelStyle | null) => updateDraft({ travelStyle: v });
+  const setIntercityTransportMode = (v: IntercityTransportMode) =>
+    updateDraft({ intercityTransportMode: v });
   const setInterests = (updater: string[] | ((prev: string[]) => string[])) =>
     updateDraft((curr) => ({
       interests: typeof updater === "function" ? updater(curr.interests) : updater,
@@ -161,6 +169,86 @@ export function CreateTripForm({
     updateDraft({ recommendations: v });
 
   const [loadingRecs, setLoadingRecs] = useState(false);
+  const [routeEstimateState, setRouteEstimateState] = useState<{
+    key: string;
+    data: ExpectedTravelCalculation;
+  } | null>(null);
+  const [estimatingRoute, setEstimatingRoute] = useState(false);
+
+  const trimmedOrigin = originName.trim();
+  const trimmedDest = destinationName.trim();
+  const hasOriginInput = trimmedOrigin.length > 0;
+  const canEstimateRoute = trimmedOrigin.length >= 2 && trimmedDest.length >= 2;
+  const currentEstimateKey = `${trimmedOrigin}|${trimmedDest}|${departureDate}|${returnDate}|${travellersCount}|${totalBudget}|${currency}|${travelStyle ?? "MODERATE"}|${intercityTransportMode}`;
+  const routeEstimate =
+    canEstimateRoute && routeEstimateState?.key === currentEstimateKey
+      ? routeEstimateState.data
+      : null;
+
+  useEffect(() => {
+    if (!canEstimateRoute) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setEstimatingRoute(true);
+      try {
+        const parsedPax = Number.parseInt(travellersCount, 10);
+        const parsedBudget = Number.parseFloat(totalBudget);
+        const res = await fetch("/api/transit/estimate", {
+          method: "POST",
+          signal: controller.signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            originName: trimmedOrigin,
+            originPlaceId,
+            destinationName: trimmedDest,
+            destinationPlaceId,
+            departureDate: departureDate || undefined,
+            returnDate: returnDate || undefined,
+            travellersCount: Number.isFinite(parsedPax) && parsedPax >= 1 && parsedPax <= 20 ? parsedPax : 2,
+            totalBudget: Number.isFinite(parsedBudget) && parsedBudget >= 100 ? parsedBudget : undefined,
+            currency,
+            travelStyle: travelStyle ?? "MODERATE",
+            intercityTransportMode,
+          }),
+        });
+        if (!res.ok) {
+          return;
+        }
+        const json = (await res.json()) as { estimate?: ExpectedTravelCalculation };
+        if (json.estimate) {
+          setRouteEstimateState({ key: currentEstimateKey, data: json.estimate });
+        }
+      } catch {
+        // Ignore aborted or transient lookup errors; final submission computes full plan cleanly
+      } finally {
+        if (!controller.signal.aborted) {
+          setEstimatingRoute(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    canEstimateRoute,
+    currentEstimateKey,
+    trimmedOrigin,
+    originPlaceId,
+    trimmedDest,
+    destinationPlaceId,
+    departureDate,
+    returnDate,
+    travellersCount,
+    totalBudget,
+    currency,
+    travelStyle,
+    intercityTransportMode,
+  ]);
 
   const [fallbackKey] = useState(() =>
     typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -296,6 +384,7 @@ export function CreateTripForm({
       totalBudget: budgetNum,
       currency,
       travelStyle,
+      intercityTransportMode: hasOriginInput ? intercityTransportMode : "AUTO",
       interests,
       additionalPreferences,
       idempotencyKey,
@@ -417,7 +506,7 @@ export function CreateTripForm({
                 valuePlaceId={originPlaceId}
                 icon="pin"
                 badgeMode="origin"
-                helperText="Used for expected Train/Bus route estimates & Google Maps directions."
+                helperText="Used for expected Flight/Train/Bus route estimates & Google Maps directions."
                 onChangeName={(val) => {
                   setOriginName(val);
                   if (originPlaceId) setOriginPlaceId("");
@@ -429,8 +518,20 @@ export function CreateTripForm({
                 onClear={() => {
                   setOriginName("");
                   setOriginPlaceId("");
+                  setIntercityTransportMode("AUTO");
+                  setRouteEstimateState(null);
                 }}
               />
+
+              {hasOriginInput ? (
+                <TransportModeSelector
+                  value={intercityTransportMode}
+                  onChange={setIntercityTransportMode}
+                  estimate={routeEstimate}
+                  currency={currency}
+                  isLoading={canEstimateRoute && estimatingRoute}
+                />
+              ) : null}
             </CardContent>
           </Card>
 

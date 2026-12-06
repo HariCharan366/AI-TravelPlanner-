@@ -11,6 +11,7 @@ import {
   Info,
   Loader2,
   MapPin,
+  Plane,
   Save,
   TrainFront,
 } from "lucide-react";
@@ -25,6 +26,7 @@ import {
   type BudgetSummary,
 } from "@/lib/budget/calculator";
 import { buildGoogleMapsDirectionsUrl } from "@/lib/maps/links";
+import { formatIntercityModeLabel } from "@/components/trips/transport-mode-selector";
 import type { ExpectedTravelCalculation } from "@/lib/planner/transit-and-costs";
 import type { CurrencyRatesResponse } from "@/lib/live/currency";
 import { useSessionDraft } from "@/lib/draft-storage";
@@ -43,6 +45,7 @@ export function BudgetManager({
   days = [],
   onBudgetUpdated,
   onJumpToItinerary,
+  onOpenEditDetails,
 }: {
   tripId: string;
   travellersCount: number;
@@ -53,6 +56,7 @@ export function BudgetManager({
   days?: TripDayItem[];
   onBudgetUpdated: (next: BudgetSummary) => void;
   onJumpToItinerary: () => void;
+  onOpenEditDetails?: () => void;
 }) {
   const budgetDraftKey = `trip:${tripId}:budget:v1`;
   const emptyBudgetDraft = useMemo(
@@ -393,12 +397,26 @@ export function BudgetManager({
               </a>
             </Button>
           </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-3 text-xs md:grid-cols-3">
-            <div className="space-y-1 rounded-lg bg-secondary/35 p-3">
-              <p className="flex items-center gap-1.5 font-semibold text-foreground">
-                <TrainFront className="h-3.5 w-3.5 text-primary" />
-                {expectedTravelPlan.trainEstimate.label}
-              </p>
+          <CardContent className="grid grid-cols-1 gap-3 text-xs md:grid-cols-2 lg:grid-cols-4">
+            <div
+              className={cn(
+                "space-y-1 rounded-lg p-3",
+                expectedTravelPlan.resolvedIntercityMode === "TRAIN"
+                  ? "border border-primary/40 bg-primary/5"
+                  : "bg-secondary/35"
+              )}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                  <TrainFront className="h-3.5 w-3.5 text-primary" />
+                  {expectedTravelPlan.trainEstimate.label}
+                </p>
+                {expectedTravelPlan.resolvedIntercityMode === "TRAIN" ? (
+                  <Badge variant="default" className="px-1.5 py-0 text-[10px]">
+                    Selected
+                  </Badge>
+                ) : null}
+              </div>
               <p className="font-medium text-emerald-700 dark:text-emerald-300">
                 {expectedTravelPlan.trainEstimate.rangeLabel}
               </p>
@@ -407,17 +425,70 @@ export function BudgetManager({
               </p>
             </div>
 
-            <div className="space-y-1 rounded-lg bg-secondary/35 p-3">
-              <p className="flex items-center gap-1.5 font-semibold text-foreground">
-                <Bus className="h-3.5 w-3.5 text-primary" />
-                {expectedTravelPlan.busEstimate.label}
-              </p>
+            <div
+              className={cn(
+                "space-y-1 rounded-lg p-3",
+                expectedTravelPlan.resolvedIntercityMode === "BUS"
+                  ? "border border-primary/40 bg-primary/5"
+                  : "bg-secondary/35"
+              )}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                  <Bus className="h-3.5 w-3.5 text-primary" />
+                  {expectedTravelPlan.busEstimate.label}
+                </p>
+                {expectedTravelPlan.resolvedIntercityMode === "BUS" ? (
+                  <Badge variant="default" className="px-1.5 py-0 text-[10px]">
+                    Selected
+                  </Badge>
+                ) : null}
+              </div>
               <p className="font-medium text-emerald-700 dark:text-emerald-300">
                 {expectedTravelPlan.busEstimate.rangeLabel}
               </p>
               <p className="text-[11px] text-muted-foreground">
                 {expectedTravelPlan.busEstimate.note}
               </p>
+            </div>
+
+            <div
+              className={cn(
+                "space-y-1 rounded-lg p-3",
+                expectedTravelPlan.resolvedIntercityMode === "FLIGHT"
+                  ? "border border-primary/40 bg-primary/5"
+                  : "bg-secondary/35"
+              )}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                  <Plane className="h-3.5 w-3.5 text-primary" />
+                  {expectedTravelPlan.flightEstimate.label}
+                </p>
+                {expectedTravelPlan.resolvedIntercityMode === "FLIGHT" ? (
+                  <Badge variant="default" className="px-1.5 py-0 text-[10px]">
+                    Selected
+                  </Badge>
+                ) : null}
+              </div>
+              <p className="font-medium text-emerald-700 dark:text-emerald-300">
+                {expectedTravelPlan.flightEstimate.rangeLabel}
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                {expectedTravelPlan.flightEstimate.note}
+              </p>
+              {expectedTravelPlan.flightEstimate.available &&
+              expectedTravelPlan.flightEstimate.googleFlightsUrl ? (
+                <a
+                  href={expectedTravelPlan.flightEstimate.googleFlightsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 pt-0.5 text-[11px] font-medium text-primary hover:underline"
+                >
+                  Search live fares on Google Flights
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              ) : null}
             </div>
 
             <div className="space-y-1 rounded-lg bg-secondary/35 p-3">
@@ -440,17 +511,41 @@ export function BudgetManager({
             </div>
 
             {/* Journey Duration Window & Point-to-Point Hop Calculator */}
-            <div className="space-y-2.5 rounded-lg border border-border bg-secondary/25 p-3 md:col-span-3">
+            <div className="space-y-2.5 rounded-lg border border-border bg-secondary/25 p-3 md:col-span-2 lg:col-span-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-foreground">
-                  {expectedTravelPlan.journeyWindow.summaryLine}
-                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline" className="text-[10px]">
+                    Mode: {formatIntercityModeLabel(expectedTravelPlan.resolvedIntercityMode)}
+                  </Badge>
+                  <p className="text-xs font-semibold text-foreground">
+                    {expectedTravelPlan.journeyWindow.summaryLine}
+                  </p>
+                </div>
                 {expectedTravelPlan.journeyWindow.feasibilityStatus === "NEEDS_FLIGHT_OR_MORE_DAYS" ? (
                   <Badge variant="unverified">Long Transit Notice</Badge>
                 ) : (
                   <Badge variant="verified">Journey + Explore Fits Window</Badge>
                 )}
               </div>
+
+              {expectedTravelPlan.journeyWindow.feasibilityStatus === "NEEDS_FLIGHT_OR_MORE_DAYS" ? (
+                <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-amber-800 dark:text-amber-300">
+                  <span>
+                    Overland travel takes a large share of Day 1/Day N — you can switch{" "}
+                    <strong>&ldquo;How will you travel?&rdquo;</strong> to <strong>Flight</strong>{" "}
+                    (or add more days) in Edit Trip Details.
+                  </span>
+                  {onOpenEditDetails ? (
+                    <button
+                      type="button"
+                      onClick={onOpenEditDetails}
+                      className="font-semibold text-primary underline underline-offset-2 hover:text-primary/80"
+                    >
+                      Open Edit Trip Details
+                    </button>
+                  ) : null}
+                </p>
+              ) : null}
 
               {expectedTravelPlan.stopTransfers.length > 0 ? (
                 <div className="space-y-1 border-t border-border/70 pt-2">
