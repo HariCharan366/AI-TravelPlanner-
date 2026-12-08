@@ -69,6 +69,24 @@ test.describe("TravelMate AI — Completely Free End-to-End User Journey", () =>
       .poll(() => logoImg.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
       .toBe(true);
 
+    // Verify all 6 feature highlight cards render loaded 3D icons beside their card titles
+    const featureImgs = page.locator("#features img");
+    const featureTitles = page.locator("#features h3");
+    await expect(featureImgs).toHaveCount(6);
+    await expect(featureTitles).toHaveCount(6);
+    for (let i = 0; i < 6; i += 1) {
+      const img = featureImgs.nth(i);
+      await img.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
+        .toBe(true);
+      const iconBox = await img.boundingBox();
+      const titleBox = await featureTitles.nth(i).boundingBox();
+      expect(iconBox).not.toBeNull();
+      expect(titleBox).not.toBeNull();
+      expect(titleBox!.x).toBeGreaterThan(iconBox!.x);
+    }
+
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: /Skip to main content/i })).toBeFocused();
 

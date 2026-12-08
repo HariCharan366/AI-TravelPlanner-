@@ -2,14 +2,8 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowRight,
-  CalendarDays,
   CheckCircle2,
   Compass,
-  Download,
-  DollarSign,
-  Navigation,
-  RefreshCw,
-  ShieldCheck,
 } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/session";
 import { PublicNavbar } from "@/components/layout/public-navbar";
@@ -45,37 +39,37 @@ const HOW_IT_WORKS = [
 
 const FEATURE_HIGHLIGHTS = [
   {
-    icon: ShieldCheck,
+    iconSrc: "/images/features/ai-shield.jpg",
     title: "Multi-Provider Free AI + Built-In Fallback",
     description:
       "Orchestrates free Gemini, Groq, OpenRouter, and Cloudflare models with schema retries, Critic budget checks, and a deterministic built-in planner that works even when AI is offline.",
   },
   {
-    icon: CalendarDays,
+    iconSrc: "/images/features/schedule-calendar.jpg",
     title: "Balanced Day-Wise Schedules",
     description:
       "Every day includes structured morning, afternoon, and evening blocks with non-overlapping times, regional meal guidance, and zero duplicate attractions.",
   },
   {
-    icon: DollarSign,
+    iconSrc: "/images/features/budget-charts.jpg",
     title: "7-Category Budget Charts & Live FX",
     description:
       "Tracks Accommodation, Local Transport, Food, Attractions, Activities, Shopping, and Miscellaneous costs with Recharts visuals, daily caps, overrun alerts, and ECB currency conversion.",
   },
   {
-    icon: Navigation,
+    iconSrc: "/images/features/route-map.jpg",
     title: "Interactive Route Maps & Google Links",
     description:
       "View numbered day-by-day route pins on an interactive OpenStreetMap Leaflet canvas alongside one-click Google Maps search and directions links with zero map fees.",
   },
   {
-    icon: RefreshCw,
+    iconSrc: "/images/features/weather-advisor.jpg",
     title: "Live Weather & Grounded Diff Advisor",
     description:
       "Reads Open-Meteo forecasts or seasonal archives for pacing tips, streams grounded Q&A suggestions with preview diffs, and supports single-day refresh or manual stop editing.",
   },
   {
-    icon: Download,
+    iconSrc: "/images/features/pdf-share.jpg",
     title: "Free PDF, .ics Calendar & Share Links",
     description:
       "Download a multi-section PDF itinerary or RFC 5545 .ics calendar file, or enable a revocable public read-only link for co-travellers.",
@@ -221,22 +215,29 @@ export default async function HomePage() {
             </div>
 
             <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {FEATURE_HIGHLIGHTS.map((feature) => {
-                const Icon = feature.icon;
-                return (
-                  <Card key={feature.title} className="border-border bg-background/50">
-                    <CardHeader>
-                      <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                        <Icon className="h-5 w-5" />
+              {FEATURE_HIGHLIGHTS.map((feature) => (
+                <Card key={feature.title} className="border-border bg-background/50">
+                  <CardHeader>
+                    <div className="flex items-center gap-3.5">
+                      <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-[#0d1e38] shadow-sm ring-1 ring-border/70">
+                        <Image
+                          src={feature.iconSrc}
+                          alt=""
+                          aria-hidden="true"
+                          width={96}
+                          height={96}
+                          sizes="56px"
+                          className="h-full w-full object-cover object-center"
+                        />
                       </div>
-                      <CardTitle className="text-base">{feature.title}</CardTitle>
-                      <CardDescription className="leading-relaxed">
-                        {feature.description}
-                      </CardDescription>
-                    </CardHeader>
-                  </Card>
-                );
-              })}
+                      <CardTitle className="text-base leading-snug">{feature.title}</CardTitle>
+                    </div>
+                    <CardDescription className="pt-2 leading-relaxed">
+                      {feature.description}
+                    </CardDescription>
+                  </CardHeader>
+                </Card>
+              ))}
             </div>
           </div>
         </section>
