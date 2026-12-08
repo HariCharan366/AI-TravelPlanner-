@@ -10,7 +10,7 @@ export function PublicNavbar({
 }) {
   return (
     <header className="sticky top-0 z-40 border-b border-border/80 bg-card/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:gap-6 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-6 sm:px-6 lg:px-8">
         <BrandLogo href="/" />
 
         <nav aria-label="Primary navigation" className="hidden items-center gap-7 md:flex">
@@ -40,23 +40,23 @@ export function PublicNavbar({
           </Link>
         </nav>
 
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
           <ThemeToggle />
           {user ? (
             <>
               <Button variant="ghost" size="sm" asChild className="hidden sm:inline-flex">
                 <Link href="/trips">My Trips</Link>
               </Button>
-              <Button size="sm" asChild>
+              <Button size="sm" asChild className="px-2.5 sm:px-3">
                 <Link href="/dashboard">Dashboard</Link>
               </Button>
             </>
           ) : (
             <>
-              <Button variant="ghost" size="sm" asChild>
+              <Button variant="ghost" size="sm" asChild className="px-2 sm:px-3">
                 <Link href="/login">Sign In</Link>
               </Button>
-              <Button size="sm" asChild>
+              <Button size="sm" asChild className="px-2.5 sm:px-3">
                 <Link href="/register">Plan Free</Link>
               </Button>
             </>

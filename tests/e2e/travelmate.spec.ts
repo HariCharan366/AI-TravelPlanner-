@@ -92,8 +92,23 @@ test.describe("TravelMate AI — Completely Free End-to-End User Journey", () =>
 
     await page.setViewportSize({ width: 768, height: 1024 });
     await expect(page.getByRole("link", { name: /Start Planning Free/i })).toBeVisible();
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 360, height: 800 });
     await expect(page.getByRole("link", { name: /Start Planning Free/i })).toBeVisible();
+
+    // Verify BrandLogo stays single-line without wrapping or clipping on narrow mobile (360px)
+    const headerBox = await page.locator("header").first().boundingBox();
+    const brandTitleBox = await page.locator("header").getByText("TravelMate AI").first().boundingBox();
+    const brandSubBox = await page.locator("header").getByText("Free AI Trip Planner").first().boundingBox();
+    const planFreeBox = await page.locator("header").getByRole("link", { name: /Plan Free/i }).boundingBox();
+    expect(headerBox).not.toBeNull();
+    expect(brandTitleBox).not.toBeNull();
+    expect(brandSubBox).not.toBeNull();
+    expect(planFreeBox).not.toBeNull();
+    expect(brandTitleBox!.height).toBeLessThanOrEqual(24);
+    expect(brandSubBox!.height).toBeLessThanOrEqual(20);
+    expect(brandSubBox!.y + brandSubBox!.height).toBeLessThanOrEqual(headerBox!.y + headerBox!.height);
+    expect(brandTitleBox!.x + brandTitleBox!.width).toBeLessThan(planFreeBox!.x);
+
     await page.setViewportSize({ width: 1440, height: 900 });
 
     // 2. Register Account A -> redirects cleanly to /login

@@ -13,11 +13,11 @@ export function BrandLogo({
     <Link
       href={href}
       className={cn(
-        "inline-flex items-center gap-3 rounded-md font-semibold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "inline-flex min-w-0 shrink-0 items-center gap-2 rounded-md font-semibold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-3",
         className
       )}
     >
-      <span className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#0d1e38] shadow-sm">
+      <span className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#0d1e38] shadow-sm sm:h-11 sm:w-11">
         <Image
           src="/images/logo-mark.png"
           alt="TravelMate AI Logo"
@@ -28,9 +28,11 @@ export function BrandLogo({
           className="h-full w-full object-cover object-center"
         />
       </span>
-      <span className="flex flex-col justify-center leading-tight">
-        <span className="text-base font-bold tracking-tight text-foreground">TravelMate AI</span>
-        <span className="text-[11px] font-medium text-muted-foreground">
+      <span className="flex min-w-0 flex-col justify-center leading-tight">
+        <span className="whitespace-nowrap text-sm font-bold tracking-tight text-foreground sm:text-base">
+          TravelMate AI
+        </span>
+        <span className="whitespace-nowrap text-[10px] font-medium text-muted-foreground sm:text-[11px]">
           Free AI Trip Planner
         </span>
       </span>
